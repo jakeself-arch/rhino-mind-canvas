@@ -151,6 +151,7 @@ class _Watch(object):
         self.views = {}           # doc serial -> [Drawing] (read again after every refresh)
         self.relink = set()       # docs whose sheets were renamed or moved
         self.close = {}           # doc serial -> [page view ids] made by a step that was undone
+        self.redone = set()       # docs in which such a step was redone
         self.rows = {}            # page id -> [(detail rect in page units, drawing id)]
 
 
@@ -318,6 +319,7 @@ def _on_close(e):
     for table in (st.views, st.stale, st.close):
         table.pop(n, None)
     st.relink.discard(n)
+    st.redone.discard(n)
     scriptcontext.sticky.get(CACHE, {}).pop(n, None)
 
 
@@ -337,18 +339,30 @@ def _on_idle():
     st = _state()
     if not st.busy and not Rhino.Commands.Command.InCommand():
         _meet(Rhino.RhinoDoc.ActiveDoc)
-    if st.busy or not (st.relink or st.close) or Rhino.Commands.Command.InCommand():
+    if st.busy or not (st.relink or st.close or st.redone) or Rhino.Commands.Command.InCommand():
         return
     for n, ids in list(st.close.items()):
         doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
         st.close.pop(n, None)
+        views = [v for v in (doc.Views.Find(i) for i in ids) if v is not None] if doc is not None else []
+        if not views:
+            continue
+        from . import store
+        store.note_undone(doc, views)
+        with quiet():
+            for v in views:
+                v.Close()
+        tell(doc, store.read(doc), stale(doc))              # Undo set the texts right already
+    for n in list(st.redone):
+        st.redone.discard(n)
+        doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
         if doc is None:
             continue
-        for i in ids:
-            v = doc.Views.Find(i)
-            if v is not None:
-                v.Close()
-        st.relink.add(n)
+        from . import recover, store
+        names = ["{}".format(x.name) for x in recover.lost(doc, store.read(doc))]
+        if names:
+            Rhino.RhinoApp.WriteLine("Mind Canvas: Redo brings the drawings back without their layouts. Type RS (MCRefresh) to get {} back.".format(
+                ", ".join(names)))
     todo, st.relink = st.relink, set()
     for n in todo:
         doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
@@ -359,15 +373,24 @@ def _on_idle():
 
 
 def undo_pages(doc, ids):
-    """Rhino's Undo doesn't remove layouts. The step that made them closes them again when it is undone."""
-    n, ids = doc.RuntimeSerialNumber, list(ids)
+    """Rhino's Undo doesn't remove layouts. The step that made them closes them again when it is undone. Redo doesn't
+    bring them back: recover.py does, in the next refresh. Nothing in the model is changed from here, that would end Redo."""
+    ids = list(ids)
 
-    def gone(sender, e):
-        if not e.CreatedByRedo:
-            _state().close[n] = ids
+    def flip(sender, e):
+        d, st = e.Document, _state()
+        n = d.RuntimeSerialNumber
+        waiting = st.close.get(n, [])
+        if any(i in waiting for i in ids):                  # undone and redone before the layouts were closed
+            st.close[n] = [i for i in waiting if i not in ids]
+        elif any(d.Views.Find(i) is not None for i in ids):
+            st.close[n] = waiting + ids
+        else:
+            st.redone.add(n)
+        undo_pages(d, ids)                                  # so that the next Redo or Undo is heard too
     try:
-        doc.AddCustomUndoEvent("Mind Canvas sheets", System.EventHandler[Rhino.Commands.CustomUndoEventArgs](gone))
-        scriptcontext.sticky.setdefault(KEY + ".keep", []).append(gone)
+        doc.AddCustomUndoEvent("Mind Canvas sheets", System.EventHandler[Rhino.Commands.CustomUndoEventArgs](flip))
+        scriptcontext.sticky.setdefault(KEY + ".keep", []).append(flip)
         return True
     except Exception:
         return False

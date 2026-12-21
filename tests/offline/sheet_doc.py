@@ -442,6 +442,9 @@ class Attributes(object):
     def DeleteUserString(self, k):
         self.user.pop(k, None)
 
+    def RemoveFromAllGroups(self):
+        self.groups = []
+
     def AddToGroup(self, i):
         if i not in self.groups:
             self.groups.append(i)
@@ -869,7 +872,7 @@ Rhino.Geometry = module("Rhino.Geometry", **dict((c.__name__, c) for c in (
     TextEntity, Brep, Extrusion, Surface, Mesh, SubD, InstanceReferenceGeometry, CurveOrientation)))
 Rhino.Geometry.DetailView = DetailGeometry
 Rhino.Geometry.Intersect = module("Rhino.Geometry.Intersect")
-Rhino.DocObjects = module("Rhino.DocObjects", ObjectAttributes=Attributes, InstanceObject=InstanceObject, ClippingPlaneObject=ClippingPlaneObject,
+Rhino.DocObjects = module("Rhino.DocObjects", ObjectAttributes=Attributes, DetailViewObject=DetailViewObject, InstanceObject=InstanceObject, ClippingPlaneObject=ClippingPlaneObject,
                           ObjectType=ObjectType, Layer=Layer, DimensionStyle=DimensionStyle)
 for name in ("ObjectColorSource", "ObjectPlotColorSource", "ObjectPlotWeightSource", "ObjectLinetypeSource", "ActiveSpace",
              "TextHorizontalAlignment", "TextVerticalAlignment"):

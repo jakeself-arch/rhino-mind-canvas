@@ -65,7 +65,9 @@ those where that changed. A window moved in the north wall redraws what sees tha
   lines you delete, texts you type over, cells you type in schedules.
 - If one drawing fails, it keeps its old lines, the others are still brought up to date, and the command says which
   one failed and why.
-- One Undo takes back a whole command, new sheets included.
+- One Undo takes back a whole command, new sheets included. Rhino can't redo layouts, so after a Redo the drawings are back
+  and their sheets aren't. The command line says so; type `RS` (or `SH`) and the sheets return with their titles, title
+  blocks and everything you drew on them. `PC` lists them until then. A layout you deleted yourself stays deleted.
 
 ## Plans, sections and details that point to each other
 
@@ -161,6 +163,9 @@ About 20 minutes on the laptop:
 11. Type `MK`, click a door tag, type `D1`. The tag and the door schedule both say D1.
 12. Type `PC` and step through what it finds with Enter and `Show`.
 13. New file, draw one wall, type `SH`, press Enter, then press Undo once. The layouts must be gone again.
+    Now press Redo once: a line in the command history names the sheets that are missing. Type `RS`. Every sheet must be
+    there once, with its drawing at the right scale and one title block. Press Undo twice: no sheets are left. If Redo is
+    grey after the first Undo, note that instead; then there is nothing to put back.
 14. In a real project file (a copy), type `SH` and Enter. Note how long the set takes and send that number with the text
     of step 3.
 

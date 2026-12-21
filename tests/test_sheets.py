@@ -181,6 +181,22 @@ def run(doc):
     sched = next(x for x in store.read(doc).entries.values() if x.d.title.lower().startswith("door"))
     ok("D7" in [board.plain(o) for o in sched.cells.values() if isinstance(o.Geometry, G.TextEntity)], "a typed mark is in the door schedule")
 
+    # a sheet that Undo closed and Redo forgot (Undo itself needs the command line)
+    p = next(x for x in store.read(doc).pages if x.sheet.number == "A-101")
+    name, count = p.view.PageName, len(store.read(doc).pages)
+    store.note_undone(doc, [p.view])
+    with watch.quiet():
+        p.view.Close()
+    ok(len(store.read(doc).pages) == count - 1, "a closed layout is gone")
+    rep = refresh.run(doc, only=[])
+    b = store.read(doc)
+    back = [x for x in b.pages if x.view.PageName == name]
+    ok(len(back) == 1 and len(b.pages) == count and rep.back == [name], "it comes back once {}".format(rep.notes or ""))
+    if back:
+        ok(len(back[0].sheet.placed) == len(p.sheet.placed) and back[0].symbols, "with its drawing, title and title block")
+        for pl in back[0].sheet.placed:
+            ok(abs(pl.scale / b.entries[pl.drawing].d.scale - 1.0) < 0.001, "at its scale")
+
     issues = check.run(snapshot.take(doc))
     for i in issues:
         say("  {}: {}".format(i.level, i.message))

@@ -151,6 +151,8 @@ def fix(doc, issue):
         return "Sheets renumbered: {}.".format(", ".join("{} is now {}".format(a, b) for a, b, _ in got)) if got else "The numbers were in order."
     if issue.fix == "refresh":
         return refresh.run(doc).text()
+    if issue.fix == "pages":
+        return refresh.run(doc, only=[]).text()
     if issue.fix == "update":
         return refresh.run(doc, only=[]).text()
     if issue.fix == "tags":

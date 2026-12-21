@@ -40,7 +40,7 @@ class Thing(object):
 
 
 class Snapshot(object):
-    def __init__(self, sheets=(), views=(), callouts=(), things=(), texts=None, tables=(), blanks=(), project=None, orphans=()):
+    def __init__(self, sheets=(), views=(), callouts=(), things=(), texts=None, tables=(), blanks=(), project=None, orphans=(), lost=()):
         self.sheets = list(sheets)          # links.Sheet
         self.views = dict((v.id, v) for v in views)
         self.callouts = list(callouts)
@@ -50,6 +50,7 @@ class Snapshot(object):
         self.blanks = list(blanks)          # (title, column title, [row marks])
         self.project = dict(project or {})  # field -> text, "" when it was never filled in
         self.orphans = list(orphans)        # tags whose object is gone: (drawing id, text, ref)
+        self.lost = list(lost)              # sheets a Redo didn't bring back: (name, [drawing id])
 
 
 class Issue(object):
@@ -108,6 +109,9 @@ def _sheets(s):
 
 def _views(s):
     out = []
+    waiting = set(i for _, ids in s.lost for i in ids)
+    for name, ids in s.lost:
+        out.append(Issue(STOP, "lost-sheet", "The sheet {} did not come back with Redo.".format(name), None, [], "pages"))
     on = {}
     for sh in s.sheets:
         for p in sh.placed:
@@ -122,7 +126,7 @@ def _views(s):
         elif v.stale and at:
             out.append(Issue(STOP, "stale", "{}{} is out of date: {}.".format(v.title, where, v.stale), first, refs, "refresh"))
         if not at:
-            if not v.table:
+            if not v.table and v.id not in waiting:
                 out.append(Issue(LOOK, "not-placed", "{} is not on any sheet.".format(v.title), None, [], None))
             continue
         for sh, p in at:
@@ -155,7 +159,10 @@ def _callouts(s):
         elif tuple(c.says) != tuple(c.should):
             out.append(Issue(STOP, "callout", "A callout on {} says {}/{}; {} is {}/{}.".format(
                 title(c.on), c.says[0], c.says[1], title(c.target), c.should[0], c.should[1]), None, [c.ref], "update"))
+    waiting = set(i for _, ids in s.lost for i in ids)           # said once, for the sheet
     for t, cs in lost.items():
+        if t in waiting:
+            continue
         out.append(Issue(STOP, "callout", "{} is called out on {} and is not on any sheet.".format(
             title(t), _names(sorted(set(title(c.on) for c in cs)))), None, [c.ref for c in cs]))
     return out

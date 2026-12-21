@@ -227,6 +227,7 @@ def make(doc, parts=PARTS, facts=None, say=None, progress=None, scales=None, aga
         for key, v in store.project(doc).items():
             if doc.Strings.GetValue(key) is None:
                 store.set_project(doc, key, "")          # so that a title block shows nothing where nothing is known
+        back = refresh.put_back(doc, made.notes)
         book = store.read(doc)
         facts = facts or refresh.Facts(doc, say=made.notes.append)
         txn = store.Txn(doc)
@@ -243,6 +244,7 @@ def make(doc, parts=PARTS, facts=None, say=None, progress=None, scales=None, aga
         if made.pages:
             watch.undo_pages(doc, [p.view.MainViewport.Id for p in made.pages])
     made.report = refresh.run(doc, facts=facts, say=say, progress=progress)
+    made.report.back = back + made.report.back
     made.notes += made.report.notes
     return made
 
@@ -252,6 +254,7 @@ def add(doc, d, title=None, scale=None, facts=None, say=None, sheet=True):
     made = Made()
     st = store.settings(doc)
     with watch.quiet(), refresh.still(doc):
+        back = refresh.put_back(doc, made.notes)
         book = store.read(doc)
         facts = facts or refresh.Facts(doc, say=made.notes.append)
         txn = store.Txn(doc)
@@ -271,6 +274,7 @@ def add(doc, d, title=None, scale=None, facts=None, say=None, sheet=True):
         if made.pages:
             watch.undo_pages(doc, [p.view.MainViewport.Id for p in made.pages])
     made.report = refresh.run(doc, only=[d.id], facts=facts, say=say)
+    made.report.back = back + made.report.back
     made.notes += made.report.notes
     return made
 

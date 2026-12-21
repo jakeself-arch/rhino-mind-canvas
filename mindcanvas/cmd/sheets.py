@@ -63,7 +63,7 @@ def run():
     watch.enable()
     if made.pages:
         ui.say("Made {}.".format(", ".join("{} {}".format(p.sheet.number, p.sheet.title) for p in made.pages)))
-    elif not made.drawings:
+    elif not made.drawings and not made.report.back:
         ui.say("Nothing is missing in the set.")
     if not store.read(doc).entries:
         ui.say("There is nothing to draw yet: build some walls first.")

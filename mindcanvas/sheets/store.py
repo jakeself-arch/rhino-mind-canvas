@@ -120,6 +120,26 @@ def save_marks(doc, kind, table):
         doc.Strings.SetString(SECTION, "marks." + kind, raw)
 
 
+def undone(doc):
+    """{layout id: {name, w, h, order, block}} of the layouts that an Undo closed (recover.py)."""
+    raw = doc.Strings.GetValue(SECTION, "undone")
+    try:
+        return json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+
+
+def note_undone(doc, views):
+    k = page_inch(doc)
+    rec = undone(doc)
+    for v in views:
+        rec[str(v.MainViewport.Id)] = {"name": v.PageName, "w": round(v.PageWidth / k, 4), "h": round(v.PageHeight / k, 4),
+                                       "order": v.PageNumber, "block": v.MainViewport.GetUserString("mc.block") or ""}
+    while len(rec) > 200:
+        rec.pop(next(iter(rec)))
+    doc.Strings.SetString(SECTION, "undone", json.dumps(rec))
+
+
 def project(doc):
     return dict((k, (doc.Strings.GetValue(k) or "").strip()) for k in PROJECT)
 

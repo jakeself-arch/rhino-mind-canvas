@@ -3,7 +3,7 @@
 import Rhino
 
 from .. import units
-from . import board, check, glyphs, links, refresh, store, symbols, tables, textsize
+from . import board, check, glyphs, links, recover, refresh, store, symbols, tables, textsize
 
 G = Rhino.Geometry
 D = Rhino.DocObjects
@@ -63,7 +63,8 @@ def take(doc, book=None, facts=None, say=None):
                 if empty:
                     blanks.append((t.title, c.title, empty))
     return check.Snapshot(book.sheets, views, callouts, things, _texts(doc, book), tabs, blanks,
-                          store.project(doc) if any(p.sheet.number for p in book.pages) else {}, orphans)
+                          store.project(doc) if any(p.sheet.number for p in book.pages) else {}, orphans,
+                          [(x.name, [r[0] for r in x.details]) for x in recover.lost(doc, book)])
 
 
 def _cut_off(book, e):

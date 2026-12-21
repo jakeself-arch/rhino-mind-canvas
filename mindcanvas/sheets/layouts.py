@@ -55,10 +55,11 @@ def paper_size(d, inch):
     return w / (d.scale * inch), h / (d.scale * inch)
 
 
-def add_detail(doc, txn, page, d, x, y):
-    """Show a drawing on a sheet, its lower left corner at (x, y) inches."""
+def add_detail(doc, txn, page, d, x, y, size=None):
+    """Show a drawing on a sheet, its lower left corner at (x, y) inches. size: other than the drawing's own."""
     k = store.page_inch(doc)
-    w, h = paper_size(d, units.inch_scale(doc))
+    given = paper_size(d, units.inch_scale(doc))
+    w, h = size or given
     v = page.view
     o = v.AddDetailView(d.title, G.Point2d(x * k, y * k), G.Point2d((x + w) * k, (y + h) * k), TOP)
     if o is None:
@@ -69,7 +70,7 @@ def add_detail(doc, txn, page, d, x, y):
     a.Name = d.title
     a.SetUserString(store.ID, d.id)
     a.SetUserString(store.PART, store.DETAIL)
-    a.SetUserString(store.SIZE, _size(w, h))
+    a.SetUserString(store.SIZE, _size(*given))
     a.AddToGroup(docutil.ensure_group(doc, "MC Sheet " + str(o.Id)[:8]))
     doc.Objects.ModifyAttributes(o.Id, a, True)
     aim(doc, v, o.Id, d)

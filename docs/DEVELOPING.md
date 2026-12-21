@@ -605,6 +605,9 @@ the model (root layer `MindCanvas Drawing Set`), shown by ordinary details on or
 - **Refresh** (`refresh.run`): scan the model, compare each drawing's fingerprint (`watch.fingerprint`), draw what
   changed off screen, then change the document. Lines are matched by a key of their shape, so an unchanged line keeps its
   object and whatever was done to it by hand.
+- **Undo and Redo**: Rhino records neither layouts nor their names. `watch.undo_pages` closes the layouts of an undone step
+  on the next Idle and notes them (`store.undone`); after a Redo `recover.run`, called by every refresh and by `setup`,
+  makes them again. Never open an undo record from Idle after an Undo: it ends Redo.
 - **A new kind of object** joins tags and schedules by a function in `mindcanvas/kinds/<kind>.py`:
 
       def schedule_kinds():

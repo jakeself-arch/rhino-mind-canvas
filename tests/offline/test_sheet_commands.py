@@ -294,6 +294,234 @@ def test_hook():
     watch.disable()
 
 
+# -- Undo and Redo, the way Rhino does them: objects go and come, layouts don't ----------------------------------------------
+class Steps(object):
+    """One document's undo stack. keep=False: Redo doesn't even bring back what was on a layout."""
+
+    def __init__(self, doc, keep=True):
+        self.doc, self.keep, self.back, self.forth, self.records = doc, keep, [], [], 0
+        doc.BeginUndoRecord = self._record
+
+    def _record(self, name):
+        self.records += 1
+        return 1
+
+    def _now(self):
+        return dict((i, (o, o.Attributes, o.IsDeleted)) for i, o in self.doc.Objects.all.items())
+
+    def _set(self, state):
+        O = self.doc.Objects
+        O.all = dict((i, x[0]) for i, x in state.items())
+        for o, a, gone in state.values():
+            o.Attributes, o.IsDeleted = a, gone
+
+    def do(self, fn, *a):
+        was, self.doc.undo_events = self._now(), []
+        out = fn(*a)
+        self.back.append((was, self._now(), self.doc.undo_events))
+        self.forth = []
+        return out
+
+    def _step(self, frm, to, which, created_by_redo):
+        was, now, events = frm.pop()
+        self._set(was if which == 0 else now)
+        self.doc.undo_events = []
+        e = types.SimpleNamespace(Document=self.doc, CreatedByRedo=created_by_redo)
+        for _, fn in events:
+            fn(None, e)
+        to.append((was, now, self.doc.undo_events))
+        if which and not self.keep:
+            there = set(p.MainViewport.Id for p in self.doc.Views.pages)
+            for o in self.doc.Objects.live():
+                if o.Attributes.Space == "PageSpace" and o.Attributes.ViewportId not in there:
+                    o.IsDeleted = True
+
+    def undo(self, idle=True):
+        self._step(self.back, self.forth, 0, False)
+        if idle:
+            self.idle()
+
+    def redo(self, idle=True):
+        self._step(self.forth, self.back, 1, True)
+        if idle:
+            self.idle()
+
+    def idle(self):
+        n = self.records
+        del sd.SAID[:]
+        watch._on_idle()
+        assert self.records == n, "a new undo record after Undo or Redo ends Redo"
+
+
+def tabs(H):
+    return [v.PageName for v in H.doc.Views.pages]
+
+
+def once(H):
+    """Every drawing is on one sheet, once, and shown at its scale."""
+    b = store.read(H.doc)
+    at = [pl.drawing for p in b.pages for pl in p.sheet.placed]
+    assert sorted(at) == sorted(b.entries), (len(at), len(b.entries))
+    stray = [o for o in H.doc.Objects if o.Attributes.Space == "PageSpace" and H.doc.Views.Find(o.Attributes.ViewportId) is None]
+    assert not stray, len(stray)
+    return b
+
+
+def edited():
+    """A set, then his own work on it: a line on A-101, a title moved, a text typed in the index."""
+    sys.modules["scriptcontext"].sticky.clear()
+    H = sh.cottage()
+    S = Steps(H.doc)
+    r, said = S.do(do, sheets, "Enter")
+    assert r == Result.Success, said
+
+    def his():
+        p = next(p for p in store.read(H.doc).pages if p.sheet.number == "A-101")
+        a = store.on_page(sd.Attributes(), p.view)
+        a.Name = "his line"
+        H.doc.Objects.Add(sd.LineCurve(sd.Point3d(3, 3, 0), sd.Point3d(5, 3, 0)), a)
+        t = next(o for o in p.symbols if store.text(o, store.PART) == store.TITLE and isinstance(o, sd.InstanceObject) and
+                 store.text(o, store.KEY).count("|") == 1)
+        H.doc.Objects.Transform(t.Id, sd.Transform.Translation(1.5, 0.25, 0), True)
+        H.at = H.doc.Objects.FindId(t.Id).InsertionPoint
+    S.do(his)
+    return H, S
+
+
+def his_work_is_there(H, title=True):
+    p = next(p for p in store.read(H.doc).pages if p.sheet.number == "A-101")
+    on = [o for o in H.doc.Objects if o.Attributes.ViewportId == p.view.MainViewport.Id]
+    assert len([o for o in on if o.Attributes.Name == "his line"]) == 1
+    ts = [o for o in p.symbols if store.text(o, store.PART) == store.TITLE and isinstance(o, sd.InstanceObject) and store.text(o, store.KEY).count("|") == 1]
+    assert len(ts) == 1 and ts[0].InsertionPoint.DistanceTo(H.at) < 1e-6
+    assert len([o for o in p.symbols if store.text(o, store.PART) == store.BLOCK]) == 1
+
+
+def test_redo_refresh():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(), S.undo()
+    assert not tabs(H) and not store.read(H.doc).entries and not sd.SAID, sd.SAID
+    S.redo()
+    assert not tabs(H) and "Type RS" in sd.SAID[0] and "A-101 First floor plan" in sd.SAID[0], sd.SAID
+    S.redo()
+    r, said = do(printcheck, ("List",), ("Done",))
+    assert "The sheet A-101 First floor plan did not come back with Redo." in said and "not on any sheet" not in said, said
+    r, said = S.do(do, refreshdrawings)
+    assert "put back after a Redo. 0 drawings brought up to date" in said, said
+    assert tabs(H) == before
+    b = once(H)
+    his_work_is_there(H)
+    r, said = do(printcheck, ("Done",))
+    assert "Fix before printing" not in said, said
+    r, said = do(refreshdrawings)
+    assert "put back" not in said and said.startswith("0 drawings") and "corrected" not in said and tabs(H) == before, said
+    calls = [o for e in b.entries.values() for o in e.symbols if store.text(o, store.KEY).startswith("call|")]
+    assert calls and all((o.Attributes.GetUserString("Sheet") or "A-").startswith("A-") for o in calls)
+
+
+def test_redo_again_and_again():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(), S.undo(), S.redo(), S.redo()
+    S.do(do, refreshdrawings)
+    S.undo()                                             # the refresh that put them back
+    assert not tabs(H)
+    r, said = S.do(do, refreshdrawings)
+    assert "put back" in said and tabs(H) == before, said
+    once(H)
+    his_work_is_there(H)
+    S.undo(), S.redo()
+    assert not tabs(H) and "Type RS" in sd.SAID[0]
+    S.do(do, refreshdrawings)
+    assert tabs(H) == before
+    once(H)
+    his_work_is_there(H)
+
+
+def test_redo_sheets():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(), S.undo(), S.redo(), S.redo()
+    r, said = S.do(do, sheets, "Enter")
+    assert "put back" in said and "Made " not in said and "Nothing is missing" not in said and tabs(H) == before, said
+    once(H)
+    his_work_is_there(H)
+
+
+def test_redo_check_fixes_it():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(), S.undo(), S.redo(), S.redo()
+    r, said = do(printcheck, ("Fix",), ("Done",))
+    assert "put back" in said and "0 to fix before printing" in said and tabs(H) == before, said
+    once(H)
+
+
+def test_redo_without_the_objects():
+    H, S = edited()
+    S.keep = False
+    before = tabs(H)
+    S.undo(), S.undo(), S.redo()
+    r, said = S.do(do, refreshdrawings)
+    assert "put back" in said and tabs(H) == before, said
+    b = once(H)
+    for p in b.pages:
+        assert len([o for o in p.symbols if store.text(o, store.PART) == store.BLOCK]) == 1, p.sheet.number
+
+
+def test_undo_and_redo_at_once():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(False), S.undo(False), S.redo(False)
+    S.redo()
+    assert tabs(H) == before and not sd.SAID
+    once(H)
+    S.undo(), S.undo()
+    assert not tabs(H)
+
+
+def test_deleted_layout_stays_deleted():
+    H, S = edited()
+    v = next(p for p in H.doc.Views.pages if p.PageName.startswith("A-102"))
+    v.Close()
+    r, said = do(refreshdrawings)
+    r, said = do(sheets, "Enter")
+    assert "put back" not in said and not any(n.startswith("A-102") for n in tabs(H)), said
+    r, said = do(printcheck, ("Done",))
+    assert "Roof plan is not on any sheet" in said and "Redo" not in said
+
+
+def test_redo_failure_leaves_nothing_half():
+    H, S = edited()
+    before = tabs(H)
+    S.undo(), S.undo(), S.redo(), S.redo()
+    n = len(H.doc.Objects.live())
+    real, count = H.doc.Views.AddPageView, [0]
+
+    def add(*a):
+        count[0] += 1
+        return real(*a) if count[0] < 4 else None
+    H.doc.Views.AddPageView = add
+    r, said = do(refreshdrawings)
+    assert "could not be put back" in said and not tabs(H), said
+    H.doc.Views.AddPageView = real
+    r, said = do(refreshdrawings)
+    assert "put back" in said and tabs(H) == before, said
+    once(H)
+    his_work_is_there(H)
+
+
+def test_redo_number_taken():
+    H, S = edited()
+    S.undo(), S.undo(), S.redo(), S.redo()
+    H.doc.Views.AddPageView("A-101 Another plan", 36, 24)
+    r, said = do(refreshdrawings)
+    ns = [n.split(" ")[0] for n in tabs(H)]
+    assert len(ns) == len(set(ns)) == 7, ns
+    once(H)
+
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in list(globals()) if n.startswith("test_")]
     bad = 0

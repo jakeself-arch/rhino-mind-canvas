@@ -14,7 +14,7 @@ import time
 import Rhino
 
 from .. import library, units
-from . import board, kinds, layouts, links, numbering, placing, store, symbols, tables, views, watch
+from . import board, kinds, layouts, links, numbering, placing, recover, store, symbols, tables, views, watch
 from . import levels as lv
 
 G = Rhino.Geometry
@@ -24,6 +24,7 @@ D = Rhino.DocObjects
 class Report(object):
     def __init__(self):
         self.drawn, self.same, self.failed, self.notes = [], [], [], []
+        self.back = []              # names of the sheets that were put back after a Redo
         self.lines = self.texts = 0
         self.seconds = 0.0
 
@@ -32,6 +33,8 @@ class Report(object):
         out = "{} drawing{} brought up to date, {} unchanged".format(n, "" if n == 1 else "s", len(self.same))
         if self.texts:
             out += ", {} tags, callouts and texts corrected".format(self.texts)
+        if self.back:
+            out = "{} put back after a Redo. {}".format(", ".join(self.back), out)
         return "{} ({:.1f}s).".format(out, self.seconds)
 
 
@@ -244,6 +247,7 @@ def run(doc, only=None, force=False, say=None, restore=False, facts=None, progre
     rep = Report()
     say = say or (lambda m: None)
     with watch.quiet(), still(doc):
+        rep.back = put_back(doc, rep.notes)
         book = store.read(doc)
         facts = facts or Facts(doc, say=rep.notes.append)
         txn = store.Txn(doc)
@@ -289,6 +293,7 @@ def run(doc, only=None, force=False, say=None, restore=False, facts=None, progre
         for e, msg in rep.failed:
             e.state["error"] = msg
         t = store.Txn(doc)
+        recover.note(doc, book)
         for e in book.entries.values():
             if e.lines:
                 b = e.lines[0].Geometry.GetBoundingBox(True)
@@ -298,6 +303,15 @@ def run(doc, only=None, force=False, say=None, restore=False, facts=None, progre
         watch.tell(doc, book, stale | set(e.id for e, _ in rep.failed))
     rep.seconds = time.time() - t0
     return rep
+
+
+def put_back(doc, notes):
+    """Sheets that a Redo didn't bring back. A failure leaves everything as it was and is said."""
+    try:
+        return recover.run(doc)
+    except Exception as ex:
+        notes.append("The sheets that a Redo left out could not be put back: {}".format(ex))
+        return []
 
 
 def _apply(doc, book, e, got, facts, rep, before):
@@ -412,11 +426,15 @@ def _items_there(doc, e):
 INDEX = [tables.Column("mark", "Sheet", 1.0), tables.Column("title", "Title", 4.2)]
 
 
+def index_rows(book):
+    return [[s.id, s.number, s.title] for s in sorted(book.sheets, key=lambda s: s.order) if s.number]
+
+
 def table_of(e, facts, book=None):
     """tables.Table of a schedule drawing."""
     name = e.d.source.get("table")
     if name == "index":
-        rows = [tables.Row(s.id, {"mark": s.number, "title": s.title}, [s.id]) for s in sorted(book.sheets, key=lambda s: s.order) if s.number]
+        rows = [tables.Row(i, {"mark": n, "title": t}, [i]) for i, n, t in index_rows(book)]
         return tables.Table("index", e.d.title, INDEX, rows)
     k = facts.kinds.get(name)
     if k is None:
@@ -448,6 +466,8 @@ def table(doc, txn, e, facts, shown=None, book=None):
     # what the cells say when nothing was typed is what the next refresh compares with
     baked, c = board.draw_cells(doc, txn, e, lay, heads)
     st.update({"baked": baked, "typed": typed, "heads": heads, "print": "table", "view": "", "style": ""})
+    if e.d.source.get("table") == "index":
+        st["rows"] = index_rows(book)
     if n:
         e.lines = [o for o in doc.Objects.FindByUserString(store.ID, e.id, True) or [] if store.text(o, store.PART) == store.LINE]
     return n + c
@@ -456,7 +476,8 @@ def table(doc, txn, e, facts, shown=None, book=None):
 # -- only the texts ---------------------------------------------------------------------------------------------------------------
 def relink(doc):
     """After a layout was renamed, moved, copied or deleted: callouts, titles, title blocks and the index say the new
-    numbers. Fast, so it runs by itself. Returns the number of changes."""
+    numbers. Fast, so it runs by itself. Nothing is recorded for Undo unless something is wrong: a new record would
+    end Redo. Returns the number of changes."""
     book = store.read(doc)
     if not book.entries:
         return 0
@@ -473,11 +494,17 @@ def relink(doc):
     for p in book.pages:
         nums = links.number_drawings(p.sheet, book.tables())
         stale = stale or any(pl.number != nums.get(pl.detail) for pl in p.sheet.placed if nums.get(pl.detail))
+        # a detail without titles of its own (copied, pasted), a title without its detail, a sheet without a title block
+        stale = stale or any(pl.detail not in (store.text(p.details[pl.detail], layouts.TITLED) or "") for pl in p.sheet.placed
+                             if pl.drawing in book.entries and pl.drawing not in book.tables())
+        stale = stale or any((store.text(o, store.KEY) or "||").split("|")[1] not in p.details for o in p.symbols
+                             if store.text(o, store.PART) == store.TITLE)
+        stale = stale or bool(p.sheet.number and p.sheet.placed and p.view.MainViewport.GetUserString("mc.block") != "1")
         for o in p.symbols:
             if store.text(o, store.PART) == store.BLOCK:
                 vals = layouts.block_values(doc, o.InstanceDefinition, p.sheet)
                 stale = stale or any((o.Attributes.GetUserString(k) or " ") != (v or " ") for k, v in vals.items())
-    index = any(e.d.source.get("table") == "index" for e in book.entries.values())
+    index = any(e.d.source.get("table") == "index" and e.state.get("rows") != index_rows(book) for e in book.entries.values())
     if not (wrong or stale or index):
         watch.tell(doc, book, watch.stale(doc))
         return 0
