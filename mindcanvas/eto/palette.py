@@ -26,7 +26,7 @@ from . import widgets as w
 STATE_KEY = "mindcanvas.palette"
 PAINT_KEY = "mindcanvas.palette.paint"
 TABS = [("wall", "Walls"), ("curtain_wall", "Curtain walls"), ("floor", "Floors"), ("roof", "Roofs"),
-        ("stair", "Stairs"), ("opening", "Windows & doors")]
+        ("stair", "Stairs"), ("cabinet", "Cabinets"), ("opening", "Windows & doors")]
 TILE_W, TILE_H = 168, 92
 COLS = 3
 NEXT = theme.rgb("color.state.focus")
@@ -308,6 +308,9 @@ class Palette(object):
             self.say("MCPaintAssembly did not run (run tools/install.py to register the MC commands).")
 
     def edit(self, kind, name):
+        if kind == "cabinet" and name:
+            from . import cabinetstyle
+            return cabinetstyle.open_editor(Rhino.RhinoDoc.ActiveDoc, self.lib, name=name)
         if kind in ("opening", "stair") or not name:
             self.say({"opening": "Window and door types are edited in library/openings (JSON).",
                       "stair": "Stair assemblies are edited in library/assemblies/stairs.json; "

@@ -25,7 +25,8 @@ STATE_KEY = "mindcanvas.inspector"
 MOUSE_KEY = "mindcanvas.dblclick"
 VARIES = "(varies)"
 CREATE = [("wall", "Wall", "MCWall"), ("curtain_wall", "Curtain wall", "MCCurtainWall"),
-          ("floor", "Floor", "MCFloor"), ("roof", "Roof", "MCRoof"), ("stair", "Stair", "MCStair")]
+          ("floor", "Floor", "MCFloor"), ("roof", "Roof", "MCRoof"), ("stair", "Stair", "MCStair"),
+          ("cabinet", "Cabinets", "MCCabinet")]
 EDITABLE_ASSEMBLIES = ("wall", "floor", "roof", "curtain_wall")   # the assembly editor's kinds
 FIELD_WIDTH = 170    # fixed, so long assembly names don't widen the window
 TEXT_WIDTH = 290     # wrapping labels: a width to wrap at (the scrollable would let them run on)

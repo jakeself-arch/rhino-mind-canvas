@@ -10,6 +10,7 @@
                            with lites and the hinge-side swing lines
     stairs                 a flight in section in the assembly's style (sloped soffit / solid mass /
                            open plates) and material, at its max riser and an 11" tread
+    cabinets               a drawer over a pair of doors in the style's look and finish
 
     bitmap(lib, kind, name, width, height)   -> Eto Bitmap (cached per definition)
     render_png(lib, kind, name, path, ...)   the same into a file (tests)
@@ -68,6 +69,9 @@ def paint(g, lib, kind, name, width, height):
         return _curtain_wall(g, lib, name, width, height)
     if kind == "stair":
         return _stair(g, lib, name, width, height)
+    if kind == "cabinet":
+        from . import cabinetview
+        return cabinetview.tile(g, lib, name, width, height)
     from .. import asmedit, asmview
     model = asmedit.AssemblyModel(lib, name)
     lay = asmview.SectionLayout(model, width, height, compact=True)

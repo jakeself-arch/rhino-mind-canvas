@@ -27,6 +27,11 @@
   "GU": "MCGetUpdates",
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",
+  "CB": "MCCabinet",
+  "CP": "MCCabinetPiece",
+  "CE": "MCCabinets",
+  "CS": "MCCabinetStyle",
+  "CD": "MCCabinetDim",
   "DM": "MCDress",
   "VH": "MCHandles"
 }

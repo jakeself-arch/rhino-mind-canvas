@@ -19,6 +19,7 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
                    the head stays), center (slides along the wall)
     floor          Elevation (up / down)
     roof           Plate height, Overhang (out of an eave), Pitch (at the ridge / high side)
+    cabinets       Length (the cabinets share it again), Depth, heights, Side (click) (viewport/cabinets.py)
 """
 
 import math
@@ -445,7 +446,13 @@ def _roof(doc, lib, d):
     return shape
 
 
-BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof}
+def _cabinet(doc, lib, d):
+    from . import cabinets
+    return cabinets.shape(doc, lib, d)
+
+
+BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof,
+            "cabinet": _cabinet}
 
 
 def shape_of(doc, lib, driver):
