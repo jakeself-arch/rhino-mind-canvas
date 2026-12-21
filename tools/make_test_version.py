@@ -4,6 +4,7 @@
     python tools/make_test_version.py --push          the same, then push the branch: MCGetUpdates offers it from then on
     python tools/make_test_version.py --add claude/porches "Porches and decks" --pull 21 --test tests/test_porches.py
                                       --news "PO draws a porch on a floor edge."      one more part, for good
+                                      --before claude/house-starter    its place in the list, which is also the order in MCTest
 
 What it is made of stands in tools/test_version.json (of the test version, once there is one). The branches themselves
 and main are only read. It works in a folder of its own, so the project folder can hold unsaved work. When two builds
@@ -96,6 +97,7 @@ def main():
     ap.add_argument("--add", nargs=2, metavar=("BRANCH", "TITLE"))
     ap.add_argument("--pull", type=int)
     ap.add_argument("--test")
+    ap.add_argument("--before", metavar="BRANCH")
     ap.add_argument("--news", action="append", default=[])
     a = ap.parse_args()
 
@@ -115,7 +117,8 @@ def main():
     if a.add:
         config["parts"] = [p for p in config["parts"] if p["branch"] != a.add[0]]
         part = {"title": a.add[1], "branch": a.add[0], "pull": a.pull, "test": a.test, "news": a.news}
-        config["parts"].append(dict((k, v) for k, v in part.items() if v))
+        at = [i for i, p in enumerate(config["parts"]) if p["branch"] == a.before]
+        config["parts"].insert(at[0] if at else len(config["parts"]), dict((k, v) for k, v in part.items() if v))
     last = json.loads(git(ROOT, "show", old + ":version.json"))["version"] if exists else None
     merge(work, "{}/{}".format(a.remote, config["base"]), "main")
     for p in config["parts"]:
@@ -133,10 +136,10 @@ def main():
              "commit": git(ROOT, "rev-parse", "--short=10", "{}/{}".format(a.remote, p["branch"]), may_fail=True)[1]} for p in config["parts"]]
     write(work, "version.json", json.dumps({"version": version, "made": datetime.date.today().isoformat(), "parts": made}, indent=2) + "\n")
     write(work, CONFIG, json.dumps(config, indent=2) + "\n")
-    news, tests = read(work, "WHATS_NEW.txt"), read(work, "tests/in_rhino.txt").split("\n")
+    news, theirs = read(work, "WHATS_NEW.txt"), [p["test"] for p in config["parts"] if p.get("test")]
+    tests = [t for t in read(work, "tests/in_rhino.txt").split("\n") if t not in theirs] + theirs
     for p in config["parts"]:
         news = add_news(news, p["title"], p.get("news"))
-        tests += [p["test"]] if p.get("test") else []
     write(work, "WHATS_NEW.txt", news)
     write(work, "tests/in_rhino.txt", "\n".join(t for i, t in enumerate(tests) if t and t not in tests[:i]) + "\n")
 

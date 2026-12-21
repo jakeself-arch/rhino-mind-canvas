@@ -100,10 +100,11 @@ assert "not committed yet" in tool("--work", work)[1]
 put("shared.txt", "one\ncab\nporch\n", work)
 git("add", "-A", cwd=work)
 git("commit", "-q", "--no-edit", cwd=work)
-code, out = tool("--push", "--work", work, "--add", "porch", "Porches", "--news", "Steps")
+code, out = tool("--push", "--work", work, "--add", "porch", "Porches", "--news", "Steps", "--test", "tests/test_porch.py", "--before", "cab")
 assert code == 0 and "0.2.0-test.2" in out, out
 assert show("shared.txt") == "one\ncab\nporch" and show("WHATS_NEW.txt").count("- Steps") == 1 and show("WHATS_NEW.txt").count("- Boxes") == 1
-assert [p["branch"] for p in json.loads(show("tools/test_version.json"))["parts"]] == ["cab", "trim", "porch"]
+assert [p["branch"] for p in json.loads(show("tools/test_version.json"))["parts"]] == ["porch", "cab", "trim"]
+assert show("tests/in_rhino.txt").split("\n") == ["tests/test_ui.py", "tests/test_porch.py", "tests/test_cab.py"]
 
 # a branch moves on: the fix from before holds, and the main version gets a new number
 git("stash", "-q", "-u")

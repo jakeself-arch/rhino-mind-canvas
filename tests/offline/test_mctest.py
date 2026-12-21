@@ -35,16 +35,23 @@ for n in names:
 library.ROOT = TMP = tempfile.mkdtemp()
 os.makedirs(os.path.join(TMP, "tests"))
 for n, s in (("in_rhino.txt", "# list\ntests/a.py\ntests/b.py\n\ntests/a.py\ntests/c.py\n"),
-             ("a.py", "def say(m): pass\ndef run(doc, captures=True):\n    assert not captures and not doc.Objects.Count\n    say('fine')\n    doc.Objects.add()\n"),
-             ("b.py", "def say(m): pass\ndef run(doc):\n    say('one')\n    raise ValueError('no such wall')\n"),
+             ("a.py", "def say(m): pass\ndef run(doc, captures=True):\n    assert not captures and not doc.Objects.Count\n    say('fine')\n    doc.Objects.add()\n    doc.Objects.hidden = 2\n"),
+             ("b.py", "def say(m): pass\ndef run(doc):\n    assert not doc.Objects.Count\n    say('one')\n    raise ValueError('no such wall')\n"),
              ("c.py", "def say(m): pass\ndef run(doc):\n    return not doc.Objects.Count\n")):
     open(os.path.join(TMP, "tests", n), "w").write(s)
 
 
 class Objects(list):
-    Count = property(len)
+    hidden = 0
+    Count = property(lambda self: len(self) + self.hidden)
+    def GetObjectList(self, s): return list(self) + ["hidden"] * self.hidden
     def add(self): self.append(1)
-    def Delete(self, o, quiet): self.remove(o)
+    def Delete(self, o, quiet, ignore_modes=False):
+        if o == "hidden":
+            assert ignore_modes
+            self.hidden -= 1
+        else:
+            self.remove(o)
 
 
 doc = types.SimpleNamespace(Path="", Objects=Objects([1]))
@@ -54,6 +61,7 @@ doc.Objects.pop()
 doc.Path = "house.3dm"
 assert test.run() == "cancel"
 doc.Path = ""
+Rhino.DocObjects = types.SimpleNamespace(ObjectEnumeratorSettings=types.SimpleNamespace)
 assert test.run() == "ok"
 out = open(os.path.join(TMP, "test-report.txt")).read()
 assert out == clip.Text and "8.35" in out.split("\n")[0]
