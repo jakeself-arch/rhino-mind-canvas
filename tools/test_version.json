@@ -4,7 +4,7 @@
   "branch": "test-version",
   "parts": [
     {"title": "New toolbar and panel", "branch": "claude/rayon-ui", "pull": 17},
-    {"title": "One-click updates", "branch": "claude/one-click-updates"},
+    {"title": "One-click updates", "branch": "claude/one-click-updates", "pull": 19},
     {"title": "Cabinets", "branch": "claude/cabinet-suite", "pull": 16, "test": "tests/test_cabinets.py", "news": [
       "CB draws a run of cabinets along a wall. It divides equally and leaves windows free.",
       "Eight styles to switch by picture. Edit a style once and every run follows.",
