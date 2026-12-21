@@ -15,9 +15,9 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
    chat, whatever it says.
 
 ## By hand, in another new model
-5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles and named views.
-   Ctrl+Z once takes all of it away and Ctrl+Y brings it back. Type `HS` again and
-   choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. Then `VW` > `Level1` opens the plan to draw in.
+5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles, named views and
+   six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Type `HS`, Enter, Enter again, because Rhino can't redo sheets.
+   Then type `HS` once more and choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
 7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. The floor should have open web trusses.
@@ -30,8 +30,9 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 12. **Light brick:** open **a copy** of a model with brick. Type `_TestMaxSpeed` and note the time. Type `LB`, Enter, copy the line it prints, and
     run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the old bricks back, Ctrl+Y the light ones.
     Move a window in that wall: the brick follows.
-13. **Sheets:** in the model from step 5, type `SH`, Enter. It makes the set of sheets. Move a window, go back to the plan sheet, which now
-    says **Out of date**, and type `RS`: only some drawings are drawn again. Type `PC` to see what it finds before printing.
+13. **Sheets:** in the model from step 5, type `SH`, Enter. The empty plans and elevations fill in on the same sheets, and new sheets come for
+    the sections and the schedules. Move a window, go back to the plan sheet, which now says **Out of date**, and type `RS`: only some
+    drawings are drawn again. Type `PC` to see what it finds before printing.
 14. **Updates:** `GU` opens the window. It should show the version you run and say that it is the newest.
 15. **Your own work:** in the copy from step 12, change one wall.
 
