@@ -1,6 +1,6 @@
 # Trying the test version
 
-One version with the new toolbar and panel, cabinets, siding and trim, lighter brick, the house starter, and one-click updates. None of it has run in Rhino yet.
+One version with the new toolbar and panel, cabinets, siding and trim, lighter brick, the house starter, drawing sets, and one-click updates. None of it has run in Rhino yet.
 If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
 
 ## Install
@@ -30,12 +30,15 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 12. **Light brick:** open **a copy** of a model with brick. Type `_TestMaxSpeed` and note the time. Type `LB`, Enter, copy the line it prints, and
     run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the single bricks back, Ctrl+Y the light ones.
     Move a window in that wall: the brick follows.
-13. **Updates:** `GU` opens the window. It should show the version you run and say that it is the newest.
-14. **Your own work:** in that copy, change one wall.
+13. **Sheets:** in the model from step 5, type `SH`, Enter. It makes the set of sheets. Move a window, go back to the plan sheet, which now
+    says **Out of date**, and type `RS`: only some drawings are drawn again. Type `PC` to see what it finds before printing.
+14. **Updates:** `GU` opens the window. It should show the version you run and say that it is the newest.
+15. **Your own work:** in the copy from step 12, change one wall.
 
 ## Going back
 `GU`, **Go back**, restart Rhino. That returns to your project folder as it was.
 
 ## The longer lists
 [Toolbar and panel](TESTING-UI.md) from step 6, [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
-[siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5. Skip their steps about branches.
+[siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5,
+[drawing sets](SHEETS.md#testing-it-in-rhino-8) from step 4 (`MCTest` has done step 3 and leaves that file open). Skip their steps about branches.

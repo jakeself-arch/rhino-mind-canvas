@@ -56,7 +56,7 @@ def follow():
 
 def add_modules():
     """Parts of the plugin that add themselves to the toolbar, the search and the Styles tab, when they are there."""
-    for name in ("mindcanvas.finishes",):
+    for name in ("mindcanvas.finishes", "mindcanvas.sheets"):
         if importlib.util.find_spec(name) is not None and name not in _added:
             _added.add(name)
             try:
