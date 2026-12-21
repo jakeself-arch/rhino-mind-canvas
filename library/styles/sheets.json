@@ -1,0 +1,12 @@
+{
+  "_comment": "Drawings on sheets (mindcanvas/sheets). 'Sheet' is laid over the preset of the drawing's scale: clean black line drawings with material hatches, no tone and no stipple. Pen weights are the plot weights of the 'MindCanvas Drawing Set' layers, so they are not set here. A preset named 'Sheet 48' (any scale ratio) is laid over 'Sheet' for that scale only.",
+
+  "Sheet": {
+    "abstract": true,
+    "tone": {"on": false},
+    "stipple": {"on": false},
+    "junction": {"on": false},
+    "depth": {"width_far": 1.0, "grey_far": 0.0, "split_mm": 0},
+    "page": {"margin_mm": 0, "ground_margin_mm": 0, "max_mm": [100000, 100000]}
+  }
+}
