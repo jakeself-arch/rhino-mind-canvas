@@ -35,6 +35,17 @@
         "TM does the same with trim: kerfed, steel, shadow reveals, flat stock and more. You can draw your own profile.",
         "Both follow corners, gables, windows and doors."
       ]
+    },
+    {
+      "title": "House starter",
+      "branch": "claude/house-starter",
+      "pull": 20,
+      "test": "tests/test_house.py",
+      "news": [
+        "HS sets up a new house file: feet and inches, levels, layers, dimension styles and named views.",
+        "VW opens a plan, elevation or section.",
+        "HS, SaveTemplate puts it in File, New."
+      ]
     }
   ]
 }

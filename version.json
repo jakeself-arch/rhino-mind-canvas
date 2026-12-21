@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.1",
+  "version": "0.2.0-test.2",
   "made": "2026-12-21",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "996182cb13"
+      "commit": "5cbc732a0d"
     },
     {
       "title": "Cabinets",
@@ -25,6 +25,12 @@
       "branch": "claude/trim-and-siding",
       "pull": 18,
       "commit": "a59b637601"
+    },
+    {
+      "title": "House starter",
+      "branch": "claude/house-starter",
+      "pull": 20,
+      "commit": "8f395a91e9"
     }
   ]
 }

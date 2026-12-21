@@ -1,3 +1,8 @@
+House starter
+- HS sets up a new house file: feet and inches, levels, layers, dimension styles and named views.
+- VW opens a plan, elevation or section.
+- HS, SaveTemplate puts it in File, New.
+
 Siding and trim
 - SD puts wood siding on a wall face you click: shiplap, lap, board and batten, shakes, slats and more.
 - TM does the same with trim: kerfed, steel, shadow reveals, flat stock and more. You can draw your own profile.
