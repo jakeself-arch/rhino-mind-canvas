@@ -9,21 +9,34 @@ section drawings.
 ## Install (once)
 1. Open Rhino 8.
 2. Run `_RunPythonScript` and choose `tools/install.py` in this folder.
-   This registers the `MC...` commands as Rhino aliases, plus short names (`I` inspector,
-   `WA` wall, ...: see "Fast modeling"). Re-run it if new commands are added.
+   This registers the `MC...` commands as Rhino aliases, plus short names (`W` wall, `I` properties, ...)
+   and Ctrl+K for the command search. Re-run it if new commands are added.
 3. In each model, run **`MCSetup`** once. It tightens the model tolerance to 0.001"
-   (thin layers such as a 1/32" membrane disappear at Rhino's default 0.01 ft) and turns on
-   live update.
+   (thin layers such as a 1/32" membrane disappear at Rhino's default 0.01 ft), turns on
+   live update and opens the UI.
 
-## Fast modeling: inspector, match, short names
-- **`MCInspector`** (type `I`): a floating window that follows the selection. Click a wall,
-  floor, roof, stair, curtain wall or window (its curve or any stud, brick, panel ...) and its settings
-  show up; a change applies at once to everything selected of that kind (Enter or Tab out of a
-  box, pick from a list, tick a box). Settings that differ show *(varies)*. Buttons under each
-  section open the full editors (layers, framing, joins, trim, grid editor, ...). With nothing
-  selected it shows what the next wall / curtain wall / floor / roof will be, with *Draw* buttons.
+## The UI: toolbar, panel, styles
+`MCSetup` opens it, `MCUI` turns it off and on. New to it? [docs/TESTING-UI.md](docs/TESTING-UI.md) walks through everything.
+
+- **Toolbar** at the bottom of the active view. Click a tool or type its key and Enter: `V` select, `W` wall, `CW` curtain wall,
+  `OP` opening, `FL` floor, `RF` roof, `WM` wall mass, `DI` dimension. A tool stays on until Esc. Enter finishes a wall and the next click
+  starts another one; Undo or Ctrl+Z drops the last point, then the last wall. Esc keeps the wall you were drawing.
+- **Floors and roofs**: click inside a room (or `Area=Building`), or click outside the walls and pick corners.
+- **Properties panel** (`I`): follows the selection. Pick a style, type a length or height, change any setting. One change is one
+  undo step, and when it can't be built nothing changes and the panel says why.
+- **Temporary dimensions**: select a wall, window or door and its distances show. Click a number and type (`12' 6"`, `12 6`,
+  `150"`); the wall moves and its corners follow. The lock beside a number holds that distance when walls move. `TD` shows or hides them,
+  `TC` switches between wall faces and centerlines.
+- **Styles tab** (`WS`): every wall style with its layers. The active one is what `W` draws. Edit it once (names, thickness, what a layer
+  does, order) and every wall that uses it updates. Edited styles are saved in the model; the library stays as it is until you choose
+  *Save to library*. *Detach* gives the selected walls a style of their own. `PS` copies a style from a wall you click.
+- **Search** (`Ctrl+K`): type what you want to do. **Right-click** a selected assembly for its actions.
+- **Look**: every color, font and size comes from `design/tokens.json`. Change it there.
+- **`MCTiming`** records how long tools, edits and rebuilds take.
+
+## Fast modeling: match, short names, the older windows
 - **Double-click** an assembly in a viewport: a curtain wall opens the grid editor, anything else
-  opens the inspector. `MCSetup` and `MCInspector` turn this on (once per Rhino session).
+  opens the Properties panel.
 - **`MCMatch`** (type `MT`): click an assembly, then click others of the same kind; each takes
   its assembly and settings at once (like Rhino's MatchProperties). `Match=AssemblyOnly` swaps
   the type only. Never copied: a wall's end joins, a curtain wall's custom grid lines, a
@@ -32,18 +45,16 @@ section drawings.
 - **No assembly dialog**: MCWall / MCFloor / MCRoof / MCStair / MCCurtainWall / MCWallMass build the
   current assembly of their kind right away. Change it with the command's `Assembly` option or
   in the inspector; it is saved with the model.
-- **Short names** (from `tools/aliases.json`, added by `tools/install.py`): `I` inspector,
-  `MT` match, `WA` wall, `CW` curtain wall, `FL` floor, `RF` roof, `ST` stair, `OP` window / door,
-  `WM` wall mass, `OM` opening mass, `SC` section cut, `DR` drawing, `UP` update, `PA` palette,
-  `AL` assembly layers, `DM` dress, `VH` handles. (`W` is Rhino's SelWindow, so walls are
-  `WA`.) Edit the file to change them and re-run install.py; a name that already runs something
-  else is left alone and reported.
+- **Short names** are in `tools/aliases.json`, added by `tools/install.py`: the toolbar's keys above, `WA` walls from curves, `ST` stair,
+  `OM` opening mass, `JN` join, `FP` flip, `SP` split, `MT` match, `SC` section cut, `DR` drawing, `UP` update, `PA` palette,
+  `AL` assembly layers, `DM` dress, `VH` handles. `W` was Rhino's SelWindow; it moves to `SW`. Edit the file and re-run install.py; any other
+  name that already runs something is left alone and reported.
 
 ## Editing in the viewport, picking by sight
 - **Drag handles**: select a wall, curtain wall, window / door, floor or roof (its curve or any
-  part) and blue arrows show on it. Drag one: an orange ghost and a dimension tag follow the
+  part) and arrows show on it. Drag one: a ghost and a dimension tag follow the
   mouse; release to rebuild (one undo step). Walls: Height (top), Base (bottom; the top stays),
-  and a click on the arrow out of the exterior face flips the wall. Windows / doors: left / right
+  arrows at the ends of a straight wall change its length, and a click on the square button outside the exterior face flips it. Windows / doors: left / right
   edges (width; the other edge stays), head (height), sill (windows; the head stays), center
   (slides along the wall); with SnapHead the head lands on the brick coursing. Floors: Elevation.
   Roofs: Plate height, Overhang, Pitch (1/2 in 12 steps). Lengths snap to 1"; hold **Shift** for
@@ -59,8 +70,8 @@ section drawings.
   `MCInspector` turn them on.
 - **`MCPalette`** (type `PA`): a floating window with a tab per kind and a drawn tile per library
   entry (the layer section for walls / floors / roofs, an elevation for curtain walls, a flight in
-  section for stairs, a glyph for windows and doors). Click a tile: it is what the next one you build will be (blue, NEXT), and
-  the selected assemblies of that kind take it at once. It follows the selection (orange,
+  section for stairs, a glyph for windows and doors). Click a tile: it is what the next one you build will be (cyan, NEXT), and
+  the selected assemblies of that kind take it at once. It follows the selection (magenta,
   SELECTED). Double-click: the visual assembly editor. *Paint...*: click assemblies in the
   viewport to give them the tile (`MCPaintAssembly`).
 - **`MCAssemblyLayers`** (type `AL`): a layer per assembly under *MC Assemblies* (Walls, Curtain
@@ -79,14 +90,22 @@ section drawings.
 | Command | What it does |
 |---|---|
 | `MCPanel` | The Mind Canvas panel: a floating window with every tool (build buttons, edit the selection, draw the view, entourage, library) |
-| `MCInspector` | The **inspector**: a floating window that follows the selection; change any setting of the selected walls, floors, roofs, curtain walls and windows at once (see "Fast modeling") |
+| `MCUI` | The toolbar, panel, dimensions, handles and right-click menu on or off |
+| `MCDrawWall`, `MCDrawCurtain` | Draw walls / curtain walls with the active style, one after the other, until Esc. Options: Style, Height, Location or Spacing, Flip, Arc, Close, Undo. With curves selected: turn them into walls |
+| `MCDrawFloor`, `MCDrawRoof` | Click inside a room or building, or pick corners. Options: Style, Area (floors), Corners, SelectCurves |
+| `MCStyles`, `MCPickStyle` | The Styles tab; copy a style from a clicked object to the selection, or make it the active one |
+| `MCFlip`, `MCSplit`, `MCDelete` | Flip walls or door swings; cut a wall in two; delete assemblies with their line, parts and openings |
+| `MCTempDims`, `MCMeasureTo` | Temporary dimensions on or off; to faces or centerlines |
+| `MCSearch`, `MCActions` | The command search (Ctrl+K); the right-click menu for the selection |
+| `MCTiming` | The timing log: On, Off, Report |
+| `MCInspector` | Opens the Properties panel (see "The UI") |
 | `MCMatch` | Click an assembly, then click others: they take its assembly and settings. Option: Match (All / AssemblyOnly) |
 | `MCPalette` | The **assembly palette**: drawn tiles of every assembly and window / door type; click one to build it next and to swap the selected ones (see "Editing in the viewport, picking by sight") |
 | `MCPaintAssembly` | Click assemblies to give them one assembly / window type (the palette's *Paint...*). Option: Assembly |
 | `MCHandles` | Viewport drag handles and hover labels on / off. Options: Handles, Labels, SnapHead |
 | `MCAssemblyLayers` | A layer per assembly under *MC Assemblies*; geometry drawn or moved onto one becomes that assembly. Option: Watch |
 | `MCDress` | Dress massing solids (one story each) with walls, and floors where they stack. Options: Wall, Floor, GroundFloor |
-| `MCSetup` | Prepare the model (tolerance, driver layer, live update, double-click, handles and hover labels, assembly-layer watching on) |
+| `MCSetup` | Prepare the model (tolerance, driver layer, live update, the UI, assembly-layer watching on) |
 | `MCWall` | Select curves (or `Draw`, which shows the wall's band as you pick points) to make walls of the current wall assembly (`Assembly` changes it). Options: Height, Location line, Flip, Detail level |
 | `MCEdit` | Change height, base offset, location line, flip or detail level of selected walls |
 | `MCSetAssembly` | Swap the assembly type of selected walls |

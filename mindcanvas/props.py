@@ -244,8 +244,11 @@ def apply(doc, lib, drivers, field, new, snap=True):
 
 
 def _batches(doc, drivers):
-    """Walls driven by a wall mass are re-derived one by one; everything else rebuilds as one batch."""
-    from . import wallmasses
+    """Walls driven by a wall mass are re-derived one by one, kinds that apply their own changes too; everything
+    else rebuilds as one batch."""
+    from . import kinds, wallmasses
+    if any(getattr(kinds.get(meta.get(d, meta.TYPE)), "update_params", None) for d in drivers):
+        return False
     return not any(meta.get(d, meta.TYPE) == "wall" and wallmasses.mass_of(doc, d) is not None for d in drivers)
 
 
