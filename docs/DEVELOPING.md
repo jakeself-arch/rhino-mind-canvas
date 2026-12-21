@@ -485,6 +485,8 @@ inches along the line as drawn), `own_style` (a detached run's copy, tagged `fro
   `engine._bake` adds `LinearDimension` parts with `AddLinearDimension`; `schedule` skips annotations.
 - **With the new UI's modules** (`styles.py`, `uicommands.py`): `edit.register_ui()` adds the Styles list and the toolbar / search
   entries, and style edits are saved in the model through `styles.edit`. Without them they go to the user library.
+- **Colors, fonts**: `cabinets/look.py` asks `theme.py` (the design guide's tokens) by purpose and falls back to the older
+  windows' colors without it.
 - **Fixtures**: `fixtures.register(name, fn)`; see the module's docstring.
 - **Tests**: `tests/offline/test_cabinets.py`, `test_cabinet_ui.py` (scripted commands and windows), `cabinet_render.py` (draws the
   pictures of the docs; numpy + Pillow), `tests/test_cabinets.py` in Rhino.

@@ -11,20 +11,9 @@ unfolded side by side.
 """
 
 from . import catalog as cat
-from . import layout, pieces, shapes
+from . import layout, look, pieces, shapes
 from . import style as cabstyle
 
-# The colors of the curtain-wall grid editor (eto/cwgridview.py), so the two windows look alike.
-INK = (30, 32, 36)
-MUTED = (110, 114, 120)
-SOFT = (205, 208, 212)
-WASH = (244, 244, 245)
-PAPER = (255, 255, 255)
-SELECTED = (240, 128, 0)
-MEASURE = (110, 114, 120)
-HOVER = (0, 122, 230)
-HELD = (30, 32, 36)
-ERROR = (215, 40, 40)
 FLOOR_PX, TOP_PX, SIDE_PX = 58, 34, 26
 UNDO = 100
 
@@ -264,51 +253,51 @@ class Controller(object):
 
 
 # -- pictures ---------------------------------------------------------------------------------------------
-def _front_ops(f, style, X, Y, s, ink=INK):
+def _front_ops(f, style, X, Y, s, C):
     """A door or drawer front: its outline, its panel and its pull."""
-    out = [("rect", X(f.x0), Y(f.z1), f.w * s, f.h * s, None, ink, 1.0, False)]
+    out = [("rect", X(f.x0), Y(f.z1), f.w * s, f.h * s, None, C.ink, 1.0, False)]
     look = style["front"]
     if f.kind not in ("door", "pullout") and style["drawer_front"] == "slab":
         look = "slab"
     r = style["rail"] if look != "slab" else 0.75
     if (look != "slab" or f.glass) and f.w > 2 * r + 1.5 and f.h > 2 * r + 1 and r * s >= 1.5:
         a, b, c, d = f.x0 + r, f.x1 - r, f.z0 + r, f.z1 - r
-        out.append(("rect", X(a), Y(d), (b - a) * s, (d - c) * s, None, ink, 0.75, False))
+        out.append(("rect", X(a), Y(d), (b - a) * s, (d - c) * s, None, C.ink, 0.75, False))
         if f.glass:
-            out.append(("line", X(a + 0.2 * (b - a)), Y(c + 0.45 * (d - c)), X(a + 0.6 * (b - a)), Y(c + 0.8 * (d - c)), MUTED, 0.75, False))
+            out.append(("line", X(a + 0.2 * (b - a)), Y(c + 0.45 * (d - c)), X(a + 0.6 * (b - a)), Y(c + 0.8 * (d - c)), C.muted, 0.75, False))
         elif look == "raised" and s * (b - a) > 14:
             i = 1.25
-            out.append(("rect", X(a + i), Y(d - i), (b - a - 2 * i) * s, (d - c - 2 * i) * s, None, ink, 0.75, False))
+            out.append(("rect", X(a + i), Y(d - i), (b - a - 2 * i) * s, (d - c - 2 * i) * s, None, C.ink, 0.75, False))
         elif look == "beaded" and s > 1.2:
             i = 0.4
-            out.append(("rect", X(a + i), Y(d - i), (b - a - 2 * i) * s, (d - c - 2 * i) * s, None, ink, 0.5, False))
+            out.append(("rect", X(a + i), Y(d - i), (b - a - 2 * i) * s, (d - c - 2 * i) * s, None, C.ink, 0.5, False))
         elif look == "beadboard" and f.kind == "door":
             n = max(2, int(round((b - a) / 2.0)))
             if (b - a) / n * s >= 3:
-                out += [("line", X(a + k * (b - a) / n), Y(d), X(a + k * (b - a) / n), Y(c), ink, 0.5, False) for k in range(1, n)]
+                out += [("line", X(a + k * (b - a) / n), Y(d), X(a + k * (b - a) / n), Y(c), C.ink, 0.5, False) for k in range(1, n)]
         elif look == "louver" and f.kind == "door":
             n = max(1, int(round((d - c) / 1.75)))
             if 1.75 * s >= 3:
-                out += [("line", X(a), Y(c + k * (d - c) / n), X(b), Y(c + k * (d - c) / n), ink, 0.5, False) for k in range(1, n)]
+                out += [("line", X(a), Y(c + k * (d - c) / n), X(b), Y(c + k * (d - c) / n), C.ink, 0.5, False) for k in range(1, n)]
     for solid in shapes.pull(f, style, 0.0)[:2 if style["pull"] != "bar" else 1]:
         if solid[0] == "box":
             x0, x1, _, _, z0, z1 = solid[1:]
             if style["pull"] == "bar" or z1 - z0 > 0.2:
-                out.append(("rect", X(x0), Y(z1), max(1.0, (x1 - x0) * s), max(1.0, (z1 - z0) * s), ink, None, 0, False))
+                out.append(("rect", X(x0), Y(z1), max(1.0, (x1 - x0) * s), max(1.0, (z1 - z0) * s), C.ink, None, 0, False))
         elif solid[0] == "cyl" and solid is not None:
             x, _, z = solid[1]
-            out.append(("rect", X(x) - max(1.0, 0.5 * s), Y(z) - max(1.0, 0.5 * s), max(2.0, s), max(2.0, s), ink, None, 0, False))
+            out.append(("rect", X(x) - max(1.0, 0.5 * s), Y(z) - max(1.0, 0.5 * s), max(2.0, s), max(2.0, s), C.ink, None, 0, False))
         elif solid[0] == "prism":
-            out.append(("rect", X(solid[3]), Y(max(p[1] for p in solid[2][0])), (solid[4] - solid[3]) * s, max(1.5, 0.9 * s), ink, None, 0, False))
+            out.append(("rect", X(solid[3]), Y(max(p[1] for p in solid[2][0])), (solid[4] - solid[3]) * s, max(1.5, 0.9 * s), C.ink, None, 0, False))
     return out
 
 
-def unit_ops(u, st, style, X, Y, s):
+def unit_ops(u, st, style, X, Y, s, C):
     """A cabinet in elevation; X(inches from its left), Y(height)."""
     w = u.width
     toe = shapes.toe_height(style, u.z0)
     out = []
-    body = lambda a, b: out.append(("rect", X(0), Y(b), w * s, (b - a) * s, PAPER, INK, 1.0, False))
+    body = lambda a, b: out.append(("rect", X(0), Y(b), w * s, (b - a) * s, C.paper, C.ink, 1.0, False))
     t = u.type
     if u.strip:
         body(toe if u.row == cat.BASE else u.z0, u.z1)
@@ -316,10 +305,10 @@ def unit_ops(u, st, style, X, Y, s):
     slot = cat.type_of(t).slot
     if t in ("range", "dishwasher", "undercounter", "hood", "gap", "knee"):
         z0, z1 = shapes.slot_heights(u, st, style) if slot else (u.z0, u.z1)
-        out.append(("rect", X(0), Y(z1), w * s, (z1 - z0) * s, WASH, MUTED, 1.0, True))
+        out.append(("rect", X(0), Y(z1), w * s, (z1 - z0) * s, C.wash, C.muted, 1.0, True))
         if t != "knee":
-            out.append(("line", X(0), Y(z0), X(w), Y(z1), SOFT, 1.0, False))
-            out.append(("line", X(0), Y(z1), X(w), Y(z0), SOFT, 1.0, False))
+            out.append(("line", X(0), Y(z0), X(w), Y(z1), C.soft, 1.0, False))
+            out.append(("line", X(0), Y(z1), X(w), Y(z0), C.soft, 1.0, False))
         return out
     g = [("doors", u.z0 + toe, u.z1, u.row == cat.UPPER)]
     a, b = shapes.slot_heights(u, st, style) if slot in ("fridge", "oven") else (0, 0)
@@ -334,55 +323,56 @@ def unit_ops(u, st, style, X, Y, s):
         g = [(t, u.z0 + toe, u.z1, u.row == cat.UPPER)]
     body(0 if t == "fridge" else u.z0 + toe, u.z1)
     if toe and t != "fridge" and style["toe"] in ("recessed", "plinth"):
-        out.append(("rect", X(0), Y(toe), w * s, toe * s, WASH, INK, 0.75, False))
+        out.append(("rect", X(0), Y(toe), w * s, toe * s, C.wash, C.ink, 0.75, False))
     elif toe and style["toe"] == "legs" and t != "fridge":
         for x in (0.75, w - 2.75):
-            out.append(("rect", X(x), Y(toe), 2 * s, toe * s, PAPER, INK, 0.75, False))
+            out.append(("rect", X(x), Y(toe), 2 * s, toe * s, C.paper, C.ink, 0.75, False))
     if slot in ("fridge", "oven"):
         i, j = shapes.slot_sides(u)
-        out.append(("rect", X(i), Y(b), (j - i) * s, (b - a) * s, WASH, MUTED, 1.0, True))
+        out.append(("rect", X(i), Y(b), (j - i) * s, (b - a) * s, C.wash, C.muted, 1.0, True))
     if t in ("open", "tall_open"):
         n = max(0, int(round((u.z1 - u.z0 - toe) / 12.0)) - 1)
         for k in range(1, n + 1):
             z = u.z0 + toe + (u.z1 - u.z0 - toe) * k / (n + 1.0)
-            out.append(("line", X(0.75), Y(z), X(w - 0.75), Y(z), INK, 1.0, False))
-        out.append(("rect", X(0.75), Y(u.z1 - 0.75), (w - 1.5) * s, (u.z1 - u.z0 - toe - 1.5) * s, None, INK, 0.75, False))
+            out.append(("line", X(0.75), Y(z), X(w - 0.75), Y(z), C.ink, 1.0, False))
+        out.append(("rect", X(0.75), Y(u.z1 - 0.75), (w - 1.5) * s, (u.z1 - u.z0 - toe - 1.5) * s, None, C.ink, 0.75, False))
         return out
     for kind, z0, z1, high in g:
         for f in shapes.fronts(kind, 0, w, z0, z1, style, high)[0]:
-            out += _front_ops(f, style, X, Y, s)
+            out += _front_ops(f, style, X, Y, s, C)
     return out
 
 
 def picture(ctl):
+    C = look.Colors()
     run, st, style, s = ctl.shown, ctl.run.st, ctl.style, ctl.scale()
-    out = [("rect", 0, 0, ctl.W, ctl.H, PAPER, None, 0, False)]
+    out = [("rect", 0, 0, ctl.W, ctl.H, C.paper, None, 0, False)]
     y0 = ctl.y(0)
-    out.append(("line", ctl.x(0) - 14, y0, ctl.x(run.path.L) + 14, y0, INK, 1.5, False))
+    out.append(("line", ctl.x(0) - 14, y0, ctl.x(run.path.L) + 14, y0, C.ink, 1.5, False))
     for leg, a, b, z0, z1 in layout._openings(run.path, ctl.openings) if st["openings"] else []:
         o = run.path.legs[leg].start
-        out.append(("rect", ctl.x(o + a), ctl.y(z1), (b - a) * s, (z1 - z0) * s, None, MUTED, 1.0, True))
+        out.append(("rect", ctl.x(o + a), ctl.y(z1), (b - a) * s, (z1 - z0) * s, None, C.muted, 1.0, True))
     for c in run.corners:
         if c.kind == "outside":
             continue
         v = run.path.legs[c.i + 1].start
         d = (style["toe_height"] if c.row == cat.BASE else 0)
-        out.append(("rect", ctl.x(v - c.size), ctl.y(c.z1), 2 * c.size * s, (c.z1 - c.z0 - d) * s, PAPER, INK, 1.0, False))
+        out.append(("rect", ctl.x(v - c.size), ctl.y(c.z1), 2 * c.size * s, (c.z1 - c.z0 - d) * s, C.paper, C.ink, 1.0, False))
         m = c.depth                                         # the part hidden behind the other leg
-        out.append(("rect", ctl.x(v - m), ctl.y(c.z1), 2 * m * s, (c.z1 - c.z0 - d) * s, WASH, MUTED, 0.75, True))
-        out.append(("text", ctl.x(v), ctl.y(0.5 * (c.z0 + c.z1)) - 7, "corner", MUTED, "center", False))
+        out.append(("rect", ctl.x(v - m), ctl.y(c.z1), 2 * m * s, (c.z1 - c.z0 - d) * s, C.wash, C.muted, 0.75, True))
+        out.append(("text", ctl.x(v), ctl.y(0.5 * (c.z0 + c.z1)) - 7, "corner", C.muted, "center", False))
     sel = None if ctl.drag else ctl.unit()
     for u in run.units:
         x, y, w, h = ctl.box(u, run)
         X = lambda v, x=x: x + v * s
-        out += unit_ops(u, st, style, X, ctl.y, s)
+        out += unit_ops(u, st, style, X, ctl.y, s, C)
         moving = ctl.drag and ctl.drag["moved"] and u.piece and u.piece["id"] == ctl.drag["unit"].piece["id"]
         if ctl.hover == (u.row, u.index) and u is not sel and not ctl.drag:
-            out.append(("rect", x, y, w, h, None, HOVER, 2.0, False))
+            out.append(("rect", x, y, w, h, None, C.hover, 2.0, False))
         if u.piece is not None and u.piece["pin"] and not u.piece.get("auto"):
-            out.append(("rect", x + 0.5 * w - 5, y + 5, 10, 10, HELD, INK, 1.0, False))
+            out.append(("rect", x + 0.5 * w - 5, y + 5, 10, 10, C.held, C.ink, 1.0, False))
         if u is sel or moving:
-            out.append(("rect", x, y, w, h, None, SELECTED, 2.0, False))
+            out.append(("rect", x, y, w, h, None, C.selected, 2.0, False))
     # counters and crown
     if st["counter"] and st["base"]:
         z = st["base_height"]
@@ -390,7 +380,7 @@ def picture(ctl):
             for q in chain:
                 a = run.path.legs[q.leg].start
                 out.append(("rect", ctl.x(a + q.x0), ctl.y(z + style["counter_thickness"]), (q.x1 - q.x0) * s,
-                            max(1.5, style["counter_thickness"] * s), PAPER, INK, 1.0, False))
+                            max(1.5, style["counter_thickness"] * s), C.paper, C.ink, 1.0, False))
     # widths: they can be clicked and typed over
     top = ctl.y(ctl._row_top())
     for u in run.units:
@@ -398,17 +388,17 @@ def picture(ctl):
             continue
         x, y, w, h = ctl.box(u, run)
         yy = y0 + 5 if u.row == cat.BASE else top - 19
-        col = SELECTED if u is sel else (INK if not u.equal else MEASURE)
+        col = C.selected if u is sel else (C.ink if not u.equal else C.measure)
         t = fmt(u.width)
         if w >= 6.0 * len(t):
             out.append(("text", x + 0.5 * w, yy, t, col, "center", u is sel or not u.equal))
         for e in (x, x + w):
             ya, yb = (y0, y0 + 9) if u.row == cat.BASE else (top - 9, top)
-            out.append(("line", e, ya, e, yb, MEASURE, 1.0, False))
+            out.append(("line", e, ya, e, yb, C.measure, 1.0, False))
     a, b, yy = ctl.x(0), ctl.x(run.path.L), y0 + 27
-    out.append(("line", a, yy, b, yy, MEASURE, 1.0, False))
-    out += [("line", e, yy - 4, e, yy + 4, MEASURE, 1.0, False) for e in (a, b)]
-    out.append(("text", 0.5 * (a + b), yy + 3, fmt(run.path.L), MEASURE, "center", True))
+    out.append(("line", a, yy, b, yy, C.measure, 1.0, False))
+    out += [("line", e, yy - 4, e, yy + 4, C.measure, 1.0, False) for e in (a, b)]
+    out.append(("text", 0.5 * (a + b), yy + 3, fmt(run.path.L), C.measure, "center", True))
     # heights at the right
     zs = {0.0}
     if st["base"]:
@@ -417,25 +407,32 @@ def picture(ctl):
         zs.update((st["upper_bottom"], st["upper_bottom"] + st["upper_height"]))
     zs = sorted(zs)
     xr = b + 12
-    out.append(("line", xr, ctl.y(zs[-1]), xr, y0, MEASURE, 1.0, False))
+    out.append(("line", xr, ctl.y(zs[-1]), xr, y0, C.measure, 1.0, False))
     for z in zs:
-        out.append(("line", xr - 4, ctl.y(z), xr + 4, ctl.y(z), MEASURE, 1.0, False))
+        out.append(("line", xr - 4, ctl.y(z), xr + 4, ctl.y(z), C.measure, 1.0, False))
     for z0, z1 in zip(zs, zs[1:]):
         if (z1 - z0) * s > 14:
-            out.append(("text", xr + 6, ctl.y(0.5 * (z0 + z1)) - 7, fmt(z1 - z0), MEASURE, "left", False))
+            out.append(("text", xr + 6, ctl.y(0.5 * (z0 + z1)) - 7, fmt(z1 - z0), C.measure, "left", False))
     return out
 
 
 def style_picture(definition, color=None, width=168, height=92):
-    """A style's tile in the palette: a drawer over a pair of doors in its look, tinted with its
-    finish (color = the finish material's rgb)."""
+    """A style's picture: a drawer over a pair of doors in its look (color = its finish, rgb). With the design
+    guide's tokens a black line drawing with a chip of the finish in the corner, else tinted with it."""
+    C = look.Colors()
     style = cabstyle.merged(definition)
     st = layout.settings({"run": "base"})
     u = layout.Unit(cat.BASE, 0, 0.0, 36.0, "door_drawer", 0.0, st["base_height"], st["base_depth"])
-    s = min((width - 16.0) / 36.0, (height - 16.0) / st["base_height"])
+    chip = look.number("swatch.material_chip")
+    edge = 16.0 if height > 60 else 4.0
+    s = min((width - edge) / 36.0, (height - edge) / st["base_height"])
     x0, y0 = 0.5 * (width - 36.0 * s), 0.5 * (height + st["base_height"] * s)
-    ops = unit_ops(u, st, style, lambda v: x0 + v * s, lambda z: y0 - z * s, s)
-    if color:
+    if s < 1.2:                                  # a list's small swatch: the rails and pulls stay readable
+        style = dict(style, rail=max(style["rail"], 2.0 / s), pull_length=max(style["pull_length"], 5.0))
+    ops = unit_ops(u, st, style, lambda v: x0 + v * s, lambda z: y0 - z * s, s, C)
+    if color and chip is None:
         tint = tuple(int(round(255 - 0.55 * (255 - c))) for c in color)
-        ops = [o[:5] + (tint,) + o[6:] if o[0] == "rect" and o[5] == PAPER else o for o in ops]
-    return [("rect", 0, 0, width, height, PAPER, None, 0, False)] + ops
+        ops = [o[:5] + (tint,) + o[6:] if o[0] == "rect" and o[5] == C.paper else o for o in ops]
+    elif color:
+        ops.append(("rect", width - chip - 1, height - chip - 1, chip, chip, tuple(color), C.ink, 1.0, False))
+    return [("rect", 0, 0, width, height, C.paper, None, 0, False)] + ops

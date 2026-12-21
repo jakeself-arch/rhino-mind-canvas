@@ -7,14 +7,11 @@ import System
 
 from .. import meta, units
 from ..cabinets import catalog as cat
-from ..cabinets import layout, pick
+from ..cabinets import layout, look, pick
 from ..kinds import cabinet as cabkind
 from . import shapes
 
 G = Rhino.Geometry
-GHOST = (255, 120, 0)
-HOT = (0, 122, 230)
-QUIET = (120, 124, 130)
 WALL_REACH_IN = 24.0
 
 
@@ -141,6 +138,7 @@ class RunGhost(object):
         self.points = []
         self.xy = None
         self.message = ""
+        self.colors = colors()
 
     def side(self, pts):
         """The wall's room side, or the settings' side; Flip swaps it."""
@@ -178,10 +176,10 @@ class RunGhost(object):
             if len(pts) > 1:
                 got = self.solve(pts)
                 if got is not None:
-                    draw_run(e.Display, got[0], self.s, got[1])
+                    draw_run(e.Display, got[0], self.s, got[1], self.colors)
                     lines.append(layout.describe(got[0]))
                 else:
-                    e.Display.DrawPolyline(pts, _c(GHOST), 2)
+                    draw_lines(e.Display, [(pts, self.colors["blocked"], 2)], self.colors["halo"])
                 if self.message:
                     lines.append(self.message)
             if self.xy is not None:
@@ -191,15 +189,33 @@ class RunGhost(object):
             print("Mind Canvas cabinet preview: {}".format(ex))
 
 
-def draw_run(disp, run, s, base_z, rgb=GHOST, hot=None):
-    for u in run.units:
-        disp.DrawPolyline(world(pick.front(run, u), s, base_z), _c(rgb), 1)
-    for p in pick.outline(run):
-        disp.DrawPolyline(world(p, s, base_z), _c(rgb), 2)
+def colors():
+    """The preview's colors for the viewports' background."""
+    try:
+        c = Rhino.ApplicationSettings.AppearanceSettings.ViewportBackgroundColor
+        bg = (int(c.R), int(c.G), int(c.B))
+    except Exception:
+        bg = (157, 163, 170)                # Rhino's own gray
+    return look.canvas(bg)
+
+
+def draw_lines(disp, lines, halo):
+    """[(points, rgb, width)]: every line's halo first, then the lines, so no halo cuts across a line."""
+    if halo is not None:
+        for pts, _, width in lines:
+            disp.DrawPolyline(pts, _c(halo), width + 3)
+    for pts, rgb, width in lines:
+        disp.DrawPolyline(pts, _c(rgb), width)
+
+
+def draw_run(disp, run, s, base_z, c, blocked=False, hot=None):
+    """A run's fronts and outline; hot = (run, unit) of the cabinet under the mouse."""
+    rgb = c["blocked" if blocked else "preview"]
+    lines = [(world(pick.front(run, u), s, base_z), rgb, 1) for u in run.units]
+    lines += [(world(p, s, base_z), rgb, 2) for p in pick.outline(run)]
     if hot is not None:
-        c = world(pick.corners(run, hot), s, base_z)
-        for q in (c[:4] + c[:1], c[4:] + c[4:5], world(pick.front(run, hot), s, base_z)):
-            disp.DrawPolyline(q, _c(HOT), 4)
+        lines.append((world(pick.front(*hot), s, base_z), c["hover"], 3))
+    draw_lines(disp, lines, c["halo"])
 
 
 # -- placing a cabinet -----------------------------------------------------------------------------------
@@ -210,6 +226,7 @@ class PieceGhost(object):
     def __init__(self, doc, lib, change, text):
         self.doc, self.lib, self.change, self.text = doc, lib, change, text
         self.s = units.inch_scale(doc)
+        self.colors = colors()
         self.reload()
         self.xy = None
         self.found = None
@@ -275,11 +292,8 @@ class PieceGhost(object):
                 return
             drv, ctx, u, at = self.found
             run, msg = self.after(self.found)
-            draw_run(e.Display, run or ctx.run, self.s, ctx.base_z, GHOST if run else QUIET, u if run is None else None)
+            draw_run(e.Display, run or ctx.run, self.s, ctx.base_z, self.colors, run is None, (ctx.run, u))
             lines = ["{}, {}".format(cat.label(u.type), layout.fmt(u.width)), msg or self.text()]
-            if run is not None:
-                c = world(pick.front(ctx.run, u), self.s, ctx.base_z)
-                e.Display.DrawPolyline(c, _c(HOT), 3)
             from . import overlay
             overlay._tag(e.Display, lines, self.xy[0] + 18, self.xy[1] + 14, e.Viewport)
         except Exception as ex:

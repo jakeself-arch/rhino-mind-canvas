@@ -4,11 +4,23 @@ and the style tiles of the palette and the style window."""
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
-from ..cabinets import elevation
+from ..cabinets import elevation, look
 
 
 def _c(rgb):
     return drawing.Color.FromArgb(rgb[0], rgb[1], rgb[2], 255)
+
+
+def _font(token, bold):
+    """The design guide's font for a text style, or the system's when there is none."""
+    f = look.font(token)
+    if f is not None:
+        for family in f[0]:
+            try:
+                return drawing.Font(family, float(f[1]), drawing.FontStyle.Bold if f[2] else getattr(drawing.FontStyle, "None"))
+            except Exception:
+                continue
+    return drawing.Font(drawing.SystemFont.Bold if bold else drawing.SystemFont.Default, 8)
 
 
 class _Tools(object):
@@ -16,7 +28,7 @@ class _Tools(object):
 
     def __init__(self):
         self.pens = {}
-        self.fonts = {False: drawing.Font(drawing.SystemFont.Default, 8), True: drawing.Font(drawing.SystemFont.Bold, 8)}
+        self.fonts = {False: _font("note", False), True: _font("canvas_number", True)}
 
     def pen(self, rgb, width, dash):
         k = (rgb, width, dash)

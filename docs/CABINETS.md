@@ -23,6 +23,9 @@ flips them. `MT` (match) copies a run's style and sizes to other runs.
 
 ![The elevation window](captures/cabinets_window.png)
 
+The colors come from the design guide once the new UI is in the plugin. Until then this window looks like the
+curtain-wall grid editor.
+
 ### How a run divides
 - Every cabinet between two fixed things gets the same width, and no equal cabinet is wider than **Widest**
   (36" in a kitchen). **Equal cabinets** sets the number yourself.

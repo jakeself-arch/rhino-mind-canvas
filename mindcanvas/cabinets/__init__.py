@@ -10,6 +10,7 @@
     pick.py      which cabinet a click means
     dims.py      dimension strings of a run (plan / elevation)
     elevation.py the drawn elevation of the cabinet window: layout, hit tests, edits, undo
+    look.py      its colors and fonts, from the design guide when the plugin has it
     fixtures.py  where later tools attach appliances, sinks and tile to a run
     build.py     solids -> block instances (Rhino)
     edit.py      changes to runs and styles in the model (Rhino)

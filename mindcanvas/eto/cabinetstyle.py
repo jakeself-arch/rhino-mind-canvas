@@ -12,15 +12,13 @@ import Rhino
 import scriptcontext
 
 from .. import library, meta, props, units
-from ..cabinets import edit
+from ..cabinets import edit, look
 from ..cabinets import style as cabstyle
-from . import tiles
+from . import cabinetview, tiles
 from . import widgets as w
 
 TILE_W, TILE_H = 132, 84
 COLS = 2
-NEXT = (0, 120, 215)
-PLAIN = (200, 200, 200)
 PICK_KEY = "mindcanvas.cabinetstyle.pick"
 SAME = "(same as the doors)"
 _OPEN = []
@@ -127,8 +125,7 @@ class CabinetStyleWindow(object):
         view.Size = drawing.Size(TILE_W, TILE_H)
         frame = forms.Panel()
         frame.Padding = drawing.Padding(2)
-        rgb = NEXT if name == self.name else PLAIN
-        frame.BackgroundColor = drawing.Color.FromArgb(rgb[0], rgb[1], rgb[2], 255)
+        frame.BackgroundColor = cabinetview._c(look.color("active" if name == self.name else "soft"))
         frame.Content = view
         box = forms.StackLayout()
         box.Items.Add(forms.StackLayoutItem(frame))
@@ -143,7 +140,7 @@ class CabinetStyleWindow(object):
     def refresh(self, status="", error=False):
         self._quiet = True
         try:
-            look, ds = self.look(), self.drivers()
+            values, ds = self.look(), self.drivers()
             self._tiles()
             self.lb_name.Text = self.name.replace("Cabinet - ", "")
             users = sum(1 for d in edit.runs(self.doc, self.name) if not edit.is_detached(d))
@@ -155,7 +152,7 @@ class CabinetStyleWindow(object):
             self.bt_reset.Enabled = edit.is_changed(self.lib, self.name)
             self.values = {}
             for key, _, kind, choices in cabstyle.LABELS:
-                c, v = self.fields[key], look[key]
+                c, v = self.fields[key], values[key]
                 if kind == "length":
                     c.Text = units.format_inches(v)
                     continue
@@ -174,7 +171,7 @@ class CabinetStyleWindow(object):
                 c.DataStore = shown
                 c.SelectedIndex = vals.index(v)
             self.lb_status.Text = status
-            self.lb_status.TextColor = drawing.Color.FromArgb(*((215, 40, 40, 255) if error else (110, 114, 120, 255)))
+            self.lb_status.TextColor = cabinetview._c(look.color("error" if error else "muted"))
         finally:
             self._quiet = False
         self._seen = self._stamp()
@@ -262,10 +259,10 @@ class CabinetStyleWindow(object):
                                                 self.name + " 2", False)
         if not ok or not name:
             return
-        look, ds = self.look(), self.drivers()
+        values, ds = self.look(), self.drivers()
 
         def fn():
-            n = edit.new_style(self.doc, self.lib, self.name, name, look)
+            n = edit.new_style(self.doc, self.lib, self.name, name, values)
             self.name = n
             return edit.set_style(self.doc, self.lib, ds, n) if ds else None
         self._run("new cabinet style", fn, "Made '{}'.".format(name.strip()))

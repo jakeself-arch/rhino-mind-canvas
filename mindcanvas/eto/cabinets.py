@@ -12,7 +12,7 @@ import Rhino
 from .. import library, meta
 from ..cabinets import catalog as cat
 from ..cabinets import edit
-from ..cabinets import elevation
+from ..cabinets import elevation, look
 from ..kinds import cabinet as cabkind
 from . import cabinetview
 from . import widgets as w
@@ -160,7 +160,7 @@ class CabinetWindow(object):
             self.tb_width.Text = i["width"] if on else ""
             self.ck_hold.Checked = bool(on and i["pin"])
             self.lb_status.Text = c.status or ("" if on else "Click a cabinet to change it, or its width to type a new one.")
-            self.lb_status.TextColor = cabinetview._c(elevation.ERROR if c.error else elevation.MUTED)
+            self.lb_status.TextColor = cabinetview._c(look.color("error" if c.error else "muted"))
         finally:
             self._quiet = False
         self.view.redraw()

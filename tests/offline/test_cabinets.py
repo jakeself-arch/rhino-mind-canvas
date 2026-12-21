@@ -238,6 +238,31 @@ assert c.mouse_down(5, 5) is None and c.unit() is None and not c.set_type("sink"
 for n in STYLES:
     assert elevation.style_picture(lib.assembly(n), (200, 190, 180))
 
+# -- colors: the design guide's when the plugin has them, the other windows' when a token is missing
+from mindcanvas.cabinets import look
+
+
+class Theme(object):
+    class ThemeError(Exception):
+        pass
+
+    def rgb(self, name):
+        if name == "color.state.locked":
+            raise self.ThemeError(name)
+        return (1, 2, 3)
+
+    num = lambda self, name: 10.0
+    canvas = lambda self, bg: {"halo": bg, "structure": 1, "selected": 2, "measure": 3}
+
+
+real, look._theme = look._theme, Theme
+assert look.Colors().ink == (1, 2, 3) and look.Colors().held == look.FALLBACK["held"] and look.font("note") is None
+assert look.canvas((9, 9, 9)) == {"halo": (9, 9, 9), "preview": 2, "hover": 3, "blocked": 1}
+assert elevation.style_picture(lib.assembly(STYLES[0]), (200, 190, 180), 52, 36)[-1][5] == (200, 190, 180)
+look._theme = lambda: None
+assert look.Colors().ink == look.FALLBACK["ink"] and look.canvas((9, 9, 9))["halo"] is None
+look._theme = real
+
 # -- fixtures plug in later -------------------------------------------------------------------------------------------------
 prm = {"run": "kitchen", "pieces": [{"id": "k", "type": "sink", "at": 60}, {"id": "r", "type": "range", "at": 110}]}
 run = layout.solve([(0, 0), (180, 0)], prm)
