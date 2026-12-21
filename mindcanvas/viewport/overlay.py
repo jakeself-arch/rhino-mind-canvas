@@ -353,7 +353,12 @@ def handle_at(vp, shapes_, xy):
                 continue
             tx, ty = screen(vp, tip(vp, h))
             dd = ((tx - xy[0]) ** 2 + (ty - xy[1]) ** 2) ** 0.5
-            if dd <= HIT_PX and (best is None or dd < best[0]):
+            reach = HIT_PX
+            if h.click:                         # a square button: all of it
+                half = 0.5 * theme.num("size.flip_button") * state()["scale"]
+                if max(abs(tx - xy[0]), abs(ty - xy[1])) <= half:
+                    reach = max(reach, dd)
+            if dd <= reach and (best is None or dd < best[0]):
                 best = (dd, sh, h)
     return (best[1], best[2]) if best else None
 
@@ -652,7 +657,55 @@ def _tag(disp, lines, x, y, vp=None):
         yy += px + gap
 
 
+_flips = {}
+
+
+def _flip_picture(state_, icon, size, scale):
+    """The flip button's fading square with its icon, made once per state and screen scale."""
+    k = (state_, icon, size, scale)
+    if k not in _flips:
+        D = System.Drawing
+        f = theme.face("control.flip." + state_, size, size)
+        n = int(round(size * scale))
+        b = D.Bitmap(n, n, D.Imaging.PixelFormat.Format32bppArgb)
+        g = D.Graphics.FromImage(b)
+        try:
+            g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias
+            g.ScaleTransform(float(scale), float(scale))
+            br, c = D.SolidBrush(_c(f.rgb)), 0.5 * size
+            g.FillRectangle(br, float(c - f.solid[0]), float(c - f.solid[1]), float(2 * f.solid[0]), float(2 * f.solid[1]))
+            for x, y, r in f.dots:
+                g.FillEllipse(br, float(c + x - r), float(c + y - r), float(2 * r), float(2 * r))
+            px = theme.num("icon.size.control")
+            q = px / 24.0
+            p = D.Pen(_c(theme.rgb("control.flip.{}.text".format(state_))), float(theme.num("icon.stroke")))
+            for st in theme.icon(icon):
+                g.DrawLines(p, System.Array[D.PointF]([D.PointF(float(c - 0.5 * px + x * q), float(c - 0.5 * px + y * q)) for x, y in st]))
+        finally:
+            g.Dispose()
+        _flips[k] = Rhino.Display.DisplayBitmap(b)
+    return _flips[k]
+
+
+def _flip_button(disp, vp, h, hot):
+    """A click handle: a square button where its arrow would end. False when it can't be drawn as a picture."""
+    try:
+        size, scale = theme.num("size.flip_button"), state()["scale"]
+        x, y = screen(vp, tip(vp, h))
+        ax, ay = screen(vp, h.anchor)
+        pic = _flip_picture("hover" if hot else "normal", "flip_across" if abs(x - ax) > abs(y - ay) else "flip_up_down", size, scale)
+        disp.DrawBitmap(pic, int(x - 0.5 * size * scale), int(y - 0.5 * size * scale))
+        return True
+    except Exception as ex:
+        if not state().get("no_pictures"):
+            state()["no_pictures"] = True
+            print("Mind Canvas flip button: {}".format(ex))
+        return False
+
+
 def _arrow(disp, vp, h, rgb, hot):
+    if h.click and not state().get("no_pictures") and _flip_button(disp, vp, h, hot):
+        return
     t = tip(vp, h)
     col = _c(rgb)
     head = 16.0 if hot else 12.0

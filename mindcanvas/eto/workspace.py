@@ -414,7 +414,7 @@ class StyleCard(kit.StyleRow):
         over = self.where(*self.at) if self.hover else -1
         for i, (x, y, bw, bh, s) in enumerate(self.boxes(w)):
             t = "control.button.{}.".format("pressed" if over == i and self.down else "hover" if over == i else "normal")
-            kit.plate(g, x, y, bw, bh, t[:-1], theme.num("radius.small"), theme.rgba(t + "line"))
+            kit.face(g, x, y, bw, bh, t[:-1])
             kit.text(g, s, "note", theme.rgba(t + "text"), x, y, bw, bh, "center")
 
     def click(self, x, y):
@@ -478,7 +478,7 @@ class StyleEditor(object):
             kit.named("Total thickness", self.total), kit.named("Used by", self.used), kit.divider(),
             kit.label("Layers", "body_strong"), _note("Exterior side first. Thickness in inches, like 5 1/2. Click a color to change what the layer does."),
             self.layers,
-            kit.Button("Add a layer", lambda: self.attempt(styles.add_layer), dotted=True).control, kit.divider(),
+            kit.Button("Add a layer", lambda: self.attempt(styles.add_layer), add=True).control, kit.divider(),
             kit.row((self.active.control, True), (kit.Button("Duplicate", self.duplicate).control, True)),
             kit.row((self.reset.control, True), (self.delete.control, True)),
             kit.row((kit.Button("Save to library", self.to_library, tip="Offer this style in every model").control, True),
@@ -616,7 +616,7 @@ class StylesTab(object):
             fact = " \u00b7 ".join(x for x in (self.kind.summary(lib, n), props.kind_label(self.kind.kind, used[n]) if used.get(n) else "") if x)
             parts.append(StyleCard(self, n, fact, b, n == act, None if b else self.kind.picture(lib, n, 208, 56)).control)
         if any(self.kind.bands(lib, n) for n in names):
-            parts.append(kit.Button("New style from the active one", self.new, dotted=True).control)
+            parts.append(kit.Button("New style from the active one", self.new, add=True).control)
             parts.append(Legend().control)
         self.body.Content = kit.stack(*parts)
 

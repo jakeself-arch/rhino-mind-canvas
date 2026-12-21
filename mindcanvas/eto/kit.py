@@ -60,7 +60,7 @@ def forget():
     """After the theme changed."""
     _fonts.clear()
     _colors.clear()
-    _fades.clear()
+    _faces.clear()
 
 
 def pen(rgba, spec=1.0):
@@ -82,32 +82,55 @@ def rounded(g, x, y, w, h, r, fill=None, line=None, spec=1.0):
         g.DrawPath(pen(line, spec), path)
 
 
-_fades = {}
+_faces = {}
 
 
-def fade(g, x, y, w, h, colors):
-    """A soft plate: the middle color runs out toward all four edges. One brush per size and color, kept."""
-    k = (int(w), int(h), colors)
-    b = _fades.get(k)
-    if b is None:
-        if len(_fades) > 200:
-            _fades.clear()
-        mid = drawing.PointF(0.5 * w, 0.5 * h)
-        b = _fades[k] = drawing.RadialGradientBrush(color(colors[0]), color(colors[1]), mid, mid, drawing.SizeF(0.5 * w, 0.5 * h))
-    g.SaveTransform()
-    g.TranslateTransform(float(x), float(y))
-    g.FillRectangle(b, 0.0, 0.0, float(w), float(h))
-    g.RestoreTransform()
+def face(g, x, y, w, h, token):
+    """The body of a button-like control in one of its states ("control.button.hover"): a solid middle that runs
+    out in dots toward the edges. Drawn once per state, size and screen scale, then the picture is reused. The
+    whole rectangle takes the click."""
+    k = _scale[0]
+    key = (token, int(w), int(h), k)
+    if key not in _faces:
+        if len(_faces) > 200:
+            _faces.clear()
+        f = theme.face(token, w, h)
+        b = None
+        if f is not None:
+            b = drawing.Bitmap(int(round(w * k)), int(round(h * k)), drawing.PixelFormat.Format32bppRgba)
+            bg = drawing.Graphics(b)
+            try:
+                bg.AntiAlias = True
+                bg.ScaleTransform(float(k), float(k))
+                c = color(f.rgb)
+                sx, sy = f.solid
+                bg.FillRectangle(c, float(0.5 * w - sx), float(0.5 * h - sy), float(2 * sx), float(2 * sy))
+                for dx, dy, r in f.dots:
+                    bg.FillEllipse(c, float(0.5 * w + dx - r), float(0.5 * h + dy - r), float(2 * r), float(2 * r))
+            finally:
+                bg.Dispose()
+        _faces[key] = b
+    if _faces[key] is not None:
+        g.DrawImage(_faces[key], float(x), float(y), float(int(w)), float(int(h)))
 
 
-def plate(g, x, y, w, h, token, radius, line=None, spec=1.0):
-    """The body of a button-like control in one of its states ("control.button.hover"): a radial fade when the
-    theme gives that state one, else a rounded plate. Either way the whole rectangle takes the click."""
-    f = theme.fade(token)
-    if f is not None:
-        fade(g, x, y, w, h, f)
-    else:
-        rounded(g, x, y, w, h, radius, theme.rgba(token + ".fill"), line, spec)
+_scale = [1.0]
+
+
+def screen_scale(control):
+    """Pictures are made for the screen the control is on, so they stay sharp at 150%."""
+    try:
+        _scale[0] = float(control.ParentWindow.Screen.LogicalPixelSize) or 1.0
+    except Exception:
+        _scale[0] = 1.0
+
+
+def underline(g, s, style, rgba, w, h):
+    """Keyboard focus: a line under the label."""
+    if rgba is not None:
+        m = g.MeasureString(font(style), s)
+        tw = min(m.Width, w - 8)
+        g.FillRectangle(color(rgba), float(0.5 * (w - tw)), float(0.5 * (h + m.Height)), float(tw), 2.0)
 
 
 def icon(g, name, x, y, size, rgba, stroke=None):
@@ -240,6 +263,7 @@ class Drawn(object):
     def _paint(self, s, e):
         w, h = self.control.Width, self.control.Height
         try:
+            screen_scale(self.control)
             self.paint(e.Graphics, float(w), float(h))
         except Exception as ex:
             print("Mind Canvas panel (drawing {}): {}".format(type(self).__name__, ex))
@@ -280,9 +304,12 @@ class Drawn(object):
 
 
 class Button(Drawn):
-    def __init__(self, s, fn, width=None, tip=None, danger=False, dotted=False, strong=False):
+    """add: puts something into a list (a plus in front, strong text)."""
+
+    def __init__(self, s, fn, width=None, tip=None, danger=False, add=False, strong=False, icon=None):
         super(Button, self).__init__(width, theme.num("size.control"), tip)
-        self.text, self.fn, self.danger, self.dotted, self.strong = s, fn, danger, dotted, strong
+        self.text, self.fn, self.danger = s, fn, danger
+        self.strong, self.icon = strong or add, "add" if add else icon
 
     def set_text(self, s):
         if s != self.text:
@@ -293,18 +320,26 @@ class Button(Drawn):
         kind, st = "button", self.state()
         if self.danger and st in ("normal", "hover"):
             kind = "button_danger"
-        t = "control.{}.{}.".format(kind, st)
-        line, spec = theme.rgba(t + "line"), theme.pen("line.focus" if st == "focus" else "line.control")
-        if self.dotted and st == "normal":
-            line, spec = theme.rgba("color.line.add"), theme.pen("line.add")
-        plate(g, 0, 0, w, h, t[:-1], theme.num("radius.control"), line, spec)
-        text(g, self.text, "body_strong" if self.strong or self.dotted else "body", theme.rgba(t + "text"), 8, 0, w - 16, h, "center")
+        t = "control.{}.{}".format(kind, st)
+        face(g, 0, 0, w, h, t)
+        ink, style = theme.rgba(t + ".text"), "body_strong" if self.strong else "body"
+        d = theme.num("icon.size.small") + theme.num("space.icon_to_text") if self.icon else 0.0
+        tw = min(g.MeasureString(font(style), self.text).Width, w - 16 - d)
+        x = 0.5 * (w - tw - d)
+        if self.icon:
+            px = theme.num("icon.size.small")
+            icon(g, self.icon, x, 0.5 * (h - px), px, ink)
+        text(g, self.text, style, ink, x + d, 0, tw + 1, h)
+        if st == "focus":
+            underline(g, self.text, style, theme.rgba(t + ".underline"), w, h)
 
     def click(self, x, y):
         self.fn()
 
 
 class Icon(Drawn):
+    """framed: shows its face at rest too."""
+
     def __init__(self, name, fn, tip=None, size=None, framed=True, small=False):
         d = size or theme.num("size.control")
         super(Icon, self).__init__(d, theme.num("size.control"), tip)
@@ -312,10 +347,13 @@ class Icon(Drawn):
         self.px = theme.num("icon.size.small" if small else "icon.size.control")
 
     def paint(self, g, w, h):
-        t = "control.button.{}.".format(self.state())
-        if self.framed or self.hover:
-            plate(g, 0, 0, w, h, t[:-1], theme.num("radius.control"), theme.rgba(t + "line") if self.framed else None)
-        icon(g, self.name, 0.5 * (w - self.px), 0.5 * (h - self.px), self.px, theme.rgba(t + "text"))
+        t = "control.button.{}".format(self.state())
+        if self.framed or self.state() != "normal":
+            face(g, 0, 0, w, h, t)
+        ink = theme.rgba(t + ".text")
+        icon(g, self.name, 0.5 * (w - self.px), 0.5 * (h - self.px), self.px, ink)
+        if self.focus and self.state() == "focus":
+            g.FillRectangle(color(theme.rgba(t + ".underline")), float(0.5 * (w - self.px)), float(0.5 * (h + self.px) + 2), float(self.px), 2.0)
 
     def click(self, x, y):
         self.fn()

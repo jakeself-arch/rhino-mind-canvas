@@ -55,24 +55,24 @@ class Bar(kit.Drawn):
         g.DrawRectangle(kit.pen(theme.rgba("color.line.floating")), 0.0, 0.0, w - 1, h - 1)
         on = launch.tool()
         over = self.where(*self.at) if self.hover else -2
-        r, px = theme.num("radius.card"), theme.num("icon.size.tool")
+        px = theme.num("icon.size.tool")
         for i, c in enumerate(self.tools):
             active = c.command == on or (on is None and c is uicommands.SELECT)
             st = "on" if active else "pressed" if over == i and self.down else "hover" if over == i else "normal"
             t = "control.tool.{}.".format(st)
             x, y = self.left(i), self.pad
             if st != "normal":
-                kit.plate(g, x, y, self.b, self.b, t[:-1], r)
-            if not kit.icon(g, c.icon or "", x + 0.5 * (self.b - px), y + 0.5 * (self.b - px) - 2, px, theme.rgba(t + "text")):
+                kit.face(g, x, y, self.b, self.b, t[:-1])
+            if not kit.icon(g, c.icon or "", x + 0.5 * (self.b - px) - 3, y + 0.5 * (self.b - px) - 4, px, theme.rgba(t + "text")):
                 kit.text(g, c.key or c.name[:2], "name", theme.rgba(t + "text"), x, y, self.b, self.b, "center")
                 continue
-            kit.text(g, c.key, "tool_key", theme.rgba(t + "key"), x, y + self.b - 13, self.b - 4, 11, "right")
+            kit.text(g, c.key, "tool_key", theme.rgba(t + "key"), x, y + self.b - 18, self.b - 8, 11, "right")     # inside the solid part of the face
         n = len(self.tools)
         x = self.left(n) + 4
         g.DrawLine(kit.pen(theme.rgba("color.line.floating")), float(x), float(self.pad + 9), float(x), float(h - self.pad - 9))
         x += 5
         if over == n:
-            kit.plate(g, x, self.pad, self.search_w, self.b, "control.tool.hover", r)
+            kit.face(g, x, self.pad, self.search_w, self.b, "control.tool.hover")
         ink = theme.rgba("control.tool.normal.text")
         kit.icon(g, "search", x + 9, self.pad + 0.5 * (self.b - 17), 17, ink)
         kit.text(g, "Search", "body", ink, x + 32, self.pad, 46, self.b)

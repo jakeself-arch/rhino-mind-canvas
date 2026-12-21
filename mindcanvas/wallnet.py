@@ -49,8 +49,22 @@ def _read(doc, lib, d, s):
     # the faces are offsets from the oriented curve; the runs are as drawn
     ccw = raw.IsClosed and raw.ClosedCurveOrientation(G.Vector3d.ZAxis) == G.CurveOrientation.CounterClockwise
     sgn = -1.0 if bool(ccw) != bool(meta.params(d).get("flip")) else 1.0
-    return runs.Wall(d.Id, [(p.X / s, p.Y / s) for p in pts], sgn * info.y_ext / s, sgn * info.y_int / s,
-                     info.base_z / s, (info.base_z + info.height) / s, fixed, meta.get(d, meta.ASSEMBLY) or "Wall", curved)
+    w = runs.Wall(d.Id, [(p.X / s, p.Y / s) for p in pts], sgn * info.y_ext / s, sgn * info.y_int / s,
+                  info.base_z / s, (info.base_z + info.height) / s, fixed, meta.get(d, meta.ASSEMBLY) or "Wall", curved)
+    w.core = _core(lib, d, sgn, w)
+    return w
+
+
+def _core(lib, d, sgn, w):
+    """The faces of the framing (offsets like lo / hi): where floors and roofs sit."""
+    from .kinds import wall as wallkind
+    prm = meta.params(d)
+    core = [(a, b) for spec, a, b in wallkind.stack_offsets(lib, lib.assembly(meta.get(d, meta.ASSEMBLY)), prm, 1.0)
+            if spec.get("core")]
+    if not core:
+        return w.lo, w.hi
+    ds = [sgn * x for ab in core for x in ab]
+    return min(ds), max(ds)
 
 
 def net(doc, lib=None):
@@ -75,6 +89,40 @@ def net(doc, lib=None):
         t.detail = "{} walls".format(len(walls))
     _cache.update(key=key, walls=walls, each=each)
     return walls
+
+
+def _read_curtain(doc, lib, d, s):
+    from .curtainwall import settings as cwsettings
+    from .kinds import curtainwall as cwkind
+    from .viewport import shapes
+    raw = d.Geometry
+    st = cwsettings.merged(lib.assembly(meta.get(d, meta.ASSEMBLY)), meta.params(d))
+    S = cwsettings.Dims(lib, st)
+    y = cwkind.glass_y(S, st.get("reference", "glass"), 1.0)
+    ccw = raw.IsClosed and raw.ClosedCurveOrientation(G.Vector3d.ZAxis) == G.CurveOrientation.CounterClockwise
+    sgn = -1.0 if bool(ccw) != bool(meta.params(d).get("flip")) else 1.0
+    base = raw.PointAtStart.Z / s + units.parse_length(meta.params(d).get("base_offset", 0))
+    h = units.parse_length(meta.params(d).get("height") or lib.assembly(meta.get(d, meta.ASSEMBLY)).get("default_height", 160))
+    return runs.Wall(d.Id, [(p.X / s, p.Y / s) for p in shapes.pts(raw, n=16)], sgn * (y - S.q_front()), sgn * (y - S.q_back()),
+                     base, base + h, None, "Curtain wall")
+
+
+def plans(doc, lib=None):
+    """[rooms.Plan] of the walls and curtain walls, a plan per level, the construction plane's level first."""
+    from . import rooms
+    lib = lib or library.get()
+    view = doc.Views.ActiveView
+    s = units.inch_scale(doc)
+    z = view.ActiveViewport.ConstructionPlane().OriginZ / s if view is not None else 0.0
+    with timing.span("find rooms") as t:
+        walls = list(net(doc, lib))
+        for d in meta.all_drivers(doc, "curtain_wall"):
+            try:
+                walls.append(_read_curtain(doc, lib, d, s))
+            except Exception:
+                continue
+        t.detail = "{} walls".format(len(walls))
+        return [rooms.Plan(g) for g in rooms.stories(walls, z)]
 
 
 def find(walls, id_):

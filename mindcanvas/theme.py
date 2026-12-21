@@ -1,17 +1,18 @@
 """Every color, font, size and line of the Rhino Mind UI, in one swappable place.
 
     theme.rgb("color.state.selected")           (236, 0, 140)
-    theme.rgba("control.button.hover.fill")     (229, 247, 253, 255), or None: draw nothing
+    theme.rgba("control.row.hover.fill")        (229, 247, 253, 255), or None: draw nothing
+    theme.face("control.button.hover", 128, 36) a button's fading body, or None
     theme.num("size.tool")                      pixels at 100% scaling
     theme.pen("line.divider")                   (width, dash pattern in pixels or ())
     theme.font("body")                          Font: families, strong, pt, px, capitals
     theme.icon("wall")                          strokes on a 24 x 24 grid: [[(x, y), ...], ...]
     theme.canvas((157, 163, 170))               the viewport's colors that read on that background
 
-The values are the approved mockup's (design_defaults.json beside this module). A file design/tokens.json in
-the project folder with the same names restyles everything; what it leaves out, or a file that can't be read,
-falls back to the built-in value (reported in `warnings`), so a typo there never stops the plugin. No Rhino
-or Eto here.
+The values come from design/tokens.json in the project folder, the design guide's one source: change it and the
+whole UI follows. What it leaves out, or a file that can't be read, falls back to the built-in copy
+(design_defaults.json beside this module, reported in `warnings`), so a typo there never stops the plugin.
+No Rhino or Eto here.
 """
 
 import json
@@ -88,7 +89,7 @@ def _find(name, convert):
                 break
             except (ThemeError, TypeError, ValueError, KeyError, AttributeError) as ex:
                 err = ex
-                if i == 0 and data and not name.endswith(".fade"):
+                if i == 0 and data:
                     _warn("Design token '{}': {}; the built-in value is used.".format(name, ex))
         else:
             raise ThemeError("Design token '{}': {}".format(name, err))
@@ -117,21 +118,36 @@ def _pen(v):
     return float(v), ()
 
 
-def fade(name):
-    """A radial fade of a control's state, ((r, g, b, a) in the middle, (r, g, b, a) at the edges), or None when
-    that state is a plain plate. Token: {"center": color, "edge": color}; without an edge it fades to nothing."""
-    try:
-        v = _find(name + ".fade", _same)
-    except ThemeError:
+class Face(object):
+    """A button's body in one of its states, as plain numbers to draw: rgb, the solid rectangle in the middle
+    (half width and half height) and dots [(x, y, r)] from the middle, shrinking to nothing at the edges."""
+
+    def __init__(self, rgb_, solid, dots):
+        self.rgb, self.solid, self.dots = rgb_, solid, dots
+
+
+def face(name, width, height):
+    """The Face of a state ("control.button.hover"), None when that state has none. The whole width x height
+    takes the click. Draw it once per state and size and keep the picture."""
+    ink, k = rgba(name + ".face"), num(name + ".strength")
+    if ink is None or k <= 0:
         return None
-    if not v:
-        return None
-    try:
-        a = _rgba(v["center"])
-        return a, _rgba(v["edge"]) if v.get("edge") else a[:3] + (0,)
-    except (KeyError, TypeError, ValueError) as ex:
-        _warn("Design token '{}.fade': {}; a plain plate is used.".format(name, ex))
-        return None
+    f = lambda n: num("button_face." + n)
+    small = width <= f("dots.small_under")
+    p = f("dots.small_pitch" if small else "dots.pitch")
+    side = f("fade_sides")
+    end = side if small else min(f("fade_ends"), width * f("fade_ends_at_most"))
+    a, b, big, low, dy = 0.5 * width, 0.5 * height, 0.5 * p * f("dots.largest"), 0.5 * f("dots.smallest"), 0.866 * p
+    cx, cy, dots = max(a - end, 0.0), max(b - side, 0.0), []
+    for j in range(-int(b / dy) - 1, int(b / dy) + 2):
+        for i in range(-int(a / p) - 1, int(a / p) + 2):
+            x, y = (i + (0.5 if j % 2 else 0.0)) * p, j * dy
+            if abs(x) < cx - p and abs(y) < cy - p:
+                continue                                # under the solid part
+            r = big * (1 - ((max(abs(x) - cx, 0) / end) ** 2 + (max(abs(y) - cy, 0) / side) ** 2) ** 0.5)
+            if r >= low:
+                dots.append((x, y, r))
+    return Face(tuple(int(round(255 + (v - 255) * k)) for v in ink[:3]), (cx, cy), dots)
 
 
 def get(name):

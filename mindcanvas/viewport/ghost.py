@@ -204,21 +204,46 @@ class OpeningPreview(object):
 
 
 # -- MCWall Draw -------------------------------------------------------------------------------------
+def path(points, mids=None, closed=False):
+    """The line through points; mids {i: point on the arc from point i to the next}."""
+    pts = list(points) + ([points[0]] if closed else [])
+    if not mids:
+        return G.PolylineCurve(pts)
+    out = G.PolyCurve()
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        arc = G.Arc(a, mids[i], b) if i in mids else None
+        out.Append(arc) if arc is not None and arc.IsValid else out.Append(G.Line(a, b))
+    return out
+
+
 class WallBand(object):
-    """The band of the wall being drawn: points so far + the mouse point."""
+    """The band of the wall (or curtain wall) being drawn: points so far + the mouse point. mids: the points
+    its arcs pass through, by segment."""
 
     def __init__(self, doc, lib, assembly, params):
-        from ..kinds import wall as wallkind
         self.doc, self.lib = doc, lib
         self.assembly = assembly
         self.params = dict(params)
         s = units.inch_scale(doc)
-        offs = wallkind.stack_offsets(lib, lib.assembly(assembly), self.params, s)
-        self.y_ext = max(o[1] for o in offs)
-        self.y_int = min(o[2] for o in offs)
-        self.height = units.parse_length(self.params.get("height", 120)) * s
+        asm = lib.assembly(assembly)
+        if asm.get("kind") == "curtain_wall":
+            from ..curtainwall import settings as cwsettings
+            from ..kinds import curtainwall as cwkind
+            st = cwsettings.merged(asm, self.params)
+            S = cwsettings.Dims(lib, st)
+            y = cwkind.glass_y(S, st.get("reference", "glass"), s)
+            self.y_ext, self.y_int = y - S.q_front() * s, y - S.q_back() * s
+        else:
+            from ..kinds import wall as wallkind
+            offs = wallkind.stack_offsets(lib, asm, self.params, s)
+            self.y_ext = max(o[1] for o in offs)
+            self.y_int = min(o[2] for o in offs)
+        self.height = units.parse_length(self.params.get("height", asm.get("default_height", 120))) * s
         self.s = s
         self.points = []
+        self.mids = {}
+        self.through = None         # the point an arc being drawn passes through
+        self.length = None          # of the piece being drawn (inches)
         self.xy = None
 
     def side(self):
@@ -233,7 +258,10 @@ class WallBand(object):
                 clean.append(p)
         if len(clean) < 2:
             return None
-        crv = G.PolylineCurve(clean)
+        return self.faces_of(G.PolylineCurve(clean))
+
+    def faces_of(self, crv):
+        tol = self.doc.ModelAbsoluteTolerance
         out = []
         for d in (self.y_ext, self.y_int):
             try:
@@ -260,8 +288,33 @@ class WallBand(object):
     def label(self):
         s = self.s
         T = (self.y_ext - self.y_int) / s
-        ref = props_label(self.params.get("reference", "center"))
-        return [self.assembly, "{} thick, {} high, location {}".format(shapes.fmt(T), shapes.fmt(self.height / s), ref)]
+        out = [shapes.fmt(self.length)] if self.length else []
+        out.append(self.assembly)
+        if not self.points:
+            out.append("{} thick, {} high, location {}".format(shapes.fmt(T), shapes.fmt(self.height / s),
+                                                               props_label(self.params.get("reference", "center"))))
+        return out
+
+    def outline(self, mouse):
+        """The two faces with the piece to the mouse, or None. Sets the length of that piece."""
+        self.length = None
+        if not self.points:
+            return None
+        tol = self.doc.ModelAbsoluteTolerance * 10
+        z = self.points[0].Z
+        p = G.Point3d(mouse.X, mouse.Y, z)
+        pts, mids = list(self.points), dict(self.mids)
+        if p.DistanceTo(pts[-1]) > tol:
+            if self.through is not None and self.through.DistanceTo(p) > tol:
+                mids[len(pts) - 1] = self.through
+            pts.append(p)
+        if len(pts) < 2:
+            return None
+        crv = path(pts, mids)
+        last = path(pts[-2:], {0: mids[len(pts) - 2]} if len(pts) - 2 in mids else None)
+        if len(pts) > len(self.points):
+            self.length = last.GetLength() / self.s
+        return self.faces_of(crv)
 
     def on_mouse_move(self, sender, e):
         p = e.WindowPoint
@@ -269,27 +322,22 @@ class WallBand(object):
 
     def on_draw(self, sender, e):
         try:
-            pts = list(self.points) + [e.CurrentPoint]
-            if self.points:
-                z = self.points[0].Z
-                pts = [G.Point3d(p.X, p.Y, z) for p in pts]
             disp = e.Display
-            if len(pts) >= 2:
-                f = self.faces(pts)
-                if f is not None:
-                    ext, itr = f
-                    if len(ext) == len(itr):      # one quad per segment (a concave ring fills wrong)
-                        for i in range(len(ext) - 1):
-                            disp.DrawPolygon([ext[i], ext[i + 1], itr[i + 1], itr[i]], _c(_ink(), int(255 * theme.num("canvas.preview.fill_alpha"))), True)
-                    disp.DrawPolyline(ext, _c(_ink()), 3)
-                    disp.DrawPolyline(itr, _c(_ink()), 1)
-                    for tk in self.ticks(ext, itr):
-                        disp.DrawLine(tk[0], tk[1], _c(_ink()), 1)
-                    up = G.Vector3d(0, 0, self.height)
-                    for face in (ext, itr):
-                        disp.DrawPolyline([p + up for p in face], _c(_ink(), 140), 1)
-                    for p in (ext[0], itr[0], ext[-1], itr[-1]):
-                        disp.DrawLine(p, p + up, _c(_ink(), 140), 1)
+            f = self.outline(e.CurrentPoint)
+            if f is not None:
+                ext, itr = f
+                if len(ext) == len(itr):      # one quad per segment (a concave ring fills wrong)
+                    for i in range(len(ext) - 1):
+                        disp.DrawPolygon([ext[i], ext[i + 1], itr[i + 1], itr[i]], _c(_ink(), int(255 * theme.num("canvas.preview.fill_alpha"))), True)
+                disp.DrawPolyline(ext, _c(_ink()), 3)
+                disp.DrawPolyline(itr, _c(_ink()), 1)
+                for tk in self.ticks(ext, itr):
+                    disp.DrawLine(tk[0], tk[1], _c(_ink()), 1)
+                up = G.Vector3d(0, 0, self.height)
+                for face in (ext, itr):
+                    disp.DrawPolyline([p + up for p in face], _c(_ink(), 140), 1)
+                for p in (ext[0], itr[0], ext[-1], itr[-1]):
+                    disp.DrawLine(p, p + up, _c(_ink(), 140), 1)
             if self.xy is not None:
                 _tag(disp, e.Viewport, self.label(), self.xy)
         except Exception as ex:
