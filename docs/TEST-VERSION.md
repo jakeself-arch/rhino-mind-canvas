@@ -16,8 +16,8 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 
 ## By hand, in another new model
 5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles, named views and
-   six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Type `HS`, Enter, Enter again, because Rhino can't redo sheets.
-   Then type `HS` once more and choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
+   six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Ctrl+Y brings back everything but the sheets, and `RS` puts those back.
+   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more and choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
 7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. The floor should have open web trusses.
