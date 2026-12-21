@@ -6,6 +6,7 @@ forwards mouse / key events to it. render_png paints the same into a file (tests
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
+from .. import theme
 from ..curtainwall import gridedit as ge
 
 INK = (30, 32, 36)
@@ -15,10 +16,9 @@ FILL = {ge.VISION: (200, 226, 243), ge.SPANDREL: (152, 160, 170), ge.SHADOW: (11
 DOOR = (226, 233, 238)
 FRAME = (66, 70, 78)
 LOCKED = (18, 18, 20)
-SEL = (240, 128, 0)
-HOVER = (0, 122, 230)
-GHOST = (0, 122, 230)
-BAD = (215, 40, 40)
+SEL = theme.rgb("color.state.selected")
+HOVER = GHOST = theme.rgb("color.state.focus")
+BAD = theme.rgb("color.state.error")
 MIN_BAR = 2.0
 
 

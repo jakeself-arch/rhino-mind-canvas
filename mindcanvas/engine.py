@@ -22,15 +22,18 @@ joined now and the ones joined at the last build (user text mc.joined) - so a mo
 join cleans up the other side too. Partners are rebuilt without cascading further.
 """
 
+import contextlib
 import json
 import time
 
 import System
 import Rhino
 
-from . import docutil, kinds, library, meta, units
+from . import docutil, kinds, library, meta, selection, timing, units
 
 UNASSIGNED = "Unassigned"
+SECONDS = {}        # driver id -> how long its last build took (the UI's estimate for a batch)
+BUILDS = {}         # driver id -> how many times its parts were replaced (safe.edit: what to put back)
 
 # Detailed assemblies contain 1/32" membranes and 0.03" steel; anything
 # coarser than this tolerance silently drops or distorts parts.
@@ -133,15 +136,26 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     ctx = kmod.make_context(doc, lib, obj, meta.get(obj, meta.ASSEMBLY), meta.params(obj))
     parts = kmod.build(ctx)
 
-    delete_parts(doc, driver_id)
+    # the new parts go in before the old ones go out, so a failure half way leaves the old wall whole
+    old = [o.Id for o in meta.parts_of(doc, driver_id)]
     gidx = docutil.ensure_group(doc, _group_name(kind, driver_id))
     ids = []
-    for p in parts:
-        pid = _bake(doc, ctx, p, driver_id, gidx)
-        if pid != System.Guid.Empty:
-            ids.append(pid)
-        else:
-            ctx.warn("A '{}' part on layer '{}' could not be added.".format(p.role, p.layer_name))
+    with _quiet():      # live mode has nothing to do for a rebuild's own parts
+        try:
+            for p in parts:
+                pid = _bake(doc, ctx, p, driver_id, gidx)
+                if pid != System.Guid.Empty:
+                    ids.append(pid)
+                else:
+                    ctx.warn("A '{}' part on layer '{}' could not be added.".format(p.role, p.layer_name))
+        except Exception:
+            for pid in ids:
+                doc.Objects.Delete(pid, True)
+            raise
+        for oid in old:
+            doc.Objects.Delete(oid, True)
+    BUILDS[str(driver_id)] = BUILDS.get(str(driver_id), 0) + 1
+    selection.touch_model()
     _place_opening_lines(doc, ctx)
     _follow_masses(doc, ctx)
     if kind == "wall":
@@ -156,6 +170,8 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
         warnings.insert(0, "Model tolerance is coarser than 1/256\"; thin layers may be "
                            "missing. Run MCSetup.")
     result = BuildResult(driver_id, ids, warnings, time.time() - t0, partners)
+    SECONDS[str(driver_id)] = result.seconds
+    timing.record("rebuild one " + kind, result.seconds, "{} parts".format(len(ids)))
     if joined:
         rebuild_partners(doc, [result], lib, skip={str(driver_id)})
     return result
@@ -223,15 +239,33 @@ def hosted_kind(obj):
 
 def rebuild_all(doc, kind=None, lib=None):
     lib = lib or library.get()
-    out = [build(doc, d.Id, lib, joined=False) for d in meta.all_drivers(doc, kind) if not hosted_kind(d)]
-    if kind is not None:
-        out += rebuild_partners(doc, out, lib)
-    return out
+    with timing.span("rebuild all", kind or ""), _shared_joins(doc):
+        out = [build(doc, d.Id, lib, joined=False) for d in meta.all_drivers(doc, kind) if not hosted_kind(d)]
+        if kind is not None:
+            out += rebuild_partners(doc, out, lib)
+        return out
+
+
+def _shared_joins(doc):
+    """One analysis of the model's walls / floors / roofs for a whole batch of rebuilds (each build looks
+    at every wall for its joins, so a batch would otherwise do it once per wall). Not while wall masses
+    exist: their walls may be re-derived in the middle of a batch."""
+    from . import wallmasses
+    if wallmasses.all_wall_masses(doc):
+        return contextlib.nullcontext()
+    from .joins import find
+    return find.session()
 
 
 def build_many(doc, drivers, lib=None):
     """Build drivers (hosted ones through their host), each host once."""
     lib = lib or library.get()
+    drivers = [d for d in drivers if d is not None]
+    with timing.span("rebuild batch", "{} drivers".format(len(drivers))), _shared_joins(doc):
+        return _build_many(doc, drivers, lib)
+
+
+def _build_many(doc, drivers, lib):
     out, seen = [], set()
     for d in drivers:
         if hosted_kind(d):

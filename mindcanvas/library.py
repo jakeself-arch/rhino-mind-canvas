@@ -43,6 +43,10 @@ class Library(object):
         self.sources = {}
         self.warnings = []
         self._stamp = None
+        self._shipped = {}         # the files' assemblies, without the model's
+        self._model = {}           # the model's own: name -> definition
+        self._model_key = None
+        self.version = 0           # grows with every change to the content
         self.load()
 
     # -- loading ---------------------------------------------------------
@@ -76,6 +80,26 @@ class Library(object):
                 self.data[section][key] = value
                 self.sources[(section, key)] = path
         self._stamp = self._current_stamp()
+        self._shipped = self.data["assemblies"]
+        self._overlay()
+
+    # -- the model's own assemblies --------------------------------------
+    def _overlay(self):
+        self.data["assemblies"] = dict(self._shipped)
+        self.data["assemblies"].update(self._model)
+        self.version += 1
+
+    def set_model_entries(self, entries, key=None):
+        """Lay the model's assemblies over the files' ones ({} = none)."""
+        self._model, self._model_key = dict(entries or {}), key
+        self._overlay()
+
+    def is_model_entry(self, name):
+        return name in self._model
+
+    def shipped(self, name):
+        """The files' definition of an assembly the model may have changed, or None."""
+        return self._shipped.get(name)
 
     def refresh(self):
         """Reload if any library file was added, removed or edited."""
@@ -181,6 +205,8 @@ class Library(object):
         return True
 
     def is_user_entry(self, section, name):
+        if section == "assemblies" and self.is_model_entry(name):
+            return False
         src = self.sources.get((section, name), "")
         return os.path.basename(src).startswith("zz_")
 
@@ -202,4 +228,16 @@ def get(force_reload=False):
         _LIBRARY = Library()
     else:
         _LIBRARY.refresh()
+    _follow_model(_LIBRARY)
     return _LIBRARY
+
+
+def _follow_model(lib):
+    """Show the active model's own assemblies (a string compare unless they changed)."""
+    try:
+        from . import styles
+        key = styles.key_of_model()
+        if key != lib._model_key:
+            lib.set_model_entries(styles.read(key), key)
+    except ImportError:         # offline, without Rhino
+        pass

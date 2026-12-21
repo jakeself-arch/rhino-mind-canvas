@@ -14,8 +14,7 @@ import Rhino
 
 from .. import engine, library, meta, units
 from ..kinds import stair as stairkind
-from . import ui
-from .wall import _draw_polyline
+from . import chain, ui
 
 RI = Rhino.Input
 G = Rhino.Geometry
@@ -140,7 +139,7 @@ def run():
             elif oi == i_side:
                 side_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:
-                curves = _draw_polyline(doc)
+                curves = [c for c in [chain.draw_curve(doc, "side of the stair")] if c is not None]
                 break
             continue
         if res == RI.GetResult.Object:
