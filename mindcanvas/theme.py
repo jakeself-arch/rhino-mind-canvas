@@ -1,4 +1,4 @@
-"""Every color, font, size and line of the Rhino Mind UI comes from design/tokens.json, through here.
+"""Every color, font, size and line of the Rhino Mind UI, in one swappable place.
 
     theme.rgb("color.state.selected")           (236, 0, 140)
     theme.rgba("control.button.hover.fill")     (229, 247, 253, 255), or None: draw nothing
@@ -8,9 +8,10 @@
     theme.icon("wall")                          strokes on a 24 x 24 grid: [[(x, y), ...], ...]
     theme.canvas((157, 163, 170))               the viewport's colors that read on that background
 
-design/tokens.json is the design guide's file, copied as it is: replace it to restyle everything. A token it
-doesn't have, or a file that can't be read, falls back to design_defaults.json beside this module (reported in
-`warnings`), so a typo there never stops the plugin. No Rhino or Eto here.
+The values are the approved mockup's (design_defaults.json beside this module). A file design/tokens.json in
+the project folder with the same names restyles everything; what it leaves out, or a file that can't be read,
+falls back to the built-in value (reported in `warnings`), so a typo there never stops the plugin. No Rhino
+or Eto here.
 """
 
 import json
@@ -49,7 +50,8 @@ def _read(path):
 
 def reload(path=None):
     del warnings[:]
-    _state["files"] = [_read(path or FILE), _read(FALLBACK)]
+    path = path or FILE
+    _state["files"] = [_read(path) if os.path.exists(path) else {}, _read(FALLBACK)]
     _state["seen"] = {}
 
 

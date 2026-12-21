@@ -1,4 +1,4 @@
-"""Design tokens (mindcanvas/theme.py, design/tokens.json). Plain Python 3: python tests/offline/test_theme.py"""
+"""Design tokens (mindcanvas/theme.py). Plain Python 3: python tests/offline/test_theme.py"""
 import json
 import os
 import re
@@ -8,7 +8,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
 from mindcanvas import theme
 
-# every token the code asks for by name exists in the shared file and in the fallback
+# every token the code asks for by name exists, built in and in design/tokens.json when there is one
 names = set()
 for folder, _, files in os.walk(os.path.join(ROOT, "mindcanvas")):
     for f in files:
@@ -23,17 +23,18 @@ for path in (theme.FILE, theme.FALLBACK):
         assert all(0 <= v <= 24 for st in theme.icon(n) for p in st for v in p), n
     assert not theme.warnings, theme.warnings
 
+theme.reload(theme.FALLBACK)
 assert theme.rgb("color.state.selected") == (236, 0, 140) and theme.rgba("color.surface.scrim")[3] == 71
 assert theme.rgba("control.field.read_only.line") is None
 assert theme.pen("line.divider") == (1.0, (1.0, 2.0)) and theme.pen("line.focus") == (2.0, ())
-assert theme.font("title").strong and theme.font("body").px == 13 and theme.view_font(True) == "Bahnschrift SemiBold"
-assert theme.canvas((157, 163, 170))["measure"] == (0, 134, 189) and theme.canvas((30, 30, 30))["measure"] == (0, 174, 239)
+assert theme.font("title").strong and theme.font("body").px == 13 and theme.view_font(True) == "Segoe UI Semibold"
+assert theme.canvas((157, 163, 170))["structure"] == (20, 20, 20) and theme.canvas((30, 30, 30))["structure"] == (255, 255, 255)
 assert theme.strokes("M3 9H21M3 9V15") == [[(3, 9), (21, 9)], [(3, 9), (3, 15)]]
 assert theme.strokes("M6 3L18 11.5L9 18Z")[0][-1] == (6, 3)
 
 # a damaged or partial file: the built-in values step in, with a warning
 p = os.path.join(tempfile.mkdtemp(), "t.json")
-d = json.load(open(theme.FILE, encoding="utf-8"))
+d = json.load(open(theme.FALLBACK, encoding="utf-8"))
 d["ink"]["magenta"], d["size"]["tool"] = "#010203", 50
 del d["radius"]
 d["ink"]["yellow"] = "sunny"

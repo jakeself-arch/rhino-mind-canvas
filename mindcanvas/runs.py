@@ -417,6 +417,44 @@ def set_length(walls, id_, value, locks=()):
     return move(walls, h.key, grow * dot(r.u, h.n), locks)
 
 
+def stretch(walls, id_, end, delta):
+    """The Move that makes a one-segment wall longer (+) at one end (0 / -1); nothing else moves."""
+    w = find(walls, id_)
+    if w.fixed:
+        raise Refused("This wall can't be changed here: " + w.fixed)
+    if w.closed or w.count() != 1:
+        raise Refused("Drag the corners of this wall with Rhino's points instead.")
+    r = w.run(0)
+    if r.L + delta < MIN_RUN:
+        raise Refused("A wall needs to be at least {:.0f}\" long.".format(MIN_RUN))
+    out, pts = Move(), list(w.pts)
+    pts[end] = add(pts[end], mul(r.u, delta if end == -1 else -delta))
+    out.pts[w.id] = pts
+    return out
+
+
+def outline(pts, lo, hi):
+    """The two faces of a wall in plan (point lists): the light preview of a move."""
+    n = len(pts) - 1
+    closed = n > 2 and length(sub(pts[0], pts[-1])) < 1e-3
+    us = [unit(sub(pts[i + 1], pts[i])) for i in range(n)]
+    out = []
+    for d in (lo, hi):
+        face = []
+        for i in range(n + 1):
+            a = us[i - 1] if i > 0 else (us[-1] if closed else None)
+            b = us[i] if i < n else (us[0] if closed else None)
+            if a is None or b is None:
+                face.append(add(pts[i], mul(left(b or a), d)))
+                continue
+            c = meet(add(pts[i], mul(left(a), d)), a, add(pts[i], mul(left(b), d)), b)
+            face.append(c or add(pts[i], mul(left(b), d)))
+        out.append(face)
+    if not closed:
+        out += [[out[0][0], out[1][0]], [out[0][-1], out[1][-1]]]
+    return out
+
+
 def restation(old, new, station, shifted=None):
     """Distance along the edited line of a window at `station` along the old one, so it stays where it
     is in plan. shifted: {segment index: vector} of the segments that moved sideways (their windows ride

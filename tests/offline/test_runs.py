@@ -211,4 +211,14 @@ assert len(open(os.path.join(HERE, "timing_test.tmp")).read().splitlines()) == 4
 assert len(timing.report()) >= 3
 timing.enable(False)
 os.remove(os.path.join(HERE, "timing_test.tmp"))
+w = Wall("s", [(0, 0), (100, 0)], -2, 2)
+assert runs.stretch([w], "s", -1, 12).pts["s"] == [(0, 0), (112, 0)] and runs.stretch([w], "s", 0, 12).pts["s"] == [(-12, 0), (100, 0)]
+try:
+    runs.stretch([w], "s", 0, -97)
+    raise AssertionError
+except runs.Refused:
+    pass
+o = runs.outline([(0, 0), (100, 0), (100, 50)], -2, 2)
+assert o[0] == [(0, -2), (102, -2), (102, 50)] and o[1] == [(0, 2), (98, 2), (98, 50)] and len(o) == 4
+assert len(runs.outline([(0, 0), (9, 0), (9, 9), (0, 9), (0, 0)], -1, 1)) == 2
 print("test_runs: OK")

@@ -1,11 +1,11 @@
 # The Rhino Mind UI: how it fits together
 
-What it looks like comes from the design guide (`design/tokens.json`), what it can start from one command
+What it looks like comes from one theme file, what it can start from one command
 table, and what it changes goes through the same engine calls as the MC commands.
 
 | Module | What it does |
 | --- | --- |
-| `theme.py` | Reads `design/tokens.json`. Every color, font, size, line and icon in the UI comes from here |
+| `theme.py` | Every color, font, size, line and icon in the UI. The built-in values are the mockup's (`design_defaults.json`); a `design/tokens.json` with the same names replaces them |
 | `uicommands.py` | The command table: toolbar, Ctrl+K search, right-click menus, short keys |
 | `styles.py` | Styles: assemblies you can edit in the model, detach, rename; other kinds register theirs |
 | `runs.py`, `wallnet.py` | Walls as plan runs: temporary dimensions, moves, locks, split |
