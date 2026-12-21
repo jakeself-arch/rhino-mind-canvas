@@ -1,6 +1,6 @@
 Drawing sets
 - SH makes a set of sheets from the model: cover, plans, elevations, sections and schedules, on ordinary Rhino layouts.
-- RS draws again only what changed and keeps what you moved or added by hand.
+- RS draws again only what changed and keeps what you moved or added by hand. It also puts sheets back after an undo and redo.
 - Callouts and sheet numbers follow each other. Doors and windows get tags and schedules.
 - PC lists what is wrong before you print. There are no automatic dimensions.
 
