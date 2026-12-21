@@ -1,0 +1,26 @@
+{
+  "_comment": "Two assemblies a house needs beside the framed walls and floors: a slab on grade (its top is the level it is drawn on) and a deeper partition for plumbing.",
+
+  "Floor - Slab on Grade, 4\"": {
+    "kind": "floor",
+    "description": "4\" concrete slab over a vapor retarder. Its top sits on the level.",
+    "default_reference": "top",
+    "layers": [
+      {"name": "Slab", "component": "solid", "material": "Concrete", "thickness": 4, "core": true},
+      {"name": "Vapor Retarder", "component": "membrane", "material": "Vapor Retarder", "thickness": "1/32"}
+    ]
+  },
+
+  "Int - 2x6 Wood Partition": {
+    "kind": "wall",
+    "description": "Partition for plumbing: 1/2\" gypsum board both sides of 2x6 studs.",
+    "default_height": "10'",
+    "default_reference": "center",
+    "layers": [
+      {"name": "Gypsum A", "component": "solid", "material": "Gypsum Board", "thickness": "1/2"},
+      {"name": "Framing", "component": "framing", "material": "Wood Framing", "thickness": "5-1/2", "core": true,
+       "options": {"system": "wood", "spacing": 16, "cavity_fill": null}},
+      {"name": "Gypsum B", "component": "solid", "material": "Gypsum Board", "thickness": "1/2"}
+    ]
+  }
+}

@@ -12,6 +12,8 @@
   "OM": "MCOpeningMass",
   "SC": "MCSectionCut",
   "DR": "MCDrawing",
+  "HS": "MCHouse",
+  "VW": "MCView",
   "UP": "MCUpdate",
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",

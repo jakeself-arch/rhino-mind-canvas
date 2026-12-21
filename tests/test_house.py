@@ -1,0 +1,123 @@
+"""The house starter in Rhino itself (MCHouse, MCView). tests/offline/test_house.py checks the rules without Rhino.
+
+Run inside Rhino in an EMPTY, unsaved document (it is set up as a house): tests/run_house_test.py, or
+
+    import sys, runpy
+    ROOT = r"C:\\Users\\jakob\\Desktop\\BAC\\Rhino Mind Canvas"
+    sys.path.insert(0, ROOT) if ROOT not in sys.path else None
+    from mindcanvas import dev; dev.reload_all()
+    runpy.run_path(ROOT + r"\\tests\\test_house.py")["run"](__rhino_doc__)
+
+Undo, Redo and SaveTemplate are not in here: they need the command line. docs/HOUSE.md has them as steps.
+"""
+
+import os
+import tempfile
+import time
+
+import Rhino
+
+from mindcanvas import engine, house, library
+from mindcanvas.house import apply, spec, views
+
+G = Rhino.Geometry
+FAILS = []
+
+
+def say(*a):
+    print(" ".join(str(x) for x in a))
+
+
+def check(cond, label):
+    say(("ok   " if cond else "FAIL ") + label)
+    if not cond:
+        FAILS.append(label)
+
+
+def near(a, b, tol=0.01):
+    return abs(a - b) <= tol
+
+
+def _wall(doc, lib, pts, height):
+    a = Rhino.DocObjects.ObjectAttributes()
+    crv = G.PolylineCurve([G.Point3d(x, y, z) for x, y, z in pts])
+    return engine.create(doc, doc.Objects.FindId(doc.Objects.Add(crv, a)), spec.config()["current_styles"]["wall"],
+                         {"height": height, "lod": "schematic"}, lib)
+
+
+def run(doc, lib=None):
+    del FAILS[:]
+    assert not doc.Path and not doc.Objects.Count, "test_house needs an empty, unsaved model"
+    for b in list(doc.InstanceDefinitions):         # left by a test before this one (MCTest)
+        if not b.IsDeleted:
+            doc.InstanceDefinitions.Delete(b.Index, True, True)
+    lib, cfg = lib or library.get(), spec.config()
+    engine.setup_document(doc)
+
+    t = time.time()
+    rep = apply.run(doc, lib, cfg)
+    say("set up in {:.2f} s".format(time.time() - t))
+    for p in rep.problems:
+        check(False, p)
+    check(not rep["yours"], "nothing was there before ({})".format(rep["yours"]))
+    check(str(doc.ModelUnitSystem) == "Feet" and str(doc.ModelDistanceDisplayMode) == "FeetInches", "feet, shown as feet and inches")
+    check(near(doc.ModelAbsoluteTolerance * 12, 0.001, 1e-6), "tolerance 0.001 in ({} ft)".format(doc.ModelAbsoluteTolerance))
+    check(apply.is_empty(doc), "no objects in a new house file")
+    d = doc.DimStyles.FindName("1/4\" = 1'-0\"")
+    check(d is not None and near(d.TextHeight * 12 * d.DimensionScale, 4.5), "3/32 in text at quarter scale")
+    check(d is not None and doc.DimStyles.Current.Id == d.Id, "the quarter-scale style is current")
+
+    t = time.time()
+    rep = apply.run(doc, lib, cfg)
+    changed = rep["add"] + rep["update"] + rep["yours"] + rep["gone"] + rep.removed
+    check(not changed, "a second run changes nothing {}({:.2f} s)".format("{} ".format(changed) if changed else "", time.time() - t))
+
+    # the file keeps it all: write a copy and read it back
+    path = os.path.join(tempfile.mkdtemp(), "house.3dm")
+    o = Rhino.FileIO.FileWriteOptions()
+    o.SuppressDialogBoxes = True
+    check(doc.Write3dmFile(path, o), "a copy was written")
+    f = Rhino.FileIO.File3dm.Read(path)
+    names = [x.Name for x in f.AllDimStyles]
+    check(all(s["name"] in names for s in rep.spec.dimensions), "the dimension styles are in the file ({})".format(", ".join(names)))
+    for x in f.AllDimStyles:
+        if x.Name == d.Name:
+            check(near(x.TextHeight, d.TextHeight, 1e-5) and near(x.DimensionScale, 48), "and kept their sizes")
+    names = [x.Name for x in f.AllNamedViews]
+    check(all(v["name"] in names for v in rep.spec.views), "the {} views are in the file".format(len(rep.spec.views)))
+    f.Dispose()
+
+    # draw on Level 1 and Level 2, open the views
+    view = next(v for v in doc.Views.GetStandardRhinoViews() if v.ActiveViewport.Name == "Top")
+    doc.Views.ActiveView = view
+    vp, levels = view.ActiveViewport, house.levels(doc)
+    for l in levels[1:3]:
+        views.show(doc, "Plan - " + l["name"], view)
+        check(near(vp.ConstructionPlane().OriginZ * 12, l["z"]), "{}: you draw at {}".format(l["name"], spec.show(l["z"])))
+        check(near(house.wall_height(doc) or 0, l["wall"]), "{}: walls are {}".format(l["name"], spec.show(l["wall"])))
+        z = l["z"] / 12.0
+        _wall(doc, lib, [(0, 0, z), (0, 24, z), (36, 24, z), (36, 0, z), (0, 0, z)], l["wall"])
+    cuts = lambda: [o.Attributes.GetUserString(views.NAME_KEY) for o in views.planes(doc)
+                    if any(i == vp.Id for i in o.ClippingPlaneGeometry.ViewportIds())]
+    check(cuts() == ["Plan - Level 2"], "only the open plan's cut works in this view ({})".format(cuts()))
+    check(str(vp.DisplayMode.EnglishName) == "MC Section", "drawn in MC Section")
+    for name in views.names(doc):
+        t = time.time()
+        views.show(doc, name, view)
+        box = views.model_box(doc)
+        check(cuts() == ([name] if name.startswith(("Plan - Level", "Section")) else []) and vp.IsVisible(box),
+              "{} opens and shows the house ({:.2f} s)".format(name, time.time() - t))
+    n = len(views.planes(doc))
+    for name in views.names(doc):
+        views.show(doc, name, view)
+    check(len(views.planes(doc)) == n == 4, "opening the views again adds no planes ({})".format(n))
+    rep = apply.run(doc, lib, cfg)
+    changed = rep["add"] + rep["update"] + rep["yours"] + rep["gone"] + rep.removed
+    check(not changed and not rep.problems, "HS in a file with a house in it changes nothing ({})".format(changed))
+
+    rep = apply.run(doc, lib, cfg, {"walls": {"1": 121.125}})
+    cut = views.cut_of(doc, "Plan - Level 2").ClippingPlaneGeometry.Plane.OriginZ * 12
+    check(near(house.levels(doc)[2]["z"], levels[2]["z"] + 12) and near(cut, levels[2]["z"] + 12 + 48),
+          "taller walls on Level 1 lift Level 2 and its plan")
+    say("{} checks failed".format(len(FAILS)))
+    return not FAILS
