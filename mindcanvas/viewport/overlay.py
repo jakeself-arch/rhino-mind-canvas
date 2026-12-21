@@ -392,7 +392,7 @@ def _differs(a, b):
 def apply(doc, driver_id, changes, label="Drag", snap=None):
     """Apply a drag's changes to one driver (one undo step) and keep it selected. Returns the
     BuildResult, or None when nothing changed."""
-    from .. import engine, library, meta, props, units
+    from .. import engine, library, meta, props, safe, timing, units
     from ..openings import core
     lib = library.get()
     d = doc.Objects.FindId(driver_id)
@@ -406,8 +406,7 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
     if snap is None:
         snap = state()["snap"]
     t0 = time.time()
-    undo = doc.BeginUndoRecord("Mind Canvas: " + label)
-    try:
+    with safe.edit(doc, "Mind Canvas: " + label, props.watched(doc, [d]), lib), timing.span("drag edit", label):
         if meta.get(d, meta.TYPE) == "opening":
             host = core.host_of(doc, d)
             if snap and host is not None and any(k in props.SNAP_KEYS for k in todo):
@@ -421,8 +420,6 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
             r = engine.update_opening(doc, d, todo, lib=lib)
         else:
             r = engine.update_params(doc, d, todo, lib)
-    finally:
-        doc.EndUndoRecord(undo)
     doc.Objects.Select(driver_id, True)
     st = state()
     st["dirty"] = True

@@ -2,6 +2,8 @@ import uuid
 class Guid(object):
     Empty = None
     def __init__(self, s=None): self.s = str(s or uuid.uuid4())
+    @staticmethod
+    def NewGuid(): return Guid()
     def __str__(self): return self.s
     def __eq__(self, o): return str(self) == str(o)
     def __hash__(self): return hash(self.s)

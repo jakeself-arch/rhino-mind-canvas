@@ -73,7 +73,13 @@ added, skipped = install.install_short(al, cmds)
 assert al.d["I"] == "'_Invert" and al.d["WA"] == "! _Polyline"     # someone else's: kept
 assert sorted(a for a, _ in skipped) == ["I", "WA"]
 assert al.d["OP"] == ours and al.d["MT"] == install._macro("MCMatch")
-assert "FL=MCFloor" in added and al.d["FL"].endswith('MCFloor.py"')
+assert "UP=MCUpdate" in added and al.d["UP"].endswith('MCUpdate.py"') and al.d["DI"] == "! _Dim"
+al = Aliases({"W": "'_SelWindow"})                                  # Rhino's own W moves to SW
+install.install_short(al, ["MCDrawWall"])
+assert al.d["W"] == install._macro("MCDrawWall") and al.d["SW"] == "'_SelWindow"
+al = Aliases({"W": "! _Weave"})                                     # your W stays
+added, skipped = install.install_short(al, ["MCDrawWall"])
+assert al.d["W"] == "! _Weave" and "SW" not in al.d and ("W", "! _Weave") in skipped
 added, skipped = install.install_short(Aliases({}), ["MCWall"])     # missing commands are skipped
-assert added == ["WA=MCWall"]
+assert "WA=MCWall" in added and not any("MCMatch" in a for a in added)
 print("test_match_aliases: OK")
