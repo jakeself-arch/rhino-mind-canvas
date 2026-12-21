@@ -20,6 +20,11 @@ def _clear(doc):
     with live.quiet():
         for o in list(doc.Objects):
             doc.Objects.Delete(o, True)
+        if doc.Objects.Count:                       # hidden, locked, lights
+            s = Rhino.DocObjects.ObjectEnumeratorSettings()
+            s.HiddenObjects = s.LockedObjects = s.IncludeLights = True
+            for o in list(doc.Objects.GetObjectList(s)):
+                doc.Objects.Delete(o, True, True)
 
 
 def scripts():
