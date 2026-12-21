@@ -286,8 +286,14 @@ def _closed(g, type_, w, d, z0, z1, style, lod, high=False, x0=0.0):
             g.add("pull", *pull(f, style, y - FRONT_T))
 
 
-def shelves(g, w, d, z0, z1, x0=0.0, spacing=12.0):
-    """An open box with shelves: sides, top and bottom as one frame, a back, shelves about every foot."""
+def shelf_count(h, spacing=12.0, count=0):
+    """Shelves inside an open box of height h (its bottom is not counted)."""
+    n = count - 1 if count else int(round(h / spacing)) - 1
+    return max(0, min(n, int(h / 3.0) - 1))
+
+
+def shelves(g, w, d, z0, z1, x0=0.0, spacing=12.0, count=0):
+    """An open box with shelves: sides, top and bottom as one frame, a back, shelves about every foot (or count of them)."""
     x1 = x0 + w
     if w < 2 * SHEET + 1 or z1 - z0 < 2 * SHEET + 1:
         g.add("body", box(x0, x1, -d, 0, z0, z1))
@@ -295,7 +301,7 @@ def shelves(g, w, d, z0, z1, x0=0.0, spacing=12.0):
     g.add("body", ring(x0, x1, z0, z1, SHEET, -d, 0))
     a, b = x0 + SHEET, x1 - SHEET
     g.add("inside", box(a, b, -0.25, 0, z0 + SHEET, z1 - SHEET))
-    n = max(0, int(round((z1 - z0) / spacing)) - 1)
+    n = shelf_count(z1 - z0, spacing, count)
     for i in range(1, n + 1):
         z = z0 + (z1 - z0) * i / (n + 1.0)
         g.add("inside", box(a, b, -d + 0.25, -0.25, z - 0.5 * SHEET, z + 0.5 * SHEET))
@@ -362,13 +368,14 @@ def slot_sides(u):
 
 def cabinet(u, st, style, lod=None):
     """Groups of one unit in its own coordinates. Slots stay empty (fixtures.py fills them)."""
+    from . import shelving
     g = Groups()
     lod = lod or st["lod"]
     w, d, z0, z1 = u.width, u.depth, u.z0, u.z1
     t = u.type
     toe = toe_height(style, z0)
-    if t in ("range", "dishwasher", "undercounter", "hood", "gap", "knee"):
-        return g
+    if t in ("range", "dishwasher", "undercounter", "hood", "gap", "knee") or not u.strip and cat.type_of(t).boards:
+        return g                                       # boards: shelving.boards, for the whole run
     if u.strip:
         if u.row == cat.BASE and toe and style["toe"] not in ("floating", "legs") and t == "filler":
             _toe(g, 0, w, d, style)
@@ -385,10 +392,12 @@ def cabinet(u, st, style, lod=None):
         if z1 - top >= cat.MIN_CABINET:
             _closed(g, "doors", w - 2 * SHEET, d, top, z1, style, lod, True, SHEET)
         return g
-    if toe:
+    if toe and t != "legs":
         _toe(g, 0, w, d, style)
     if t == "open" or t == "tall_open":
-        shelves(g, w, d, z0 + toe, z1)
+        shelves(g, w, d, z0 + toe, z1, 0.0, 12.0, st["shelf_count"])
+    elif t in shelving.SHELF_CABINETS:
+        shelving.unit(g, u, st, style, lod)
     elif t == "pantry":
         split = st["upper_bottom"] if z1 - st["upper_bottom"] >= 15 and st["upper_bottom"] - toe >= 24 else None
         if split is None:
@@ -514,10 +523,11 @@ class Stretch(object):
         self.open0 = self.open1 = self.on0 = self.on1 = False
 
 
-def stretches(run, wants, row):
-    """Neighboring units for which wants(unit) holds, as chains of Stretch around corners."""
+def stretches(run, wants, row, through=lambda c: True):
+    """Neighboring units for which wants(unit) holds, as chains of Stretch around the corners for which
+    through(corner) holds."""
     path = run.path
-    corners = dict((c.i, c) for c in run.corners if c.row == row)
+    corners = dict((c.i, c) for c in run.corners if c.row == row and through(c))
     chains, cur = [], []
     for leg in path.legs:
         us = [u for u in run.row(row) if u.leg == leg.index]
@@ -619,7 +629,8 @@ def counters(run, style, cuts=()):
     z = st["base_height"]
     t, over = style["counter_thickness"], style["counter_overhang"]
     out = []
-    for chain in stretches(run, has, cat.BASE):
+    low = lambda c: c.z1 < z + 1e-3                     # a corner of tall cabinets or shelves carries none
+    for chain in stretches(run, has, cat.BASE, low):
         left, right = _run_ends(run, chain)
         pts = band(path, chain, st["base_depth"] + over, st["counter_back"], over if left else 0.0, over if right else 0.0,
                    dict((c.i, (c.size, c.depth)) for c in run.corners if c.row == cat.BASE and c.kind == "diagonal"))
@@ -651,7 +662,7 @@ def backs(run, style):
     if st["back"] != "finished" or not st["base"] or st["counter_back"] < FRONT_T and st["counter_back"] > 0:
         return []
     out = []
-    for chain in stretches(run, lambda u: True, cat.BASE):
+    for chain in stretches(run, lambda u: u.type not in ("legs", "frame_tall"), cat.BASE):
         o, X = path.legs[chain[0].leg].pt(chain[0].x0), path.legs[chain[0].leg].X
         g = Groups()
         top = max([u.z1 for u in run.row(cat.BASE)] or [st["base_height"]])
@@ -671,11 +682,13 @@ def crowns(run, style):
     # (out of the front, up)
     prof = [(-0.75, 0.0), (0.25, 0.0), (0.25 + 0.15 * p, 0.2 * h), (0.6 * p, 0.45 * h), (p, 0.8 * h), (p, h), (-0.75, h)]
     out = []
-    for row, wants in ((cat.UPPER, lambda u: u.type not in ("gap", "hood")), (cat.BASE, lambda u: u.tall)):
-        if not any(wants(u) for u in run.row(row)) and not any(c.row == row for c in run.corners):
+    solid = lambda c: c.kind != "shelf"
+    boards = lambda u: not u.strip and cat.type_of(u.type).boards
+    for row, wants in ((cat.UPPER, lambda u: u.type not in ("gap", "hood") and not boards(u)), (cat.BASE, lambda u: u.tall and not boards(u))):
+        if not any(wants(u) for u in run.row(row)) and not any(c.row == row and solid(c) for c in run.corners):
             continue
         cut = dict((c.i, (c.size, c.depth)) for c in run.corners if c.row == row and c.kind == "diagonal")
-        for chain in stretches(run, wants, row):
+        for chain in stretches(run, wants, row, solid):
             us = [u for u in run.row(row) if wants(u) and any(s.leg == u.leg and s.x0 - 1e-6 <= u.x0 < s.x1 for s in chain)]
             if row == cat.BASE:
                 if not us:
@@ -713,7 +726,7 @@ def _beside_tall(run, leg, x, row):
 
 def run_solids(run, style):
     """Everything of a run: [Placed], [Slot fits' warnings]."""
-    from . import fixtures
+    from . import fixtures, shelving
     out, warnings, cuts = [], [], []
     for u in run.units:
         leg = run.path.legs[u.leg]
@@ -738,7 +751,9 @@ def run_solids(run, style):
             x0, x1, y0, y1 = fit.counter_cut
             cuts.append((u, (x0 + a, x1 + a, y0, y1)))
     for c in run.corners:
-        out += corner(run, c, style)
+        if c.kind != "shelf":
+            out += corner(run, c, style)
+    out += shelving.boards(run, style)
     out += counters(run, style, cuts) + backs(run, style) + crowns(run, style)
     return out, warnings
 
@@ -751,5 +766,6 @@ def material_of(role, style, row):
     if row == cat.UPPER and style["upper_material"]:
         face = style["upper_material"]
     return {"body": face, "front": face, "crown": face, "toe": style["toe_material"] or face, "glass": "Glass",
-            "pull": style["pull_material"], "inside": style["interior_material"],
+            "pull": style["pull_material"], "metal": style["pull_material"],
+            "shelf": style["shelf_material"] or style["upper_material"] or style["front_material"], "inside": style["interior_material"],
             "counter": style["counter_material"]}[role]

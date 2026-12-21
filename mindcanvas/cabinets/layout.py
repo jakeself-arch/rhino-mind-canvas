@@ -38,7 +38,7 @@ _CHOICES = {"side": cat.SIDES, "back": cat.BACKS, "corner": cat.CORNERS, "left_e
             "right_end": cat.ENDS, "dims": cat.DIMS, "lod": cat.LODS}
 _LENGTHS = {"max_width": (6, 96), "snap": (0, 12), "base_height": (4, 60), "base_depth": (6, 60),
             "upper_bottom": (0, 144), "upper_height": (6, 120), "upper_depth": (4, 36),
-            "tall_height": (24, 180), "counter_back": (0, 48), "base_offset": (-6000, 60000)}
+            "tall_height": (24, 180), "counter_back": (0, 48), "ceiling": (60, 480), "base_offset": (-6000, 60000)}
 _BOOLS = ("base", "uppers", "align_uppers", "counter", "openings")
 
 
@@ -68,6 +68,12 @@ def settings(params):
         raise LayoutError("The number of cabinets must be a whole number, not '{}'.".format(out["count"]))
     if not 0 <= out["count"] <= 200:
         raise LayoutError("The number of cabinets must be between 0 and 200.")
+    try:
+        if not 0 <= int(out["shelf_count"]) <= 20 or float(out["shelf_count"]) != int(out["shelf_count"]):
+            raise ValueError
+        out["shelf_count"] = int(out["shelf_count"])
+    except (TypeError, ValueError, OverflowError):
+        raise LayoutError("The number of shelves must be a whole number from 0 to 20, not '{}'.".format(out["shelf_count"]))
     for k, row in (("base_fill", cat.BASE), ("upper_fill", cat.UPPER)):
         if row not in cat.type_of(out[k]).rows:
             raise LayoutError("'{}' does not go in that row.".format(cat.label(out[k])))
@@ -431,8 +437,9 @@ def _no_room(p, spans):
 
 
 # -- the whole run -----------------------------------------------------------------------------------
-def _corners(run, row, depth, z0, z1, blind_only=False):
-    """Corners of a row; returns {leg: [from the left end, from the right end]} taken by them."""
+def _corners(run, row, depth, z0, z1, blind_only=False, boards=False):
+    """Corners of a row; returns {leg: [from the left end, from the right end]} taken by them.
+    boards = open shelves that run on around them."""
     st, path = run.st, run.path
     used = dict((leg.index, [0.0, 0.0]) for leg in path.legs)
     for i in range(len(path.legs) - 1):
@@ -440,9 +447,16 @@ def _corners(run, row, depth, z0, z1, blind_only=False):
         if abs(t) > 135.5:
             raise LayoutError("The line turns {:.0f} degrees; cabinets go around corners up to 135.".format(abs(t)))
         if t < 0:
-            run.corners.append(Corner(row, i, "outside", 0.0, t, z0, z1, depth))
+            run.corners.append(Corner(row, i, "shelf" if boards else "outside", 0.0, t, z0, z1, depth))
             continue
         meet = depth * math.tan(math.radians(0.5 * t))       # where the two front lines cross
+        if boards:
+            if meet > min(path.legs[i].L - used[i][0], path.legs[i + 1].L) + EPS:
+                raise LayoutError("A leg of the run is too short for {} deep shelves around the corner.".format(fmt(depth)))
+            run.corners.append(Corner(row, i, "shelf", meet, t, z0, z1, depth))
+            used[i][1] += meet
+            used[i + 1][0] += meet
+            continue
         kind = "blind" if blind_only else st["corner"]
         size = depth + cat.CORNER_LEG
         if kind != "blind" and (not 60 <= t <= 120 or size - meet < 6):
@@ -498,9 +512,11 @@ def solve(points, params, openings=()):
     talls = []
     if st["base"]:
         z0, z1, depth = _z(st, st["base_fill"])
-        used = _corners(run, cat.BASE, depth, z0, z1, cat.type_of(st["base_fill"]).tall)
+        used = _corners(run, cat.BASE, depth, z0, z1, cat.type_of(st["base_fill"]).tall,
+                        cat.type_of(st["base_fill"]).boards)
         ranges = dict((leg.index, (used[leg.index][0], leg.L - used[leg.index][1])) for leg in path.legs)
-        _ends(run, ranges, cat.BASE, z0, z1, depth)
+        if not cat.type_of(st["base_fill"]).boards:          # boards end where they end
+            _ends(run, ranges, cat.BASE, z0, z1, depth)
         blocks = {}
         for li, a, b, w0, w1 in windows:
             if w0 < 3.0 and w1 > 12.0:                       # a door: nothing stands in front of it
@@ -513,7 +529,7 @@ def solve(points, params, openings=()):
         talls = [u for u in run.units if u.tall]
     if st["uppers"]:
         z0, z1, depth = st["upper_bottom"], st["upper_bottom"] + st["upper_height"], st["upper_depth"]
-        used = _corners(run, cat.UPPER, depth, z0, z1)
+        used = _corners(run, cat.UPPER, depth, z0, z1, False, cat.type_of(st["upper_fill"]).boards)
         blocks = {}
         for u in talls:
             blocks.setdefault(u.leg, []).append((u.x0, u.x1))
@@ -529,7 +545,8 @@ def solve(points, params, openings=()):
                         o = path.legs[other]
                         blocks.setdefault(other, []).append((0.0, u.depth) if at_end else (o.L - u.depth, o.L))
         ranges = dict((leg.index, (used[leg.index][0], leg.L - used[leg.index][1])) for leg in path.legs)
-        _ends(run, ranges, cat.UPPER, z0, z1, depth)
+        if not cat.type_of(st["upper_fill"]).boards:
+            _ends(run, ranges, cat.UPPER, z0, z1, depth)
         for li, a, b, w0, w1 in windows:
             if w0 < z1 - EPS and w1 > z0 + EPS:
                 blocks.setdefault(li, []).append((a - cat.OPENING_MARGIN, b + cat.OPENING_MARGIN))
@@ -538,9 +555,10 @@ def solve(points, params, openings=()):
         if st["align_uppers"]:
             cells = _aligned(run, ranges, blocks, todo, st)
         else:
-            cells = fill(ranges, blocks, todo, st["max_width"], 0, st["snap"])
+            cells = fill(ranges, blocks, todo, st["max_width"], 0 if st["base"] else st["count"], st["snap"])
         for li, a, b, p in cells:
             _add(run, cat.UPPER, li, a, b, p, st["upper_fill"], lambda t: (z0, z1, depth))
+    _one_board(run)
     run.units.sort(key=lambda u: (u.row, u.leg, u.x0))
     for i, u in enumerate(run.units):
         u.index = i
@@ -548,8 +566,25 @@ def solve(points, params, openings=()):
     return run
 
 
+def _one_board(run):
+    """Neighboring floating shelves are one board, unless the user set a number of bays."""
+    st = run.st
+    if st["align_uppers"] or (st["count"] and not st["base"]):
+        return
+    plain = sorted((u for u in run.units if u.type == "floating" and u.piece is None), key=lambda u: (u.leg, u.x0))
+    last = None
+    for u in plain:
+        if last is not None and last.leg == u.leg and abs(last.x1 - u.x0) < 1e-4:
+            last.x1 = u.x1
+            run.units.remove(u)
+        else:
+            last = u
+
+
 def _add(run, row, li, a, b, p, fill_type, dims):
     if p == "filler":
+        if cat.type_of(fill_type).boards:
+            return
         t, piece = "filler", None
         z0, z1, d = dims(fill_type)
     else:
@@ -631,7 +666,11 @@ def describe(run):
         if eq:
             w = run.equal_width(row)
             ws = fmt(w) if w is not None else "{} to {}".format(fmt(min(u.width for u in eq)), fmt(max(u.width for u in eq)))
-            bits.append("{} equal at {}{}".format(len(eq), ws, name))
+            if all(cat.type_of(u.type).boards for u in eq):
+                what = cat.label(eq[0].type).lower()
+                bits.append("{}, {}".format(what, ws) if len(eq) == 1 else "{}, {} bays at {}".format(what, len(eq), ws))
+            else:
+                bits.append("{} equal at {}{}".format(len(eq), ws, name))
         named = {}
         for u in run.row(row):
             if u.piece is not None and u.piece["width"] is not None and not u.piece.get("auto"):

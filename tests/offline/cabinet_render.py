@@ -166,8 +166,8 @@ class Scene(object):
         return run
 
 
-def render(scene, path, eye, target, size=(1400, 800), fov=35.0, ortho=None, background=(250, 250, 249)):
-    """ortho = inches across the picture (None: perspective)."""
+def render(scene, path, eye, target, size=(1400, 800), fov=35.0, ortho=None, background=(250, 250, 249), labels=()):
+    """ortho = inches across the picture (None: perspective); labels = [(3D point, text)]."""
     import numpy as np
     from PIL import Image
     S = 2
@@ -244,6 +244,12 @@ def render(scene, path, eye, target, size=(1400, 800), fov=35.0, ortho=None, bac
     for i in order[len(split):]:
         raster(P[i], np.clip(np.array(scene.colors[i], float) * shade[i], 0, 255), scene.alpha[i])
     im = Image.fromarray(np.clip(img, 0, 255).astype("uint8")).resize(size, Image.LANCZOS)
+    if labels:
+        from PIL import ImageDraw, ImageFont
+        d, font = ImageDraw.Draw(im), ImageFont.load_default(19)
+        for p, text in labels:
+            x, y = proj(np.array([p], float))[0][:2] / S
+            d.text((x - 0.5 * d.textlength(text, font=font), y), text, fill=(40, 40, 40), font=font)
     if path:
         im.save(path)
     return im
@@ -296,6 +302,37 @@ def room(sc):
     sc.add_solid(("box", -5, 168, 0, 137, -1, 0), same, floor)
 
 
+def shelf_pictures(out, st, M):
+    """Every open shelf type with its name, and shelves in place of the wall cabinets of a kitchen."""
+    from mindcanvas.cabinets import catalog as cat
+    same = lambda p: p
+    wall, floor = (238, 236, 231), (218, 211, 200)
+    sc, labels = Scene(), []
+    rows = [("floating", "bracket", "hanging", "frame", "cubbies", "plate_rack"), ("open", "drawer_open", "legs", "tall_open", "frame_tall")]
+    for j, keys in enumerate(rows):
+        z = 0 if j else 128
+        sc.add_solid(("box", -20, 418, 0, 3, z, z + 104), same, wall)
+        sc.add_solid(("box", -20, 418, -40, 3, z - 1, z), same, floor)
+        for i, k in enumerate(keys):
+            x = i * 70 + (0 if j == 0 else 14 * i)
+            name = "Shaker White" if i % 2 == 0 else "Two Tone Navy"
+            t = cat.type_of(k)
+            if not j:
+                sc.add_run([(x, 0), (x + 48, 0)], {"run": "shelves", "upper_fill": k, "count": 1, "upper_depth": 10 if t.boards else 13,
+                                                  "upper_bottom": 50, "upper_height": 34}, st(name), M, base_z=z)
+            else:
+                sc.add_run([(x, 0), (x + 48, 0)], {"run": "tall" if t.tall else "base", "base_fill": k, "count": 1, "left_end": "open",
+                                                  "right_end": "open"}, st(name), M, base_z=z)
+            labels.append(((x + 24, -40, z - 3), cat.label(k)))
+    render(sc, out("cabinets_shelves"), (99, -900, 300), (199, 0, 106), (1800, 1080), ortho=462, labels=labels)
+    sc = Scene()
+    room(sc)
+    prm = dict(KITCHEN_PRM, upper_fill="floating", upper_height=26, upper_depth=10, pieces=KITCHEN_PRM["pieces"][1:] + [
+        {"id": "s", "type": "drawer_open", "at": 24}, {"id": "t", "type": "cubbies", "at": 70}])
+    sc.add_run(KITCHEN, prm, st("Two Tone Navy"), M, openings=WINDOW)
+    render(sc, out("cabinets_shelves_kitchen"), (225, -165, 84), (72, 92, 46), (1500, 850), 56)
+
+
 def pictures(folder):
     from mindcanvas.cabinets import elevation
     from mindcanvas.cabinets import style as cabstyle
@@ -325,6 +362,7 @@ def pictures(folder):
     sc.add_run([(540, 40), (620, 40)], {"run": "tall", "pieces": [{"type": "oven", "at": 60}, {"type": "tall_open", "at": 10, "width": 24}]},
                st("Slim Shaker Walnut"), M)
     render(sc, out("cabinets_runs"), (310, -560, 150), (310, 40, 42), (1800, 620), 62)
+    shelf_pictures(out, st, M)
     c = elevation.Controller(KITCHEN, KITCHEN_PRM, st("Shaker White"), WINDOW, 1100, 420)
     c.sel = ("base", 290)
     paint(elevation.picture(c), 1100, 420, out("cabinets_window"))

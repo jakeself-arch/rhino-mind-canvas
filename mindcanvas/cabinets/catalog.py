@@ -5,7 +5,8 @@ Published sizes the defaults come from (links in docs/CABINETS.md):
     bottom 54 off the floor (18 above the counter), 30 / 36 / 42 high; tall cabinets 84 / 90 / 96
     high; widths in steps of 3; toe kick 4-1/2 high; top drawer 6 high; lazy susan 36 along each
     wall; vanities 21 deep; range 30, dishwasher 24, refrigerator 36 wide; 15 of knee space at a
-    36 high counter.
+    36 high counter. Open shelves: the first 18 above the counter, 12 to 15 clear between them, 1-1/2 to 2
+    thick, 10 to 12 deep; brackets up to 32 apart; plate rack dowels 2 on center.
 """
 
 BASE, UPPER = "base", "upper"
@@ -36,6 +37,8 @@ SETTINGS = {
     "right_end": "wall",
     "openings": True,         # wall cabinets stop at windows, base cabinets at doors
     "base_offset": 0,         # the floor above the line
+    "shelf_count": 0,         # shelves above each other in open shelving (0 = about every 14)
+    "ceiling": 96,            # where the rods of hanging shelves end
     "dims": "none",           # none | plan | elevation | both
     "lod": "detail",
 }
@@ -49,9 +52,10 @@ RUNS = {
     "island": {"uppers": False, "back": "finished", "counter_back": 15, "left_end": "open", "right_end": "open"},
     "bookcase": {"base_height": 28.5, "base_depth": 18, "base_fill": "doors", "upper_bottom": 30, "upper_height": 60,
                  "upper_fill": "open", "align_uppers": True},
+    "shelves": {"base": False, "upper_fill": "floating", "upper_height": 30, "upper_depth": 10, "left_end": "open", "right_end": "open"},
     "bench": {"uppers": False, "base_height": 16.5, "base_depth": 18, "base_fill": "drawer"},
 }
-RUN_NAMES = ("kitchen", "base", "wall", "tall", "vanity", "island", "bookcase", "bench")
+RUN_NAMES = ("kitchen", "base", "wall", "tall", "vanity", "island", "bookcase", "shelves", "bench")
 SIDES = ("left", "right")
 BACKS = ("wall", "finished")
 CORNERS = ("susan", "diagonal", "blind")
@@ -70,11 +74,12 @@ PAIR_OVER = 24.0             # wider than this a cabinet gets two doors
 # -- cabinets ---------------------------------------------------------------------------------------
 class Type(object):
     """One kind of cabinet. width None = it shares the run equally; slot = an opening for a fixture
-    of that name (fixtures.py); tall = it stands through both rows."""
+    of that name (fixtures.py); tall = it stands through both rows; boards = open shelves that run on
+    through their neighbors (shelving.py)."""
 
-    def __init__(self, key, label, rows, width=None, tall=False, slot=None, counter=True):
+    def __init__(self, key, label, rows, width=None, tall=False, slot=None, counter=True, boards=False):
         self.key, self.label, self.rows = key, label, rows
-        self.width, self.tall, self.slot, self.counter = width, tall, slot, counter
+        self.width, self.tall, self.slot, self.counter, self.boards = width, tall, slot, counter, boards
 
 
 TYPES = [
@@ -85,7 +90,15 @@ TYPES = [
     Type("drawer", "One drawer", (BASE,)),
     Type("sink", "Sink base", (BASE,), 36, slot="sink"),
     Type("trash", "Pull-out", (BASE,), 18),
-    Type("open", "Open shelves", (BASE, UPPER)),
+    Type("open", "Open box shelves", (BASE, UPPER)),
+    Type("cubbies", "Cubbies", (BASE, UPPER)),
+    Type("drawer_open", "Drawer over open shelf", (BASE,)),
+    Type("legs", "Open legs, low shelf", (BASE,)),
+    Type("floating", "Floating shelves", (UPPER,), boards=True),
+    Type("bracket", "Bracket shelves", (UPPER,), boards=True),
+    Type("hanging", "Hanging shelves", (UPPER,), boards=True),
+    Type("frame", "Metal frame shelves", (UPPER,), boards=True),
+    Type("plate_rack", "Plate rack", (UPPER,)),
     Type("glass", "Glass doors", (UPPER,)),
     Type("cooktop", "Cooktop base", (BASE,), 36, slot="cooktop"),
     Type("range", "Range opening", (BASE,), 30, slot="range", counter=False),
@@ -95,7 +108,8 @@ TYPES = [
     Type("hood", "Hood opening", (UPPER,), 30, slot="hood"),
     Type("gap", "Gap", (BASE, UPPER), 36, counter=False),
     Type("pantry", "Pantry", (BASE,), 24, tall=True, counter=False),
-    Type("tall_open", "Tall shelves", (BASE,), 30, tall=True, counter=False),
+    Type("tall_open", "Tall box shelves", (BASE,), 30, tall=True, counter=False),
+    Type("frame_tall", "Tall metal frame shelves", (BASE,), 36, tall=True, counter=False, boards=True),
     Type("oven", "Oven cabinet", (BASE,), 33, tall=True, slot="oven", counter=False),
     Type("fridge", "Refrigerator surround", (BASE,), 37.5, tall=True, slot="fridge", counter=False),
 ]
@@ -112,6 +126,16 @@ def type_of(key):
 
 def types_for(row):
     return [t for t in TYPES if row in t.rows]
+
+
+def fills(row):
+    """The types that can be a row's usual, equal cabinets."""
+    return [t for t in types_for(row) if t.width is None or t.tall and not t.slot]
+
+
+def option(key):
+    """A type's name on the command line."""
+    return "".join(w.capitalize() for w in key.split("_"))
 
 
 def label(key):

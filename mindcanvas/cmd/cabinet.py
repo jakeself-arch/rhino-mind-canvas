@@ -4,8 +4,9 @@ Click along the wall (the line is the back of the cabinets), Enter ends the run.
 divide the run equally while you draw; windows, doors and corners are taken into account. They stand
 on the room side of the nearest wall by themselves, Flip turns them over.
 
-Options: Run (Kitchen, Base, Wall, Tall, Vanity, Island, Bookcase, Bench: sizes and what the equal
-cabinets are), Style, Widest (no equal cabinet gets wider), Count (0 = as many as Widest asks for),
+Options: Run (Kitchen, Base, Wall, Tall, Vanity, Island, Bookcase, Shelves, Bench: sizes and what the equal
+cabinets are), Style, Above (what the wall cabinets are: Doors, Glass, or open shelves such as Floating,
+Bracket, Hanging, Frame, Cubbies, PlateRack), Widest (no equal cabinet gets wider), Count (0 = as many as Widest asks for),
 Dimensions (Off, Plan, Elevation, Both), Flip, Undo, Select (existing lines). The command stays on for
 the next run; Enter or Esc ends it. Everything can be changed afterwards: the Properties fields, the
 handles, MCCabinetPiece, MCCabinets, MCCabinetStyle."""
@@ -26,6 +27,8 @@ G = Rhino.Geometry
 FIRST_STYLE = "Cabinet - Shaker White"
 STICKY = "mindcanvas.cabinet.settings"
 RUN_OPTIONS = [r.capitalize() for r in cat.RUN_NAMES]
+ABOVE = [t.key for t in cat.fills(cat.UPPER)]
+ABOVE_OPTIONS = [cat.option(k) for k in ABOVE]
 DIM_OPTIONS = ["Off", "Plan", "Elevation", "Both"]
 
 
@@ -47,6 +50,7 @@ class Settings(object):
         self.dims = st.get("dims") if st.get("dims") in cat.DIMS else "none"
         self.style = active_style(doc, lib)
         self.widest = None          # None = the run's own
+        self.above = None           # None = the run's own
         self.count = 0
         self.flip = False
 
@@ -54,6 +58,8 @@ class Settings(object):
         out = {"run": self.run}
         if self.widest and abs(self.widest - self.usual()) > 1e-4:
             out["max_width"] = round(self.widest, 4)
+        if self.has_above() and self.above and self.above != self.usual_above():
+            out["upper_fill"] = self.above
         if self.count:
             out["count"] = self.count
         if self.dims != "none":
@@ -62,6 +68,12 @@ class Settings(object):
 
     def usual(self):
         return cat.RUNS[self.run].get("max_width", cat.SETTINGS["max_width"])
+
+    def has_above(self):
+        return cat.RUNS[self.run].get("uppers", cat.SETTINGS["uppers"])
+
+    def usual_above(self):
+        return cat.RUNS[self.run].get("upper_fill", cat.SETTINGS["upper_fill"])
 
     def save(self):
         scriptcontext.sticky[STICKY] = {"run": self.run, "dims": self.dims}
@@ -73,6 +85,9 @@ class Settings(object):
         opt_f = RI.Custom.OptionToggle(self.flip, "No", "Yes")
         i_run = ui.add_option_list(gp, "Run", RUN_OPTIONS, cat.RUN_NAMES.index(self.run))
         i_style = gp.AddOption("Style")
+        i_above = -1
+        if self.has_above():
+            i_above = ui.add_option_list(gp, "Above", ABOVE_OPTIONS, ABOVE.index(self.above or self.usual_above()))
         i_w = ui.add_option_double(gp, "Widest", opt_w)
         i_n = ui._idx(gp.AddOptionInteger("Count", opt_n))
         i_dim = ui.add_option_list(gp, "Dimensions", DIM_OPTIONS, cat.DIMS.index(self.dims))
@@ -81,7 +96,9 @@ class Settings(object):
         def read(oi):
             if oi == i_run:
                 self.run = cat.RUN_NAMES[gp.Option().CurrentListOptionIndex]
-                self.widest = None
+                self.widest = self.above = None
+            elif oi == i_above:
+                self.above = ABOVE[gp.Option().CurrentListOptionIndex]
             elif oi == i_style:
                 lib = library.get()
                 self.style = ui.pick_from_list("Mind Canvas - Cabinets", "Cabinet style", edit.style_names(lib), self.style) or self.style

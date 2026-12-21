@@ -240,6 +240,18 @@ b = [d for d in runs if d is not a][0]
 assert meta.params(a)["max_width"] == 30 and "max_width" not in meta.params(b)
 assert meta.get(a, meta.ASSEMBLY) == "Cabinet - Shaker White"
 
+# shelves above, and shelves by themselves
+SCRIPT += [("option", "Above", "Hanging"), ("point", 0, 2000), ("point", 120, 2000), "enter",
+           ("option", "Run", "Shelves"), ("option", "Above", "PlateRack"), ("option", "Above", "Bracket"), ("option", "Count", 3),
+           ("point", 0, 2200), ("point", 120, 2200), "enter", "enter"]
+ok(at=cabinet.run())
+s1, s2 = [d for d in edit.runs(doc) if d not in runs]
+s1, s2 = (s1, s2) if meta.params(s1)["run"] == "kitchen" else (s2, s1)
+assert meta.params(s1)["upper_fill"] == "hanging" and meta.params(s2)["upper_fill"] == "bracket" and meta.params(s2)["count"] == 3
+for d in (s1, s2):
+    doc.Objects.Delete(d.Id, True)
+scriptcontext.sticky.clear()
+
 # selected lines become runs; a circle-like thing is refused
 l1 = cabinet_doc.line(doc, (0, 1200), (120, 1200))
 doc.Objects.UnselectAll = lambda: doc.Objects.selected.clear()
@@ -315,6 +327,12 @@ assert meta.params(fresh(b))["run"] == "base"
 win.view.control.KeyDown(None, key("Z", "Control"))
 idle()
 assert meta.params(fresh(b))["run"] == "kitchen"
+win.dd_above.SelectedIndex = win.above.index("floating")
+idle()
+win.tb_shelves.Text = "2"
+win.on_shelves()
+idle()
+assert meta.params(fresh(b))["upper_fill"] == "floating" and int(meta.params(fresh(b))["shelf_count"]) == 2
 g = Graphics()
 win.view.control.Paint(None, types.SimpleNamespace(Graphics=g))
 assert g.n > 50

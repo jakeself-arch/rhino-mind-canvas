@@ -11,7 +11,7 @@ unfolded side by side.
 """
 
 from . import catalog as cat
-from . import layout, look, pieces, shapes
+from . import layout, look, pieces, shapes, shelving
 from . import style as cabstyle
 
 FLOOR_PX, TOP_PX, SIDE_PX = 58, 34, 26
@@ -47,6 +47,7 @@ class Controller(object):
     def top(self):
         st = self.run.st
         tops = [u.z1 for u in self.run.units] + [c.z1 for c in self.run.corners] + [36.0]
+        tops += [st["ceiling"]] if any(u.type == "hanging" for u in self.run.units) else []
         return max(tops) + (self.style["crown"] if st["uppers"] else 0)
 
     def scale(self):
@@ -299,6 +300,8 @@ def unit_ops(u, st, style, X, Y, s, C):
     out = []
     body = lambda a, b: out.append(("rect", X(0), Y(b), w * s, (b - a) * s, C.paper, C.ink, 1.0, False))
     t = u.type
+    if not u.strip and cat.type_of(t).boards:
+        return out                              # board_ops draws them, for the whole run
     if u.strip:
         body(toe if u.row == cat.BASE else u.z0, u.z1)
         return out
@@ -321,6 +324,13 @@ def unit_ops(u, st, style, X, Y, s, C):
         g = [("doors", toe, cut, False), ("doors", cut, u.z1, True)] if u.z1 - cut >= 15 and cut - toe >= 24 else [("doors", toe, u.z1, False)]
     elif t not in ("doors",):
         g = [(t, u.z0 + toe, u.z1, u.row == cat.UPPER)]
+    if t == "legs":
+        P, A, z = shelving.POST, shelving.APRON, shelving.low_shelf(u.z1)
+        for x in (0, w - P):
+            out.append(("rect", X(x), Y(u.z1 - A), P * s, (u.z1 - A) * s, C.paper, C.ink, 1.0, False))
+        out.append(("rect", X(0), Y(u.z1), w * s, A * s, C.paper, C.ink, 1.0, False))
+        out.append(("rect", X(P), Y(z + shelving.BOARD_T), (w - 2 * P) * s, shelving.BOARD_T * s, C.paper, C.ink, 1.0, False))
+        return out
     body(0 if t == "fridge" else u.z0 + toe, u.z1)
     if toe and t != "fridge" and style["toe"] in ("recessed", "plinth"):
         out.append(("rect", X(0), Y(toe), w * s, toe * s, C.wash, C.ink, 0.75, False))
@@ -331,15 +341,54 @@ def unit_ops(u, st, style, X, Y, s, C):
         i, j = shapes.slot_sides(u)
         out.append(("rect", X(i), Y(b), (j - i) * s, (b - a) * s, C.wash, C.muted, 1.0, True))
     if t in ("open", "tall_open"):
-        n = max(0, int(round((u.z1 - u.z0 - toe) / 12.0)) - 1)
-        for k in range(1, n + 1):
-            z = u.z0 + toe + (u.z1 - u.z0 - toe) * k / (n + 1.0)
-            out.append(("line", X(0.75), Y(z), X(w - 0.75), Y(z), C.ink, 1.0, False))
-        out.append(("rect", X(0.75), Y(u.z1 - 0.75), (w - 1.5) * s, (u.z1 - u.z0 - toe - 1.5) * s, None, C.ink, 0.75, False))
+        return out + _box_ops(w, u.z0 + toe, u.z1, st, X, Y, s, C)
+    if t in ("cubbies", "plate_rack"):
+        holes = shelving.cubby_holes(w, u.z0 + toe, u.z1, st["shelf_count"]) if t == "cubbies" else [
+            (0.75, w - 0.75, a, b) for a, b in shelving.plate_rows(u.z0 + toe, u.z1)]
+        for x0, x1, z0, z1 in holes:
+            out.append(("rect", X(x0), Y(z1), (x1 - x0) * s, (z1 - z0) * s, C.wash, C.ink, 0.75, False))
+            if t == "plate_rack" and shelving.DOWEL * s >= 3:
+                out += [("line", X(x), Y(z1), X(x), Y(z0), C.ink, 0.75, False) for x in shelving.dowels(w)]
         return out
+    if t == "drawer_open":
+        cut = u.z1 - shelving.drawer_height(style, u.z1 - u.z0 - toe)
+        out += _box_ops(w, u.z0 + toe, cut, st, X, Y, s, C)
+        g = [("drawer", cut, u.z1, False)]
     for kind, z0, z1, high in g:
         for f in shapes.fronts(kind, 0, w, z0, z1, style, high)[0]:
             out += _front_ops(f, style, X, Y, s, C)
+    return out
+
+
+def _box_ops(w, z0, z1, st, X, Y, s, C):
+    """The inside of an open box with its shelves."""
+    n = shapes.shelf_count(z1 - z0, 12.0, st["shelf_count"])
+    out = [("rect", X(0.75), Y(z1 - 0.75), (w - 1.5) * s, (z1 - z0 - 1.5) * s, C.wash, C.ink, 0.75, False)]
+    for k in range(1, n + 1):
+        z = z0 + (z1 - z0) * k / (n + 1.0)
+        out.append(("line", X(0.75), Y(z), X(w - 0.75), Y(z), C.ink, 1.5, False))
+    return out
+
+
+def board_ops(run, style, x, y, s, C):
+    """Shelves of boards with their supports; x(inches along the run), y(height)."""
+    out = []
+    for t, row, chain, us in shelving.groups(run):
+        zs, h = shelving.unit_levels(us[0], run.st, style)
+        z0, z1 = us[0].z0, us[0].z1
+        for q in chain:
+            o = run.path.legs[q.leg].start
+            tube = shelving.TUBE if t.key.startswith("frame") else 0.0
+            for z in zs:
+                out.append(("rect", x(o + q.x0 + tube), y(z + h), (q.x1 - q.x0 - 2 * tube) * s, max(2.0, h * s), C.paper, C.ink, 1.0, False))
+            if t.key == "floating":
+                continue
+            for v in shelving.supports(run, q, t.key, row):
+                if t.key == "bracket":
+                    out += [("rect", x(o + v - 0.5), y(z), max(2.0, s), min(6.0, z - z0 + 6.0) * s, C.ink, None, 0, False) for z in zs]
+                else:
+                    a, b = (zs[0] - 0.75, max(run.st["ceiling"], z1)) if t.key == "hanging" else (z0, z1)
+                    out.append(("rect", x(o + v) - max(1.0, 0.375 * s), y(b), max(2.0, 0.75 * s), (b - a) * s, C.ink, None, 0, False))
     return out
 
 
@@ -353,7 +402,7 @@ def picture(ctl):
         o = run.path.legs[leg].start
         out.append(("rect", ctl.x(o + a), ctl.y(z1), (b - a) * s, (z1 - z0) * s, None, C.muted, 1.0, True))
     for c in run.corners:
-        if c.kind == "outside":
+        if c.kind in ("outside", "shelf"):
             continue
         v = run.path.legs[c.i + 1].start
         d = (style["toe_height"] if c.row == cat.BASE else 0)
@@ -362,6 +411,7 @@ def picture(ctl):
         out.append(("rect", ctl.x(v - m), ctl.y(c.z1), 2 * m * s, (c.z1 - c.z0 - d) * s, C.wash, C.muted, 0.75, True))
         out.append(("text", ctl.x(v), ctl.y(0.5 * (c.z0 + c.z1)) - 7, "corner", C.muted, "center", False))
     sel = None if ctl.drag else ctl.unit()
+    out += board_ops(run, style, ctl.x, ctl.y, s, C)
     for u in run.units:
         x, y, w, h = ctl.box(u, run)
         X = lambda v, x=x: x + v * s
@@ -376,7 +426,8 @@ def picture(ctl):
     # counters and crown
     if st["counter"] and st["base"]:
         z = st["base_height"]
-        for chain in shapes.stretches(run, lambda u: u.strip or cat.type_of(u.type).counter, cat.BASE):
+        for chain in shapes.stretches(run, lambda u: u.strip or cat.type_of(u.type).counter, cat.BASE,
+                                      lambda c: c.z1 < z + 1e-3):
             for q in chain:
                 a = run.path.legs[q.leg].start
                 out.append(("rect", ctl.x(a + q.x0), ctl.y(z + style["counter_thickness"]), (q.x1 - q.x0) * s,
@@ -405,6 +456,9 @@ def picture(ctl):
         zs.add(st["base_height"] + (style["counter_thickness"] if st["counter"] else 0))
     if st["uppers"]:
         zs.update((st["upper_bottom"], st["upper_bottom"] + st["upper_height"]))
+        shelf = [u for u in run.row(cat.UPPER) if not u.strip and cat.type_of(u.type).boards]
+        if shelf:
+            zs.update(shelving.unit_levels(shelf[0], st, style)[0])
     zs = sorted(zs)
     xr = b + 12
     out.append(("line", xr, ctl.y(zs[-1]), xr, y0, C.measure, 1.0, False))

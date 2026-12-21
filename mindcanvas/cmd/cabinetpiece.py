@@ -1,6 +1,6 @@
 """MCCabinetPiece: click cabinets in the model to change them.
 
-Do = Type       the cabinet you click becomes a Type: Sink, Drawers, Pantry, Range opening ... Openings
+Do = Type       the cabinet you click becomes a Type: Sink, Drawers, Pantry, Floating shelves, Range opening ... Openings
                 for appliances go where you click; the others share the rest of the run equally
      Width      type the width of the cabinet you click (Enter = equal again)
      Hold       the cabinet keeps its exact place when the run changes; click again to let go
@@ -24,7 +24,7 @@ RI = Rhino.Input
 STICKY = "mindcanvas.cabinetpiece.settings"
 DO = ["Type", "Width", "Hold", "Clear", "Equalize"]
 KEYS = [t.key for t in cat.TYPES]
-OPTIONS = ["".join(w.capitalize() for w in k.split("_")) for k in KEYS]
+OPTIONS = [cat.option(k) for k in KEYS]
 
 
 def place(params, run, unit, at, key, width=0.0):

@@ -478,6 +478,9 @@ inches along the line as drawn), `own_style` (a detached run's copy, tagged `fro
   `shapes.run_solids(run, style)` -> `Placed` groups of solids (`box` / `prism` / `cyl` / `poly`) in the cabinet's own frame
   (x right seen from the front, y = 0 at the wall and negative toward the room); `pieces` (edits: params in, params out);
   `dims`, `pick` (clicks), `elevation` (the window's picture and logic).
+- **Open shelves** (`shelving.py`): `Type.boards` marks the ones made of long boards; `shapes.cabinet` returns nothing for them and
+  `shelving.boards` builds them for the whole run, through neighbors and "shelf" corners. `shelving.levels` is the one place that
+  knows shelf heights (geometry, elevation, dimensions, previews). Shelf cabinets (`shelving.unit`) stand in their own width.
 - **Rhino side**: `build.parts` turns each group into a block instance. The block's name carries a hash of its solids, so equal
   cabinets share definitions and an edit only makes the sizes that are new. `edit` holds every change of the model:
   `commit` solves first, writes, builds, and puts the run back when that fails.

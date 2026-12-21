@@ -33,6 +33,8 @@ DEFAULTS = {
     "counter_material": "Counter - White Quartz",
     "counter_thickness": 1.5,
     "counter_overhang": 1.5,
+    "shelf_material": None,          # open boards (None = the wall cabinets' finish)
+    "shelf_thickness": 1.5,          # floating shelves; boards on brackets, rods and frames are 1 thick at most
     "backsplash": 0,                 # height of a splash in the counter's material (0 = none)
     "crown": 0,                      # height of a crown on wall and tall cabinets (0 = none)
 }
@@ -42,13 +44,14 @@ LABELS = [
     ("pull", "Hardware", "choice", PULLS), ("pull_length", "Pull length", "length", None),
     ("front_material", "Finish", "material", "Cabinet "), ("upper_material", "Wall cabinet finish", "material", "Cabinet "),
     ("pull_material", "Hardware finish", "material", "Cabinet Pull"),
+    ("shelf_material", "Open shelves", "material", "Cabinet "), ("shelf_thickness", "Floating shelf thickness", "length", None),
     ("counter_material", "Counter", "material", "Counter"), ("counter_thickness", "Counter thickness", "length", None),
     ("counter_overhang", "Counter overhang", "length", None), ("backsplash", "Splash height", "length", None),
     ("toe", "Base", "choice", TOES), ("toe_height", "Toe kick height", "length", None),
     ("crown", "Crown height", "length", None),
 ]
 _CHOICES = dict((k, c) for k, _, t, c in LABELS if t == "choice")
-_RANGE = {"rail": (0.25, 6), "pull_length": (1, 60), "toe_height": (0, 24), "toe_setback": (0, 12),
+_RANGE = {"shelf_thickness": (0.5, 6), "rail": (0.25, 6), "pull_length": (1, 60), "toe_height": (0, 24), "toe_setback": (0, 12),
           "counter_thickness": (0.25, 8), "counter_overhang": (0, 12), "backsplash": (0, 60), "crown": (0, 18)}
 
 

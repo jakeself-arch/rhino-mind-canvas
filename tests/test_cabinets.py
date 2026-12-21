@@ -8,7 +8,7 @@ Run inside Rhino in an EMPTY, unsaved document (it is cleared):
     from mindcanvas import dev; dev.reload_all()
     runpy.run_path(ROOT + r"\\tests\\test_cabinets.py")["run"](__rhino_doc__)
 
-Covers every block a closed Brep, all runs and corners, every style, typed sizes, a refused edit, the
+Covers every block a closed Brep, all runs and corners, every style, every open shelf type, typed sizes, a refused edit, the
 wall and window a run finds by itself, dimensions, shared blocks, handles, tiles and how long a kitchen takes
 (printed). captures=True writes docs/captures/cabinets_rhino.png. The layout, the windows' logic and the
 geometry are also checked offline: python tests/offline/test_cabinets.py, test_cabinet_ui.py
@@ -109,6 +109,15 @@ def run(doc, clear=True, captures=True):
         r = engine.create(doc, _line(doc, [(0, 0), (126, 0)], ox=i * 160, oy=-1300), name, {"run": "kitchen", "pieces": [
             {"id": "x", "type": "glass", "row": "upper", "at": 110}, {"id": "y", "type": "drawers", "at": 15}]}, lib)
         _check(doc, r, name)
+
+    # every open shelf type, straight and around a corner
+    shelf = ("open", "cubbies", "drawer_open", "legs", "floating", "bracket", "hanging", "frame", "plate_rack", "tall_open", "frame_tall")
+    for i, key in enumerate(shelf):
+        low = cat.BASE in cat.type_of(key).rows
+        for j, pts in enumerate(([(0, 0), (96, 0)], [(0, 0), (96, 0), (96, -96)])):
+            r = engine.create(doc, _line(doc, pts, ox=i * 160, oy=-1700 - j * 300), WHITE,
+                              {"run": "base", "base_fill": key} if low else {"run": "shelves", "upper_fill": key}, lib)
+            _check(doc, r, "{}, {}".format(key, "corner" if j else "straight"))
 
     # typed sizes; a value that cannot be built changes nothing
     d = lambda: doc.Objects.FindId(b.Id)

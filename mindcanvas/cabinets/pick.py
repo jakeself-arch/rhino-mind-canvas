@@ -2,6 +2,7 @@
 Python; plan points in inches, z in inches above the floor."""
 
 from . import catalog as cat
+from . import shelving
 
 
 def ray(run, origin, direction):
@@ -46,12 +47,28 @@ def front(run, u):
     return [c[3], c[2], c[6], c[7], c[3]]
 
 
+def is_boards(u):
+    return not u.strip and cat.type_of(u.type).boards
+
+
+def boards(run, u):
+    """Closed rectangles of the shelves of a board unit, seen from the front and from above."""
+    leg, out = run.path.legs[u.leg], []
+    t = 1.5 if u.type == "floating" else shelving.BOARD_T
+    for z in shelving.levels(u.type, u.z0, u.z1, run.st["shelf_count"], t):
+        a, b = leg.pt(u.x0, u.depth), leg.pt(u.x1, u.depth)
+        out.append([(a[0], a[1], z), (b[0], b[1], z), (b[0], b[1], z + t), (a[0], a[1], z + t), (a[0], a[1], z)])
+        out.append([p + (z + t,) for p in (a, b, leg.pt(u.x1), leg.pt(u.x0), a)])
+    return out
+
+
 def outline(run):
-    """Closed rectangles around each straight stretch of each row: its bottom, top and front."""
-    out = []
+    """Closed rectangles around each straight stretch of each row: its bottom, top and front; open
+    boards show as the boards themselves."""
+    out = [r for u in run.units if is_boards(u) for r in boards(run, u)]
     for row in (cat.BASE, cat.UPPER):
         for leg in run.path.legs:
-            us = [u for u in run.units if u.leg == leg.index and u.row == row]
+            us = [u for u in run.units if u.leg == leg.index and u.row == row and not is_boards(u)]
             groups = []
             for u in sorted(us, key=lambda u: u.x0):
                 g = groups[-1] if groups else None

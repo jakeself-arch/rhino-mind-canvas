@@ -3,7 +3,7 @@ Dim into a Rhino dimension in the model's current dimension style, so they are o
 that are made again whenever the run changes."""
 
 from . import catalog as cat
-from . import shapes
+from . import shapes, shelving
 
 FIRST, STEP = 8.0, 8.0        # first string from the cabinets, next strings further out
 
@@ -83,6 +83,9 @@ def elevation(run, style, z=0.0, first=FIRST, step=STEP):
             hs.update(u.z1 for u in us if u.tall)
         if st["uppers"] and any(u.row == cat.UPPER for u in us):
             hs.update((st["upper_bottom"], st["upper_bottom"] + st["upper_height"]))
+        for u in us:
+            if cat.type_of(u.type).boards:                 # the underside of every shelf
+                hs.update(shelving.unit_levels(u, st, style)[0])
         hs = sorted(round(h, 4) for h in hs)
         x = leg.L
         for a, b in zip(hs, hs[1:]):

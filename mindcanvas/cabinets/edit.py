@@ -18,7 +18,7 @@ from . import style as cabstyle
 G = Rhino.Geometry
 KIND = "cabinet"
 # what a preset (kitchen, vanity, ...) decides: dropped when a run becomes another preset
-PRESET_KEYS = ("base_height", "base_depth", "base_fill", "upper_bottom", "upper_height", "upper_fill", "uppers", "base",
+PRESET_KEYS = ("base_height", "base_depth", "base_fill", "upper_bottom", "upper_height", "upper_depth", "shelf_count", "upper_fill", "uppers", "base",
                "back", "counter_back", "max_width", "counter", "align_uppers", "left_end", "right_end")
 
 

@@ -2,7 +2,8 @@
 
 Click a cabinet: choose what it is, type its width (Enter; "equal" or empty shares the run again), Hold keeps
 it exactly where it is. Drag a placed cabinet along the run (Shift: hold it there). Equalize drops every
-typed width. Keys: left / right arrow the next cabinet, Enter its width, Del back to an equal one,
+typed width. Above: what the wall cabinets of the whole run are, open shelves too; Shelves: how many
+above each other. Keys: left / right arrow the next cabinet, Enter its width, Del back to an equal one,
 Ctrl+Z / Ctrl+Y. The model follows each finished change, one undo step each."""
 
 import Eto.Drawing as drawing
@@ -118,11 +119,15 @@ class CabinetWindow(object):
         self.ck_hold = w.checkbox("Hold in place", False, self.on_hold)
         self.dd_run = w.dropdown([r.capitalize() for r in cat.RUN_NAMES], 0, self.on_run, 110)
         self.tb_widest = w.entry("", self.on_widest, 70)
+        self.above = [t.key for t in cat.fills(cat.UPPER)]
+        self.dd_above = w.dropdown([cat.label(k) for k in self.above], 0, self.on_above, 170)
+        self.tb_shelves = w.entry("", self.on_shelves, 50)
         self.dd_dims = w.dropdown(["Off", "Plan", "Elevation", "Both"], 0, self.on_dims, 95)
         self.lb_status = w.label("", wrap=True)
         top = w.rows((self.lb_run, None, w.label("Run"), self.dd_run, w.label("Widest"), self.tb_widest,
                       w.label("Dimensions"), self.dd_dims, w.button("Equalize", self.on_equalize),
-                      w.button("Style...", self.on_style)))
+                      w.button("Style...", self.on_style)),
+                     (w.label("Above"), self.dd_above, w.label("Shelves (0 = auto)"), self.tb_shelves, None))
         bottom = w.rows((w.label("Cabinet"), self.dd_type, w.label("Width"), self.tb_width, w.button("Equal", self.on_equal),
                          self.ck_hold, w.button("Clear", self.on_clear), None,
                          w.button("Undo", self.on_undo), w.button("Redo", self.on_redo), w.button("Close", self.close)),
@@ -150,6 +155,9 @@ class CabinetWindow(object):
             self.dd_run.SelectedIndex = cat.RUN_NAMES.index(st["run"])
             self.dd_dims.SelectedIndex = cat.DIMS.index(st["dims"])
             self.tb_widest.Text = elevation.fmt(st["max_width"])
+            self.dd_above.Enabled = bool(st["uppers"])
+            self.dd_above.SelectedIndex = self.above.index(st["upper_fill"]) if st["upper_fill"] in self.above else -1
+            self.tb_shelves.Text = str(st["shelf_count"])
             i = c.info()
             on = i is not None
             for ctrl in (self.dd_type, self.tb_width, self.ck_hold):
@@ -233,6 +241,15 @@ class CabinetWindow(object):
     def on_widest(self):
         if not self._quiet and self.tb_widest.Text.strip() != elevation.fmt(self.ctl.run.st["max_width"]):
             self._do(self.ctl.set, "max_width", self.tb_widest.Text.strip())
+
+    def on_above(self):
+        if not self._quiet and self.dd_above.SelectedIndex >= 0:
+            self._do(self.ctl.set, "upper_fill", self.above[self.dd_above.SelectedIndex])
+
+    def on_shelves(self):
+        t = self.tb_shelves.Text.strip()
+        if not self._quiet and t != str(self.ctl.run.st["shelf_count"]):
+            self._do(self.ctl.set, "shelf_count", t or None)
 
     def on_dims(self):
         if not self._quiet:

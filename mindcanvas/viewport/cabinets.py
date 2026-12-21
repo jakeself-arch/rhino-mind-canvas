@@ -211,7 +211,7 @@ def draw_lines(disp, lines, halo):
 def draw_run(disp, run, s, base_z, c, blocked=False, hot=None):
     """A run's fronts and outline; hot = (run, unit) of the cabinet under the mouse."""
     rgb = c["blocked" if blocked else "preview"]
-    lines = [(world(pick.front(run, u), s, base_z), rgb, 1) for u in run.units]
+    lines = [(world(pick.front(run, u), s, base_z), rgb, 1) for u in run.units if not pick.is_boards(u)]
     lines += [(world(p, s, base_z), rgb, 2) for p in pick.outline(run)]
     if hot is not None:
         lines.append((world(pick.front(*hot), s, base_z), c["hover"], 3))

@@ -13,7 +13,7 @@ import cabinet_doc
 import cabinet_solids
 from mindcanvas import engine, library, meta, props
 from mindcanvas.cabinets import catalog as cat
-from mindcanvas.cabinets import dims, edit, elevation, fixtures, layout, pick, pieces, shapes
+from mindcanvas.cabinets import dims, edit, elevation, fixtures, layout, pick, pieces, shapes, shelving
 from mindcanvas.cabinets import style as cabstyle
 
 
@@ -159,7 +159,7 @@ assert len(STYLES) >= 8
 for n in STYLES:
     st = cabstyle.merged(lib.assembly(n))
     assert cabstyle.summary(lib.assembly(n))
-    for k in ("front_material", "upper_material", "interior_material", "pull_material", "toe_material", "counter_material"):
+    for k in ("front_material", "upper_material", "interior_material", "pull_material", "toe_material", "counter_material", "shelf_material"):
         assert st[k] is None or st[k] in lib.data["materials"], (n, k, st[k])
 raises(lambda: cabstyle.edited({}, {"front": "round"}), "round")
 raises(lambda: cabstyle.edited({}, {"toe_height": "tall"}), "tall")
@@ -168,7 +168,8 @@ raises(lambda: cabstyle.edited({}, {"front_material": ""}), "needs a material")
 
 # -- every piece of geometry is a closed solid, every style on every run --------------------------------------------
 n_solids = 0
-ALL = [{"type": t.key, "at": 0} for t in cat.TYPES]
+SHELVES = ("open", "cubbies", "drawer_open", "legs", "floating", "bracket", "hanging", "frame", "plate_rack", "tall_open", "frame_tall")
+WHOLE = len(cat.RUN_NAMES) + len(cat.CORNERS)               # these with every style, the others with one
 RUNS = [([(0, 0), (150, 0)], {"run": n}, ()) for n in cat.RUN_NAMES]
 RUNS += [([(0, 0), (0, 132), (168, 132)], {"run": "kitchen", "corner": c, "pieces": [
     {"id": "a", "type": "fridge", "at": 10}, {"id": "b", "type": "range", "at": 230}, {"id": "c", "type": "sink", "at": 190},
@@ -176,9 +177,20 @@ RUNS += [([(0, 0), (0, 132), (168, 132)], {"run": "kitchen", "corner": c, "piece
 RUNS += [([(0, 0), (120, 0), (120, -120)], {"run": "kitchen", "left_end": a, "right_end": a}, ()) for a in cat.ENDS]
 RUNS += [([(0, 0), (90, 0)], {"run": "kitchen", "pieces": [{"id": "x", "type": t.key, "at": 45, "row": t.rows[0]}]}, ()) for t in cat.TYPES]
 RUNS += [([(0, 0), (180, 0)], {"run": "kitchen"}, win)]
+# every open shelf type: alone, around both kinds of corner, at a window, few and many, thin and thick, each detail level
+ELL, OUT = [(0, 0), (0, 100), (130, 100)], [(0, 0), (100, 0), (100, 130)]
+for key in SHELVES:
+    t = cat.type_of(key)
+    fill_ = {"base_fill": key} if t.rows[0] == cat.BASE else {"upper_fill": key}
+    for pts in ([(0, 0), (150, 0)], [(0, 0), (9, 0)], ELL, OUT, [(0, 0), (100, 0), (170, 70)]):
+        for lod in cat.LODS:
+            for n in (0, 1, 12):
+                RUNS.append((pts, dict(fill_, run="kitchen", lod=lod, shelf_count=n), ()))
+                if t.rows[-1] == cat.UPPER:
+                    RUNS.append((pts, {"run": "shelves", "upper_fill": key, "lod": lod, "shelf_count": n}, win))
 for i, (pts, prm, op) in enumerate(RUNS):
     run = layout.solve(pts, prm, op)
-    for n in (STYLES if i < 11 else STYLES[i % len(STYLES)::len(STYLES)]):
+    for n in (STYLES if i < WHOLE else STYLES[i % len(STYLES)::len(STYLES)]):
         st = cabstyle.merged(lib.assembly(n))
         placed, warnings = shapes.run_solids(run, st)
         assert placed and not warnings, warnings
@@ -193,6 +205,74 @@ for lod in cat.LODS:
     counts = sum(len(s) for pl in shapes.run_solids(solve([(0, 0), (150, 0)], run="kitchen", lod=lod), cabstyle.merged(
         lib.assembly(STYLES[0])))[0] for s in pl.groups.values())
     print("  a 12'-6\" kitchen wall at {}: {} solids".format(lod, counts))
+
+# -- open shelves -----------------------------------------------------------------------------------------------------
+W = cabstyle.merged(lib.assembly("Cabinet - Shaker White"))
+
+
+def solids_of(run, role=None, label=None):
+    return [(pl, s) for pl in shapes.run_solids(run, W)[0] for r, ss in pl.groups.items() for s in ss
+            if (role is None or r == role) and (label is None or label in pl.label)]
+
+
+# shelves by themselves: floating shelves are one board per level, evenly spaced from the bottom to the top of the row
+r = solve([(0, 0), (150, 0)], run="shelves")
+assert [u.type for u in r.units] == ["floating"] and near(r.units[0].width, 150)
+bs = [s for _, s in solids_of(r)]
+assert len(bs) == 3 and near(bs[0][3], 54) and near(bs[-1][4], 84) and near(bs[1][3] - bs[0][3], bs[2][3] - bs[1][3])
+assert len(solids_of(solve([(0, 0), (150, 0)], run="shelves", shelf_count=5))) == 5
+assert len(solids_of(solve([(0, 0), (150, 0)], run="shelves", shelf_count=20))) == 20 - 11      # never closer than they are thick + 2
+raises(lambda: solve([(0, 0), (150, 0)], run="shelves", shelf_count=21), "shelves")
+raises(lambda: solve([(0, 0), (150, 0)], run="shelves", shelf_count="many"), "many")
+raises(lambda: solve([(0, 0), (150, 0)], run="shelves", upper_fill="legs"), "does not go")
+# a typed number of bays: equal, on shelves with no cabinets under them too
+assert widths(solve([(0, 0), (150, 0)], run="shelves", count=4), "upper") == [37.5] * 4
+r = solve([(0, 0), (150, 0)], run="shelves", upper_fill="bracket", count=3)
+assert widths(r, "upper") == [50.0] * 3
+xs = shelving.supports(r, shelving.groups(r)[0][2][0], "bracket", "upper")
+assert near(xs[0], 4) and near(xs[-1], 146) and 50.0 in xs and 100.0 in xs and max(b - a for a, b in zip(xs, xs[1:])) <= 32
+# around a corner: one board per level, no crown, no filler, no corner cabinet
+for pts in (ELL, OUT):
+    for key in ("floating", "bracket", "hanging", "frame"):
+        r = solve(pts, run="shelves", upper_fill=key, left_end="filler", right_end="panel")
+        assert len(shelving.groups(r)) == 1 and not [u for u in r.units if u.strip], key
+        placed = [pl.label for pl in shapes.run_solids(r, cabstyle.merged(lib.assembly("Cabinet - Inset Sage")))[0]]
+        assert all(p.startswith(key) for p in placed), placed
+raises(lambda: solve([(0, 0), (8, 0), (8, 100)], run="shelves", side="left"), "too short")
+# a window splits them; a range leaves its hood free
+r = layout.solve([(0, 0), (180, 0)], {"run": "kitchen", "upper_fill": "floating"}, win)
+assert len(shelving.groups(r)) == 2 and all(u.x1 <= 57 + 1e-6 or u.x0 >= 99 - 1e-6 for u in r.row("upper"))
+r = solve([(0, 0), (150, 0)], run="kitchen", upper_fill="hanging", pieces=[{"id": "r", "type": "range", "at": 75, "pin": True}])
+assert [u.type for u in r.row("upper")].count("hood") == 1 and len(shelving.groups(r)) == 2
+assert max(max(s[1][2], s[2][2]) for _, s in solids_of(r, "metal")) == 96                      # rods end at the ceiling
+r = solve([(0, 0), (150, 0)], run="kitchen", upper_fill="hanging", ceiling="9'")
+assert max(s[2][2] for _, s in solids_of(r, "metal")) == 108
+# one shelf unit between wall cabinets: only it changes, and it keeps its equal width
+r = solve([(0, 0), (150, 0)], run="kitchen")
+q = pieces.set_type({"run": "kitchen"}, r, r.row("upper")[2], "floating")
+r2 = layout.solve([(0, 0), (150, 0)], q)
+assert widths(r2, "upper") == widths(r, "upper") and [u.type for u in r2.row("upper")].count("floating") == 1
+assert len(solids_of(r2, "shelf")) == 3
+# their finish is the style's own, or the wall cabinets' when it has none
+assert shapes.material_of("shelf", W, "upper") == "Cabinet Wood - White Oak"
+navy = cabstyle.merged(dict(lib.assembly("Cabinet - Two Tone Navy"), shelf_material=None))
+assert shapes.material_of("shelf", navy, "upper") == "Cabinet Paint - White"
+assert not cabstyle.edited({}, {"shelf_material": ""}).get("shelf_material")
+raises(lambda: cabstyle.edited({}, {"shelf_thickness": 9}), "between")
+# heights: the elevation dimensions reach every shelf
+r = solve([(0, 0), (150, 0)], run="shelves")
+hs = [d for d in dims.strings(r, W, "elevation") if d.what == "height"]
+got = set(round(p[2], 3) for d in hs for p in (d.a, d.b))
+assert got >= set(round(z, 3) for z in shelving.unit_levels(r.units[0], r.st, W)[0]), got
+# a click between two shelves means the shelves; the ghost and the window draw them
+assert pick.ray(r, (20, -100, 62), (0, 1, 0))[1].type == "floating" and len(pick.outline(r)) >= 6
+for key in SHELVES:
+    t = cat.type_of(key)
+    c = elevation.Controller(ELL, {"run": "kitchen", ("base_fill" if t.rows[0] == cat.BASE else "upper_fill"): key}, W, (), 900, 420)
+    assert all(o[3] >= 0 and o[4] >= 0 for o in elevation.picture(c) if o[0] == "rect"), key
+c = elevation.Controller([(0, 0), (150, 0)], {"run": "kitchen"}, W, (), 900, 420)
+assert c.set("upper_fill", "bracket") and c.set("shelf_count", "2") and not c.set("shelf_count", "two") and c.error
+assert c.run.st["shelf_count"] == 2 and c.undo() and c.undo() and c.params == {"run": "kitchen"}
 
 # -- dimensions add up ------------------------------------------------------------------------------------------------
 run = layout.solve([(0, 0), (0, 132), (168, 132)], {"run": "kitchen"})
