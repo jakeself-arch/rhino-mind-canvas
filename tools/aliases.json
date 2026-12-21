@@ -16,5 +16,7 @@
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",
   "DM": "MCDress",
+  "SD": "MCSiding",
+  "TM": "MCTrim",
   "VH": "MCHandles"
 }

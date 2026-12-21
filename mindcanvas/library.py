@@ -10,6 +10,7 @@ Sections:
     styles      name -> drawing style (phase 3)
     openings    name -> window / door type (phase 4, see mindcanvas/openings)
     entourage   name -> line-drawn figure (phase 8, see mindcanvas/entourage)
+    finishes    name -> siding or trim style (see mindcanvas/finishes/styles.py)
 
 Adding content never requires code: drop a new .json file into the right
 folder. Keys starting with "_" (e.g. "_comment") are ignored. Later files
@@ -19,7 +20,8 @@ override earlier ones (alphabetical), so a "zz_my_overrides.json" wins.
 import json
 import os
 
-SECTIONS = ("materials", "profiles", "framing", "assemblies", "layers", "styles", "openings", "entourage")
+SECTIONS = ("materials", "profiles", "framing", "assemblies", "layers", "styles", "openings", "entourage",
+            "finishes")
 USER_ASSEMBLIES = "zz_user_assemblies.json"
 USER_FILE = "zz_user_{}.json"      # e.g. library/profiles/zz_user_profiles.json
 

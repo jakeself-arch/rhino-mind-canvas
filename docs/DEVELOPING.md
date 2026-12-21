@@ -297,6 +297,14 @@ params), never from generated parts, so build order never matters.
   The rail is `joins.geom.centerline(ctx, d)` of the face, the profile plane X = out of the face, Y = up;
   `Brep.CreateFromSweep` miters polyline corners; holes are swept and subtracted; openings cut it
   via `op.cutter`. `mindcanvas/trims.py` adds / removes per-wall trims (`MCTrim`).
+- **Siding and trim styles** (`mindcanvas/finishes/`, `docs/SIDING-AND-TRIM.md`; see `finishes/__init__.py` for the
+  modules): extras of a wall with component `siding` / `trimset` that name a style of `library/finishes/`; the
+  model's own styles are document text `mindcanvas` / `finishes`. The layout is pure Python in inches (u, z on a
+  face, y out of the wall). `kinds/wall.make_context` calls `finishes.attach` (a cladding that siding replaces
+  becomes `siding_backing`) and `fit_openings`. `finishes.edit.commit` computes everything, then swaps only parts
+  tagged `mc.x.finish`. `finishes/panel.register()` puts both in the Styles tab, toolbar and search: call it once
+  after `styles.py` and `uicommands.py` are loaded. Tests: `python tests/offline/test_finishes_patterns.py`,
+  `test_finishes_model.py`, `test_finishes_command.py`; in Rhino `tests/test_finishes.py`.
 - **Assembly editor model** (`mindcanvas/asmedit.py`): edits a copy of an assembly; layer edits
   expand presets first (a shared preset is never changed); `save_as` refuses library names;
   `apply` needs a saved model.

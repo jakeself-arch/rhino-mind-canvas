@@ -1,0 +1,155 @@
+{
+  "_comment": "Trim styles (MCTrim). Every part is optional: base, casing (reveal, join miter | butt, window frame | stool | open, head = parts stacked over the opening, apron, stool), crown (frieze outside), rail (at = height), corner (outside corners), inside (a square stick). Each part names a profile from library/profiles and may set its own material. See mindcanvas/finishes/trimplan.py. Styles you change or make go to zz_user_finishes.json, which wins.",
+
+  "Kerf Line": {
+    "type": "trim",
+    "material": "White Oak",
+    "base": {"profile": "Trim - Kerf Line Base 5-1/2"},
+    "casing": {"profile": "Trim - Kerf Line 3-1/2", "reveal": "3/16", "join": "miter", "window": "frame"},
+    "note": "One saw kerf near the edge draws a thin shadow line"
+  },
+
+  "Triple Kerf": {
+    "type": "trim",
+    "material": "Wood Trim",
+    "base": {"profile": "Trim - Triple Kerf Base 5-1/2"},
+    "casing": {"profile": "Trim - Triple Kerf 3-1/2", "reveal": "3/16", "join": "miter", "window": "frame"},
+    "crown": {"profile": "Trim - Flat 1x3"},
+    "note": "Three kerfs, a flat take on fluted casing"
+  },
+
+  "Kerf Rhythm": {
+    "type": "trim",
+    "material": "White Oak",
+    "base": {"profile": "Trim - Kerf Rhythm 5-1/2"},
+    "casing": {"profile": "Trim - Flat 1x2", "reveal": "3/16", "join": "miter", "window": "frame"},
+    "note": "Evenly kerfed base with a slim flat casing"
+  },
+
+  "Shadow Line": {
+    "type": "trim",
+    "material": "Wood Trim",
+    "base": {"profile": "Trim - Shadow Line Base 4-1/2"},
+    "casing": {"profile": "Trim - Shadow Line 3", "reveal": 0, "join": "miter", "window": "frame"},
+    "note": "A 1/2 in. reveal between jamb and casing, and over the base"
+  },
+
+  "Proud Jamb, No Casing": {
+    "type": "trim",
+    "material": "White Oak",
+    "base": {"profile": "Trim - Slim 1/2 x 2-1/2"},
+    "casing": {"profile": "Trim - Wood Fin 3/4 x 1-1/2", "reveal": "-3/4", "join": "miter", "window": "frame"},
+    "note": "The jamb edge itself stands proud of the drywall; nothing else around the opening"
+  },
+
+  "Steel Bar": {
+    "type": "trim",
+    "material": "Blackened Steel",
+    "base": {"profile": "Trim - Steel Bar 1/4 x 4"},
+    "casing": {"profile": "Trim - Steel Bar 1/4 x 2", "reveal": 0, "join": "miter", "window": "frame"},
+    "note": "1/4 in. blackened flat bar"
+  },
+
+  "Steel Angle": {
+    "type": "trim",
+    "material": "Blackened Steel",
+    "base": {"profile": "Trim - Steel Bar 1/4 x 4"},
+    "casing": {"profile": "Trim - Steel Angle 1-1/2, Lining", "reveal": 0, "join": "miter", "window": "frame"},
+    "corner": {"profile": "Trim - Steel Corner 1-1/2"},
+    "note": "An angle lines each opening; steel corner guards"
+  },
+
+  "Steel Channel": {
+    "type": "trim",
+    "material": "Blackened Steel",
+    "base": {"profile": "Trim - Steel Channel 3"},
+    "casing": {"profile": "Trim - Steel Fin 1/4 x 1-1/2", "reveal": 0, "join": "miter", "window": "frame"},
+    "note": "A channel base with its open side out, and a thin steel edge around openings"
+  },
+
+  "Slim Flat": {
+    "type": "trim",
+    "material": "Painted Trim",
+    "base": {"profile": "Trim - Slim 1/2 x 4"},
+    "casing": {"profile": "Trim - Slim 1/2 x 2-1/2", "reveal": "1/4", "join": "miter", "window": "frame"},
+    "note": "Plain square-edged stock, 1/2 in. thick"
+  },
+
+  "Flat Stock, Butt Head": {
+    "type": "trim",
+    "material": "Painted Trim",
+    "base": {"profile": "Trim - Flat 1x6"},
+    "casing": {"profile": "Trim - Flat 1x4", "reveal": "1/4", "join": "butt", "window": "stool", "head": [{"profile": "Trim - Flat 5/4x6", "overhang": "1/2"}], "apron": {"profile": "Trim - Flat 1x3"}},
+    "note": "Thicker head resting on 1x4 legs, stool and apron"
+  },
+
+  "Craftsman": {
+    "type": "trim",
+    "material": "Wood Trim",
+    "base": {"profile": "Trim - Flat 1x8"},
+    "casing": {"profile": "Trim - Flat 1x4", "reveal": "1/4", "join": "butt", "window": "stool", "head": [{"profile": "Trim - Fillet 3/4", "overhang": "1/2"}, {"profile": "Trim - Flat 1x6"}, {"profile": "Trim - Head Cap 1-1/4", "overhang": "1-1/4"}], "apron": {"profile": "Trim - Flat 1x4"}},
+    "crown": {"profile": "Trim - Flat 1x4"},
+    "note": "Fillet, frieze and cap over the head"
+  },
+
+  "Backband": {
+    "type": "trim",
+    "material": "Painted Trim",
+    "base": {"profile": "Trim - Flat 1x6"},
+    "casing": {"profile": "Trim - Backband 4-1/4", "reveal": "1/4", "join": "miter", "window": "stool", "apron": {"profile": "Trim - Flat 1x3"}},
+    "crown": {"profile": "Trim - Crown 3-5/8"},
+    "note": "Flat casing with a raised outer edge"
+  },
+
+  "Exterior - Flat 5/4": {
+    "type": "trim",
+    "face": "exterior",
+    "material": "Painted Trim",
+    "base": {"profile": "Trim - Skirt 5/4x8 with Drip"},
+    "casing": {"profile": "Trim - Flat 5/4x4", "reveal": 0, "join": "butt", "window": "frame", "head": [{"profile": "Trim - Flat 5/4x6"}, {"profile": "Trim - Drip Cap 1-1/2", "overhang": "1/2"}]},
+    "crown": {"profile": "Trim - Flat 5/4x6"},
+    "corner": {"profile": "Trim - Flat 5/4x4"},
+    "inside": {"size": 1},
+    "note": "Corner boards, skirt, frieze and a drip cap over each opening"
+  },
+
+  "Exterior - Slim 1x3": {
+    "type": "trim",
+    "face": "exterior",
+    "material": "Cedar Siding",
+    "casing": {"profile": "Trim - Flat 1x3", "reveal": 0, "join": "miter", "window": "frame"},
+    "corner": {"profile": "Trim - Flat 1x3"},
+    "inside": {"size": 0.75},
+    "note": "Small trim the color of the siding"
+  },
+
+  "Exterior - Kerf Line": {
+    "type": "trim",
+    "face": "exterior",
+    "material": "Painted Trim",
+    "base": {"profile": "Trim - Kerf Line 5/4x8"},
+    "casing": {"profile": "Trim - Kerf Line 5/4x4", "reveal": 0, "join": "miter", "window": "frame"},
+    "corner": {"profile": "Trim - Kerf Line 5/4x4"},
+    "inside": {"size": 1},
+    "note": "5/4 boards with a kerf near the edge"
+  },
+
+  "Exterior - Steel Surround": {
+    "type": "trim",
+    "face": "exterior",
+    "material": "Blackened Steel",
+    "base": {"profile": "Trim - Steel Bar 1/4 x 4"},
+    "casing": {"profile": "Trim - Steel Fin 1/4 x 4", "reveal": 0, "join": "miter", "window": "frame"},
+    "corner": {"profile": "Trim - Steel Corner 1-1/2"},
+    "inside": {"size": 0.75},
+    "note": "1/4 in. plate stands 4 in. off the wall around each opening; steel corners"
+  },
+
+  "Exterior - Wood Fin": {
+    "type": "trim",
+    "face": "exterior",
+    "material": "Cedar Siding",
+    "casing": {"profile": "Trim - Wood Fin 3/4 x 2-1/2", "reveal": 0, "join": "miter", "window": "frame"},
+    "note": "A thin wood frame stands proud of the siding; mitered siding corners"
+  }
+}
