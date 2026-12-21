@@ -1,3 +1,7 @@
+Lighter brick
+- Brick walls look the same and have far fewer objects, so models with brick should be easier to work in.
+- LB changes the brick walls that are already in a model, in one undo step. Bricks=Separate brings single bricks back.
+
 House starter
 - HS sets up a new house file: feet and inches, levels, layers, dimension styles and named views.
 - VW opens a plan, elevation or section.

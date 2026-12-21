@@ -37,6 +37,16 @@
       ]
     },
     {
+      "title": "Lighter brick",
+      "branch": "claude/light-brick",
+      "pull": 21,
+      "test": "tests/test_light_brick.py",
+      "news": [
+        "Brick walls look the same and have far fewer objects, so models with brick should be easier to work in.",
+        "LB changes the brick walls that are already in a model, in one undo step. Bricks=Separate brings single bricks back."
+      ]
+    },
+    {
       "title": "House starter",
       "branch": "claude/house-starter",
       "pull": 20,
