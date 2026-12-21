@@ -81,12 +81,14 @@ def prism(base, vec):
 
 def framed(o, X, Y, poly, h):
     """Faces of a plan polygon [(x, y)] in the frame o, X, Y (Rhino points / vectors), h tall."""
-    return prism([(o.X + X.X * x + Y.X * y, o.Y + X.Y * x + Y.Y * y, o.Z) for x, y in poly], (0.0, 0.0, h))
+    ox, oy, oz, a, b, c, d = o.X, o.Y, o.Z, X.X, X.Y, Y.X, Y.Y      # read once: each one is a trip to Rhino
+    return prism([(ox + a * x + c * y, oy + b * x + d * y, oz) for x, y in poly], (0.0, 0.0, h))
 
 
 def section(o, X, Y, z, poly_yz, w):
     """Faces of a (y, z) polygon at the frame's origin (its heights measured from z), w long along X."""
-    return prism([(o.X + Y.X * y, o.Y + Y.Y * y, z + q) for y, q in poly_yz], (X.X * w, X.Y * w, 0.0))
+    ox, oy, c, d = o.X, o.Y, Y.X, Y.Y
+    return prism([(ox + c * y, oy + d * y, z + q) for y, q in poly_yz], (X.X * w, X.Y * w, 0.0))
 
 
 def tube(rings, closed=False):
@@ -154,7 +156,8 @@ def tie_solids(gap, emb, screw, wire):
 
 def placed(faces, o, X, Y, s):
     """Faces in inches -> model units on the frame o, X, Y (Z up)."""
-    return [[(o.X + (X.X * x + Y.X * y) * s, o.Y + (X.Y * x + Y.Y * y) * s, o.Z + z * s) for x, y, z in f]
+    ox, oy, oz, a, b, c, d = o.X, o.Y, o.Z, X.X, X.Y, Y.X, Y.Y
+    return [[(ox + (a * x + c * y) * s, oy + (b * x + d * y) * s, oz + z * s) for x, y, z in f]
             for f in faces]
 
 
