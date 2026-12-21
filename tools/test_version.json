@@ -1,0 +1,18 @@
+{
+  "about": "What the test version is made of: the main version plus these branches, merged in this order by tools/make_test_version.py. See docs/UPDATES.md.",
+  "base": "main",
+  "branch": "test-version",
+  "parts": [
+    {"title": "New toolbar and panel", "branch": "claude/rayon-ui", "pull": 17},
+    {"title": "One-click updates", "branch": "claude/one-click-updates", "pull": 19},
+    {"title": "Cabinets", "branch": "claude/cabinet-suite", "pull": 16, "test": "tests/test_cabinets.py", "news": [
+      "CB draws a run of cabinets along a wall. It divides equally and leaves windows free.",
+      "Eight styles to switch by picture. Edit a style once and every run follows.",
+      "Open shelves: floating, brackets, hanging, metal frame, cubbies and plate racks.",
+      "CD adds dimensions that follow every change."]},
+    {"title": "Siding and trim", "branch": "claude/trim-and-siding", "pull": 18, "test": "tests/test_finishes.py", "news": [
+      "SD puts wood siding on a wall face you click: shiplap, lap, board and batten, shakes, slats and more.",
+      "TM does the same with trim: kerfed, steel, shadow reveals, flat stock and more. You can draw your own profile.",
+      "Both follow corners, gables, windows and doors."]}
+  ]
+}

@@ -10,6 +10,5 @@ Package layout:
     engine     - build / rebuild dispatch
     live       - event watcher that rebuilds when a driver curve is edited
     schedule   - material quantity takeoff
+    updater    - getting, installing and leaving versions (the number is in version.json)
 """
-
-__version__ = "0.1.0"

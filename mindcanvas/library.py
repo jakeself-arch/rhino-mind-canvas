@@ -23,8 +23,11 @@ SECTIONS = ("materials", "profiles", "framing", "assemblies", "layers", "styles"
 USER_ASSEMBLIES = "zz_user_assemblies.json"
 USER_FILE = "zz_user_{}.json"      # e.g. library/profiles/zz_user_profiles.json
 
+from . import updater          # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIBRARY_DIR = os.path.join(ROOT, "library")
+USER_DIR = updater.user_library(ROOT)      # the user's own files; outside the version's folder when it was installed by MCGetUpdates
 
 DEFAULT_MATERIAL = {
     "color": [160, 160, 160],
@@ -37,8 +40,9 @@ class LibraryError(Exception):
 
 
 class Library(object):
-    def __init__(self, directory=LIBRARY_DIR):
+    def __init__(self, directory=LIBRARY_DIR, user=None):
         self.directory = directory
+        self.user = user or (USER_DIR if directory == LIBRARY_DIR else directory)      # where new entries are saved
         self.data = dict((s, {}) for s in SECTIONS)
         self.sources = {}
         self.warnings = []
@@ -53,12 +57,13 @@ class Library(object):
     def _files(self):
         out = []
         for section in SECTIONS:
-            folder = os.path.join(self.directory, section)
-            if not os.path.isdir(folder):
-                continue
-            for name in sorted(os.listdir(folder)):
-                if name.lower().endswith(".json"):
-                    out.append((section, os.path.join(folder, name)))
+            for top in (self.directory,) + ((self.user,) if self.user != self.directory else ()):       # the user's come last and win
+                folder = os.path.join(top, section)
+                if not os.path.isdir(folder):
+                    continue
+                for name in sorted(os.listdir(folder)):
+                    if name.lower().endswith(".json"):
+                        out.append((section, os.path.join(folder, name)))
         return out
 
     def _current_stamp(self):
@@ -172,7 +177,7 @@ class Library(object):
         keeping the file's other entries. Returns the path."""
         if section not in SECTIONS:
             raise LibraryError("Unknown library section '{}'".format(section))
-        folder = os.path.join(self.directory, section)
+        folder = os.path.join(self.user, section)
         if not os.path.isdir(folder):
             os.makedirs(folder)
         path = os.path.join(folder, filename or USER_FILE.format(section))
@@ -188,7 +193,7 @@ class Library(object):
 
     def remove_entry(self, section, name, filename=None):
         """Delete an entry from a user file (never from the shipped files). Returns True if found."""
-        path = os.path.join(self.directory, section, filename or USER_FILE.format(section))
+        path = os.path.join(self.user, section, filename or USER_FILE.format(section))
         if not os.path.exists(path):
             return False
         with open(path, "r", encoding="utf-8") as f:
@@ -208,7 +213,7 @@ class Library(object):
         if section == "assemblies" and self.is_model_entry(name):
             return False
         src = self.sources.get((section, name), "")
-        return os.path.basename(src).startswith("zz_")
+        return os.path.basename(src).startswith("zz_") or (self.user != self.directory and src.startswith(self.user + os.sep))
 
     def save_assembly(self, name, definition):
         """Write an assembly to library/assemblies/zz_user_assemblies.json."""
@@ -216,6 +221,14 @@ class Library(object):
 
     def style(self, name):
         return self.data["styles"].get(name)
+
+
+def open_folder():
+    """Show the folder for the user's own library files."""
+    import System
+    if not os.path.isdir(USER_DIR):
+        os.makedirs(USER_DIR)
+    System.Diagnostics.Process.Start("explorer.exe", USER_DIR)
 
 
 _LIBRARY = None

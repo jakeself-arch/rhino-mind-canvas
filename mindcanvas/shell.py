@@ -4,6 +4,8 @@ One Idle handler moves the toolbar with the view and lets the panel look at the 
 unless something changed. When a model closes, everything that belongs to it is dropped: handles, dimensions,
 the open number box, the list of waiting walls."""
 
+import importlib
+import importlib.util
 import sys
 
 import Rhino
@@ -11,6 +13,7 @@ import scriptcontext
 
 KEY = "mindcanvas.shell"
 MODULE = "mindcanvas.shell"
+_added = set()
 
 
 def _mod():
@@ -33,6 +36,7 @@ def follow():
     from . import selection
     st = _state()
     selection.enable()
+    add_modules()
     if st["hooks"] is not None:
         return
     idle = lambda s, e: _mod().on_idle()
@@ -48,6 +52,17 @@ def follow():
     D.ActiveDocumentChanged += model
     Rhino.Commands.Command.EndCommand += ended
     Rhino.RhinoApp.Closing += closing
+
+
+def add_modules():
+    """Parts of the plugin that add themselves to the toolbar, the search and the Styles tab, when they are there."""
+    for name in ("mindcanvas.finishes",):
+        if importlib.util.find_spec(name) is not None and name not in _added:
+            _added.add(name)
+            try:
+                importlib.import_module(name + ".panel").register()
+            except Exception as ex:
+                print("Mind Canvas: {} is not in the panel ({})".format(name, ex))
 
 
 def unfollow():
@@ -105,14 +120,16 @@ def enable(panel=True, bar=True):
         toolbar.show()
     if panel:
         workspace.open_panel()
+    from .eto import updates
+    safe.guard("updates", updates.watch)
     _state()["on"] = True
 
 
 def disable():
-    from .eto import dimbox, inspector, search, toolbar, workspace
+    from .eto import dimbox, inspector, search, toolbar, updates, workspace
     from .viewport import overlay
     from . import selection
-    for fn in (dimbox.close, search.close, workspace.close, toolbar.hide, overlay.disable, inspector.disable_double_click,
+    for fn in (dimbox.close, search.close, updates.close, workspace.close, toolbar.hide, overlay.disable, inspector.disable_double_click,
                unfollow, selection.disable):
         try:
             fn()
