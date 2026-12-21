@@ -11,7 +11,7 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 
 ## Let it check itself
 4. Open a new, empty model in feet and type `MCTest`. It builds and clears things for several minutes, and Rhino is busy
-   meanwhile: it also times old brick against light brick. Then it copies a report. Paste that into the
+   meanwhile: it also times the old, heavy brick against the light one. Then it copies a report. Paste that into the
    chat, whatever it says.
 
 ## By hand, in another new model
@@ -28,7 +28,7 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 10. **Shelves:** `CB`, `Run`, `Shelves`, click three points around a corner, Enter.
 11. **Siding and trim:** `SD` and click an outside face of a wall with a window, then `TM` on an inside face. Move the window: both follow.
 12. **Light brick:** open **a copy** of a model with brick. Type `_TestMaxSpeed` and note the time. Type `LB`, Enter, copy the line it prints, and
-    run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the single bricks back, Ctrl+Y the light ones.
+    run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the old bricks back, Ctrl+Y the light ones.
     Move a window in that wall: the brick follows.
 13. **Sheets:** in the model from step 5, type `SH`, Enter. It makes the set of sheets. Move a window, go back to the plan sheet, which now
     says **Out of date**, and type `RS`: only some drawings are drawn again. Type `PC` to see what it finds before printing.
