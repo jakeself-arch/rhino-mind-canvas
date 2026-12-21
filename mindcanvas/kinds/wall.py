@@ -23,6 +23,7 @@ Closed curve: exterior is outside. `flip` reverses either.
 
 from .. import components, geo, meta, openings, units
 from ..components.base import BuildContext, LayerBand
+from ..finishes import build as finishes
 from ..openings import units as opening_units
 
 REFERENCES = ("exterior_face", "interior_face", "center",
@@ -116,7 +117,9 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
 
     for i, (spec, d_ext, d_int) in enumerate(stack_offsets(lib, assembly, params, s_scale)):
         ctx.bands.append(LayerBand(i, spec, d_ext, d_int))
+    finishes.attach(ctx, driver_obj)             # siding / trim (MCSiding, MCTrim)
     ctx.openings = openings.resolve(ctx, driver_obj, place_opening)
+    finishes.fit_openings(ctx)
     ctx.joins = None
     from .. import joins
     joins.attach_wall(ctx, driver_obj)

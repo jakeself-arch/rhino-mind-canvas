@@ -1,0 +1,234 @@
+{
+  "_comment": "Siding styles (MCSiding). Lengths in inches or strings like \"5-1/8\". direction horizontal | vertical; joint square | v | lap | dutch | batten | shingle; board = the face that shows (a list repeats; laps and shingles: the exposure). Every key: mindcanvas/finishes/styles.py SIDING. 'source' says where the sizes come from. Styles you change or make go to zz_user_finishes.json, which wins.",
+
+  "Lap - Bevel 6 in": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "lap",
+    "board": "4-1/2",
+    "thickness": "13/16",
+    "step": "1/2",
+    "source": "WWPA wood siding pattern guide: 6 in. bevel, 4-1/2 in. exposed"
+  },
+
+  "Lap - Bevel 8 in": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "lap",
+    "board": "6-1/4",
+    "thickness": "7/8",
+    "step": "5/8",
+    "source": "WWPA wood siding pattern guide: 8 in. bevel, 6-1/4 in. exposed"
+  },
+
+  "Lap - Wide and Narrow": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "lap",
+    "board": ["6-1/4", "2-1/2"],
+    "thickness": "7/8",
+    "step": "9/16",
+    "source": "WWPA wood siding pattern guide: 8 in. and 4 in. bevel, 6-1/4 and 2-1/2 in. exposed"
+  },
+
+  "Dutch Lap 1x8": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "dutch",
+    "board": "6-7/8",
+    "thickness": "3/4",
+    "step": "3/8",
+    "cove": "1-1/4",
+    "source": "WWPA wood siding pattern guide: 8 in. drop siding, 6-7/8 in. face"
+  },
+
+  "Shiplap 1x6": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "square",
+    "board": "5-1/8",
+    "gap": "1/8",
+    "gap_depth": "3/8",
+    "thickness": "3/4",
+    "source": "WWPA wood siding pattern guide: 6 in. pattern, 5-1/8 in. face"
+  },
+
+  "Nickel Gap 1x8": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "square",
+    "board": "6-7/8",
+    "gap": "1/8",
+    "gap_depth": "1/2",
+    "thickness": "3/4",
+    "material": "Painted Siding",
+    "source": "WWPA wood siding pattern guide: 8 in. pattern, 6-7/8 in. face"
+  },
+
+  "Channel Rustic 1x8": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "square",
+    "board": "6-3/8",
+    "gap": "1/2",
+    "gap_depth": "3/8",
+    "thickness": "3/4",
+    "source": "WWPA wood siding pattern guide: 8 in. channel rustic, 6-7/8 in. from board to board"
+  },
+
+  "V-Groove 1x6": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "v",
+    "board": "5-1/8",
+    "gap": "1/2",
+    "gap_depth": "1/4",
+    "thickness": "11/16",
+    "source": "WWPA wood siding pattern guide: 6 in. tongue and groove, 5-1/8 in. face"
+  },
+
+  "Open Joint 1x4": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "square",
+    "board": "3-1/2",
+    "gap": "1/4",
+    "open": true,
+    "thickness": "3/4",
+    "source": "JLC, Open-Joint Siding: boards 1/4 in. apart"
+  },
+
+  "Vertical Shiplap 1x6": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": "5-1/8",
+    "gap": "1/8",
+    "gap_depth": "3/8",
+    "thickness": "3/4",
+    "source": "WWPA wood siding pattern guide: 6 in. pattern, 5-1/8 in. face"
+  },
+
+  "Vertical Shiplap, Mixed Widths": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": ["5-1/8", "3-1/8", "6-7/8", "3-1/8"],
+    "gap": "1/8",
+    "gap_depth": "3/8",
+    "thickness": "3/4",
+    "material": "Charred Siding",
+    "source": "WWPA wood siding pattern guide: 4, 6 and 8 in. patterns"
+  },
+
+  "Vertical V-Groove 1x6": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "v",
+    "board": "5-1/8",
+    "gap": "1/2",
+    "gap_depth": "1/4",
+    "thickness": "11/16",
+    "source": "WWPA wood siding pattern guide: 6 in. tongue and groove, 5-1/8 in. face"
+  },
+
+  "Vertical Channel 1x8": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": "6-3/8",
+    "gap": "1/2",
+    "gap_depth": "3/8",
+    "thickness": "3/4",
+    "source": "WWPA wood siding pattern guide: 8 in. channel rustic, 6-7/8 in. from board to board"
+  },
+
+  "Board and Batten 1x10": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "batten",
+    "board": "9-1/4",
+    "gap": "1/2",
+    "batten": "2-1/2",
+    "batten_thickness": "3/4",
+    "thickness": "3/4",
+    "material": "Painted Siding",
+    "source": "Real Cedar: 1x10 boards with 1x3 battens, boards 1/2 in. apart, overlap 1/2 in. or more"
+  },
+
+  "Reverse Board and Batten 1x10": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": "9-1/4",
+    "gap": "1-1/2",
+    "gap_depth": "3/4",
+    "thickness": "1-1/2",
+    "source": "Real Cedar: boards over the battens for a deep channel; 1x10 over 1x3"
+  },
+
+  "Board on Board 1x8": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": "7-1/4",
+    "gap": "5-1/4",
+    "gap_depth": "3/4",
+    "thickness": "1-1/2",
+    "source": "WWPA wood siding pattern guide: boards-on-boards, overlap 1/2 in. or more; 8 in. board 7-1/4 in."
+  },
+
+  "Vertical Slats 2x2": {
+    "type": "siding",
+    "direction": "vertical",
+    "joint": "square",
+    "board": "1-1/2",
+    "gap": "3/4",
+    "open": true,
+    "thickness": "1-1/2",
+    "source": "2x2 lumber, 1-1/2 in. dressed; spacing by eye"
+  },
+
+  "Shingles 16 in": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "shingle",
+    "board": "7",
+    "thickness": "5/8",
+    "step": "3/8",
+    "shingle": [3, 8],
+    "gaps": ["1/8", "1/4"],
+    "stagger": 0,
+    "material": "Cedar Shingles",
+    "source": "Cedar Shake & Shingle Bureau: 16 in. shingles, 7 in. exposure at most, gaps 1/8 to 1/4 in., joints offset 1-1/2 in."
+  },
+
+  "Shakes 24 in, Staggered": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "shingle",
+    "board": "10",
+    "thickness": "1-1/8",
+    "step": "5/8",
+    "shingle": [4, 10],
+    "gaps": ["3/8", "1/2"],
+    "stagger": 1,
+    "rough": true,
+    "material": "Cedar Shingles",
+    "source": "Cedar Shake & Shingle Bureau: 24 in. shakes, 10-1/2 in. exposure at most, gaps 3/8 to 1/2 in."
+  },
+
+  "Shingles, Wide and Narrow": {
+    "type": "siding",
+    "direction": "horizontal",
+    "joint": "shingle",
+    "board": ["7", "2-1/2"],
+    "thickness": "5/8",
+    "step": "3/8",
+    "shingle": [3, 7],
+    "gaps": ["1/8", "1/4"],
+    "stagger": 0,
+    "material": "Cedar Shingles",
+    "source": "Cedar Shake & Shingle Bureau: 16 in. shingles, alternate courses of 7 in. or less"
+  }
+}

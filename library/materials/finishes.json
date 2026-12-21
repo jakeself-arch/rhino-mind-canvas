@@ -1,0 +1,17 @@
+{
+  "_comment": "Siding and trim materials (see core.json for the format).",
+
+  "Cedar Siding": {"color": [178, 122, 78], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "Painted Siding": {"color": [238, 236, 228], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "Charred Siding": {"color": [46, 44, 44], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "Cedar Shingles": {"color": [158, 128, 98], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "White Oak": {"color": [206, 176, 132], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "Painted Trim": {"color": [246, 245, 240], "render": {"gloss": 0.05}, "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.05}, "print": {"weight": 0.18}},
+
+  "Blackened Steel": {"color": [48, 48, 52], "render": {"gloss": 0.45}, "section": {"fill": "solid", "color": [0, 0, 0]}, "print": {"weight": 0.25}}
+}
