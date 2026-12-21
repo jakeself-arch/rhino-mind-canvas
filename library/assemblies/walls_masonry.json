@@ -1,5 +1,5 @@
 {
-  "_comment": "Brick veneer walls, layers EXTERIOR -> INTERIOR. The masonry layer lays individual bricks (options: brick, bond, joint, tooling, courses, weeps, top_course, face) and builds its own accessories: 'ties' (adjustable ties aligned to the studs behind it) and 'base' (through-wall flashing + ledge | shelf_angle, exterior-facing brick only). Brick 'extend_bottom' starts the coursing below the wall base, e.g. 8\" = 3 modular courses. Accessories can instead be given as assembly extras (components brick_ties / veneer_base).",
+  "_comment": "Brick veneer walls, layers EXTERIOR -> INTERIOR. The masonry layer lays individual bricks (options: brick, bond, joint, tooling, courses, weeps, top_course, face) and builds its own 'base' (through-wall flashing + ledge | shelf_angle, exterior-facing brick only). Brick 'extend_bottom' starts the coursing below the wall base, e.g. 8\" = 3 modular courses. The base can instead be given as an assembly extra (component veneer_base). Metal ties are not modeled.",
 
   "Ext - Brick Veneer / 6\" Metal Stud": {
     "kind": "wall",
@@ -8,7 +8,6 @@
     "layers": [
       {"name": "Brick Veneer",          "component": "masonry",  "material": "Brick - Red",               "thickness": "3-5/8",
        "options": {"brick": "modular", "bond": "running", "joint": "3/8", "tooling": "concave", "weeps": 24,
-                   "ties": {"spacing_v": 16, "spacing_h": 24, "first": 16},
                    "base": {"support": "ledge", "material": "Flashing", "upturn": 8}}},
       {"name": "Air Space",             "component": "void",                                              "thickness": "2"},
       {"name": "Continuous Insulation", "component": "solid",    "material": "Mineral Wool Board",        "thickness": "2"},
@@ -27,7 +26,6 @@
     "layers": [
       {"name": "Brick Veneer",          "component": "masonry",  "material": "Brick - Red",               "thickness": "3-5/8",
        "options": {"brick": "modular", "bond": "running", "joint": "3/8", "tooling": "concave", "weeps": 24,
-                   "ties": true,
                    "base": {"support": "shelf_angle", "angle": "auto", "material": "Flashing - Stainless",
                             "top": {"soft_joint": "3/8"}}}},
       {"name": "Air Space",             "component": "void",                                              "thickness": "2"},
@@ -47,7 +45,7 @@
     "layers": [
       {"name": "Brick Veneer",          "component": "masonry",  "material": "Brick - Red",               "thickness": "3-5/8",
        "options": {"brick": "modular", "bond": "running", "joint": "3/8", "tooling": "concave", "weeps": 24,
-                   "ties": true, "base": "ledge"}},
+                   "base": "ledge"}},
       {"name": "Air Space",             "component": "void",                                              "thickness": "1"},
       {"name": "WRB",                   "component": "membrane", "material": "Weather Resistive Barrier", "thickness": "1/32"},
       {"name": "Sheathing",             "component": "solid",    "material": "Plywood Sheathing",         "thickness": "1/2"},
@@ -64,7 +62,7 @@
     "layers": [
       {"name": "Brick Veneer",          "component": "masonry",  "material": "Brick - Red",               "thickness": "3-5/8",
        "options": {"brick": "modular", "bond": "running", "joint": "3/8", "tooling": "concave", "weeps": 24,
-                   "ties": true, "base": "ledge"}},
+                   "base": "ledge"}},
       {"name": "Air Space",             "component": "void",                                              "thickness": "2"},
       {"name": "Continuous Insulation", "component": "solid",    "material": "Mineral Wool Board",        "thickness": "3"},
       {"name": "WRB",                   "component": "membrane", "material": "Weather Resistive Barrier", "thickness": "1/32"},

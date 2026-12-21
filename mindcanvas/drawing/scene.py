@@ -8,7 +8,7 @@ instance. A 20'x10' detail brick wall is ~3k instances of a handful of blocks.
 
 import Rhino
 
-from .. import docutil, meta
+from .. import docutil, meta, units
 from . import tags
 
 G = Rhino.Geometry
@@ -84,6 +84,7 @@ class Scene(object):
         self._brep = {}
         self._mesh = {}
         self._bbox = {}
+        self.depths = {}     # key -> how far a mesh of head joint fronts reaches back (components/brickmesh.py)
         self.stats = {"objects": 0, "instances": 0, "items": 0, "culled": 0, "small": 0, "excluded": 0}
 
     # -- caches ---------------------------------------------------------
@@ -216,7 +217,12 @@ class Scene(object):
                 ixf = IDENT
                 k = str(obj.Id)
                 self._geo[k] = (obj.Geometry, IDENT)
-                parts = [(k, obj.Geometry, IDENT, obj.Geometry.GetBoundingBox(True))]
+                bb = obj.Geometry.GetBoundingBox(True)
+                deep = meta.get(obj, meta.EXTRA_PREFIX + "depth") if role == "mortar_head" else None
+                if deep and isinstance(obj.Geometry, G.Mesh):
+                    self.depths[k] = float(deep) * units.inch_scale(doc)
+                    bb.Inflate(self.depths[k])
+                parts = [(k, obj.Geometry, IDENT, bb)]
             for k, g, lxf, bb in parts:
                 if not bb.IsValid or self._clipped(bb, clips, tol) or (visible is not None and not visible(bb)):
                     st["culled"] += 1

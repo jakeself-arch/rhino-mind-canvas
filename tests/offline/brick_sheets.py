@@ -1,4 +1,4 @@
-"""Separate and light brick side by side, from the geometry the plugin builds, without Rhino, and the numbers
+"""The old brick (every piece an object, tests/old_brick.py) and the light brick side by side, from the geometry the plugin builds, without Rhino, and the numbers
 behind it. Needs numpy, trimesh, embreex and Pillow (only for this script):
 
     python tests/offline/brick_sheets.py [folder]         default: docs/light-brick
@@ -19,7 +19,7 @@ ROOT = os.path.join(bd.HERE, "..", "..")
 G = bd.G
 WINDOW, DOOR = "Window - Fixed", "Door - Hollow Metal"
 HEIGHT = 8 / 3.0 * 41                                    # 41 courses, 9'-1 1/3"
-RED, MORTAR, DARK, STEEL = (160, 70, 50), (200, 195, 185), (60, 60, 60), (150, 155, 162)
+RED, MORTAR, DARK = (160, 70, 50), (200, 195, 185), (60, 60, 60)
 
 
 def wall():
@@ -36,36 +36,36 @@ def house():
 
 
 def both(w):
-    """(ctx, separate Parts, light Parts, the light build's Units)"""
+    """(ctx, old Parts, light Parts, the light build's Units, Booleans of the old, Rhino calls of the light)"""
     bd.BOOLEANS[0] = 0
-    _, sep = bd.veneer_parts(doc, lib, w, "separate")
+    _, old = bd.veneer_parts(doc, lib, w, old=True)
     cuts = bd.BOOLEANS[0]
     bd.CALLS[0] = 0
-    ctx, light = bd.veneer_parts(doc, lib, w, "light")
-    v = masonry.layout(ctx, ctx.bands[0])
-    return ctx, sep, light, [u for u in v._parts() if isinstance(u, bm.Unit)], cuts, bd.CALLS[0]
+    ctx, light = bd.veneer_parts(doc, lib, w)
+    calls = bd.CALLS[0]
+    return ctx, old, light, [u for u in masonry.layout(ctx, ctx.bands[0])._pieces() if isinstance(u, bm.Unit)], cuts, calls
 
 
 def numbers(label, w):
     t = time.time()
-    ctx, sep, light, units, cuts, calls = both(w)
+    ctx, old, light, units, cuts, calls = both(w)
     is_unit = lambda p: p.role.startswith(("brick", "mortar")) or p.role == "weep"
-    a, b = [p for p in sep if is_unit(p)], [p for p in light if is_unit(p)]
+    a, b = [p for p in old if is_unit(p)], [p for p in light if is_unit(p)]
     ties = sum(1 for p in a if p.role == "brick_tie")
-    flat = sum(6 for p in a if p.role != "brick_tie")
-    mesh = sum(p.geometry.Faces.Count for p in b if isinstance(p.geometry, bd.Mesh))
-    tm = sum(p.geometry.Faces.Count for p in b if p.role == "brick_tie")
-    print("{}: {} other parts of the veneer (flashing, lintels, sealant) in both".format(label, len(sep) - len(a)))
-    print("   separate  {:>6} objects: {} bricks, {} joints and weeps, {} ties; {} flat faces + {} curved tie faces; {} Booleans".format(
-        len(a), sum(1 for p in a if p.role.startswith("brick") and p.role != "brick_tie"),
-        sum(1 for p in a if p.role.startswith("mortar") or p.role == "weep"), ties, flat + 14 * ties, 25 * ties, cuts))
-    print("   light     {:>6} objects; {} mesh faces ({} of them ties); no Booleans; {} calls into Rhino to make them ({:.1f} s here)".format(
-        len(b), mesh, tm, calls, time.time() - t))
+    n = lambda test: sum(p.geometry.Faces.Count for p in b if isinstance(p.geometry, bd.Mesh) and test(p.role))
+    bricks = sum(1 for u in units if u.role.startswith("brick"))
+    print("{}: {} other parts of the veneer (flashing, lintels, sealant) in both".format(label, len(old) - len(a)))
+    print("   old    {:>6} objects: {} bricks, {} joints and weeps, {} ties; {} flat faces + {} curved faces; {} Booleans".format(
+        len(a), bricks, len(a) - bricks - ties, ties, 6 * (len(a) - ties) + 14 * ties, 25 * ties, cuts))
+    print("   light  {:>6} objects; {} mesh faces ({} of bricks, {} of joints and weeps); no Booleans; {} calls into Rhino "
+          "to make them ({:.1f} s here)".format(len(b), n(lambda r: True), n(lambda r: r.startswith("brick")),
+                                               n(lambda r: not r.startswith("brick")), calls, time.time() - t))
+    print("          with every joint a whole box it would be {} faces".format(sum(sum(bm._quads(f) for f in u.faces) for u in units)))
 
 
 # -- pictures -------------------------------------------------------------------------------------------------
 def scene_of(w):
-    """({separate, light} -> [(faces in inches, rgb)]): bricks and head joints from the block instances on one
+    """({old, light} -> [(faces in inches, rgb)]): bricks and head joints from the block instances on one
     side and from the merged meshes on the other; both sides use the light build's bed joints."""
     ctx, sep, light, units, _, _ = both(w)
     s = ctx.s
@@ -75,7 +75,7 @@ def scene_of(w):
     old += [(inch(u.faces), MORTAR) for u in units if u.role == "mortar_bed"]
     new = []
     for p in light:
-        if isinstance(p.geometry, bd.Mesh) and p.role != "brick_tie":
+        if isinstance(p.geometry, bd.Mesh):
             v = p.geometry.Vertices
             new.append((inch([[v[i] for i in f] for f in p.geometry.Faces]), color(p.role)))
     return ctx, old, new
@@ -83,23 +83,6 @@ def scene_of(w):
 
 def box(x0, x1, y0, y1, z0, z1):
     return bm.prism([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], (0, 0, z1 - z0))
-
-
-def old_tie(gap, emb, screw, wire):
-    """veneer.tie_geometry with round wires, as faces (Rhino makes these from cylinders, tori and spheres)."""
-    n, t, r = 20, 0.105, 0.5 * wire
-    bar = lambda p, q, rad: bm._bar(p, q, rad, n)
-    out = [box(-0.625, 0.625, 0, t, 0.5, 3.5), bar((0, t + 0.12, 2.75), (0, -screw, 2.75), 0.11), bar((0, t, 2.75), (0, t + 0.12, 2.75), 0.25)]
-    eye = max(0.3, min(0.75, gap * 0.4))
-    yp = eye + 0.22
-    for x in (-0.5, 0.5):
-        ring = []
-        for i in range(28):
-            a, b = (2 * math.pi * k / 28 for k in (i, i + 1))
-            P = lambda a: (x + 0.22 * math.cos(a), yp + 0.22 * math.sin(a), 1.25)
-            ring += bar(P(a), P(b), r * 0.9)
-        out += [bar((x, t, 1.25), (x, eye, 1.25), r), ring, bar((x, yp, -0.05), (x, yp, 1.85), r), bar((x, yp, 0), (x, emb, 0), r)]
-    return out + [bar((-0.55, emb, 0), (0.55, emb, 0), r)]
 
 
 def render(scene, eye, at, w, h, fov, ss=3, rays=8, sun=(-0.45, -0.75, 0.55), sky=(240, 243, 246)):
@@ -204,21 +187,16 @@ def picture(folder):
         diff = ImageChops.difference(a, b).convert("L")
         n = sum(1 for v in diff.tobytes() if v > 2)
         print("{}: {} of {} pixels differ".format(name, n, size[0] * size[1]))
-        a.save(os.path.join(folder, name + "-separate.png"))
+        a.save(os.path.join(folder, name + "-old.png"))
         b.save(os.path.join(folder, name + "-light.png"))
         row.append((title, a, b))
-    dims = (1.0, 1.0 + 3.0, 1.5, 0.1875)
-    ties = []
-    for t in (old_tie(*dims), bm.tie_solids(*dims)):
-        back = [(box(-3.4, 3.4, -0.5, 0, -0.9, 4.2), (206, 180, 140))]
-        ties.append(render([(sum(t, []), STEEL)] + back, (7.5, 11, 6.0), (0, 1.6, 1.3), 820, 380, 34, sun=(0.5, 0.6, 0.8)))
-    row.append(("A tie, hidden in the air space behind the brick (enlarged)", ties[0], ties[1]))
     gap, top, cap = 24, 104, 42
     W = 820 * 2 + gap * 3
     H = top + sum(a.size[1] + cap + gap for _, a, _ in row)
     img = Image.new("RGB", (W, H), (255, 255, 255))
     g = ImageDraw.Draw(img)
-    for i, (big, small) in enumerate((("Now", "every brick, joint and tie is an object"), ("Light", "one mesh each for bricks, mortar, weeps and ties"))):
+    for i, (big, small) in enumerate((("Before", "every brick, joint and tie is an object of its own"),
+                                      ("Light", "one mesh for the bricks, two for the joints, no ties"))):
         x = gap + i * (820 + gap)
         g.text((x, 22), big, (20, 20, 20), font(34, True))
         g.text((x, 66), small, (90, 90, 90), font(20))

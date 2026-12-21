@@ -1,52 +1,57 @@
 """Light brick: every brick and joint of a wall, merged into one mesh per material.
 
-masonry.py and veneer.py lay out the same bricks, joints and ties either way. With the layer option
-build = "separate" each becomes an object of its own (a 20' x 10' wall: about 2,600). With "light"
-(the default) they become `Unit`s, and `parts()` merges them:
+masonry.py lays out the bricks and joints as `Unit`s, and `parts()` merges them:
 
     Brick       one closed solid per brick, all in one mesh object
-    Mortar      the head and bed joints, one mesh object
-    Weep Vent, Brick Tie   one mesh object each
+    Mortar      the bed joints, and the head joints that can be seen from more than one side: closed solids
+    Head joints of a plain stretch of wall: only their front faces, one mesh object
+    Weep Vent   one mesh object
     + the soldiers / rowlocks / their joints at an opening: one mesh per material, tagged with it
 
-The bricks keep their size, place, joints and depth, so elevations and sections stay true. Every flat
-face has points of its own (unwelded), which gives crisp shading and lets line drawings find the edges.
+The bricks keep their size, place, joints and depth, so elevations and sections stay true. They are closed because
+Rhino only fills the cut of a closed solid: without its back, a brick would lose its hatch in every section. A plain
+head joint (role `mortar_head`) is a 3/8" strip with a brick on both sides, so its front is all anyone sees. It
+carries its `depth` in inches, from which drawing/cut.py makes it whole again where a section goes through it.
 
+Every flat face has points of its own (unwelded), which gives crisp shading and lets line drawings find the edges.
 Most bricks are alike and courses repeat, so `mesh()` makes each shape once, copies it along its row, and
-copies each distinct row up the wall. Everything down to `mesh()`
-is plain Python (tests/offline/test_light_brick.py).
+copies each distinct row up the wall. Everything down to `mesh()` is plain Python (tests/offline/test_light_brick.py).
 """
-
-import math
 
 from .base import Part
 
-BUILDS = ("light", "separate")
-DEFAULT_BUILD = "light"        # when neither the layer nor the wall says
-TIE_SIDES = 4                  # wires are 3/16" thick: square is enough
-RING_STEPS = 6
-
 
 class LightError(Exception):
-    """A light mesh could not be made; masonry.py then builds separate bricks."""
-
-
-def wanted(options):
-    b = str(options.get("build") or DEFAULT_BUILD).lower()
-    return b != "separate"
+    """The mesh could not be made. It is raised before anything in the model has changed."""
 
 
 # -- units: closed solids as lists of flat faces ------------------------------------------------------
 class Unit(object):
-    """One brick, joint, weep or tie. faces: flat polygons of (x, y, z), counter-clockwise seen from
-    outside; volume / area in model units."""
+    """One brick, joint or weep. faces: flat polygons of (x, y, z), counter-clockwise seen from outside;
+    volume / area in model units. front: plan direction (x, y) the unit faces when nothing but its front can
+    be seen; only that face reaches Rhino then."""
 
-    __slots__ = ("faces", "material", "role", "extra", "area")
+    __slots__ = ("faces", "material", "role", "extra", "area", "front")
 
-    def __init__(self, faces, material, role, extra=None, area=0.0):
+    def __init__(self, faces, material, role, extra=None, area=0.0, front=None):
         self.faces, self.material, self.role = faces, material, role
         self.extra = extra or {}
         self.area = area
+        self.front = front
+
+    def seen(self):
+        """The faces that go into the mesh."""
+        if self.front is None:
+            return self.faces
+        return [max(self.faces, key=lambda f: min(self._out(p) for p in f))]
+
+    def depth(self):
+        """How far the unit reaches behind its front."""
+        ys = [self._out(p) for f in self.faces for p in f]
+        return max(ys) - min(ys)
+
+    def _out(self, p):
+        return p[0] * self.front[0] + p[1] * self.front[1]
 
     def volume(self):
         o = self.faces[0][0]
@@ -106,61 +111,6 @@ def tube(rings, closed=False):
     return out if u.volume() >= 0 else [f[::-1] for f in out]
 
 
-# -- ties -----------------------------------------------------------------------------------------------
-def _bar(p, q, r, sides=TIE_SIDES):
-    """A straight wire from p to q."""
-    d = _sub(q, p)
-    L = math.sqrt(sum(x * x for x in d))
-    if L < 1e-9:
-        return []
-    d = tuple(x / L for x in d)
-    a = (0.0, 0.0, 1.0) if abs(d[2]) < 0.9 else (1.0, 0.0, 0.0)
-    u = (d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0])
-    k = math.sqrt(sum(x * x for x in u))
-    u = tuple(x / k for x in u)
-    v = (d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0])
-    ring = []
-    for i in range(sides):
-        t = 2 * math.pi * (i + 0.5) / sides
-        c, s = r * math.cos(t), r * math.sin(t)
-        ring.append(tuple(p[m] + u[m] * c + v[m] * s for m in range(3)))
-    return prism(ring, tuple(x * L for x in d))
-
-
-def _ring(cx, cy, cz, R, r):
-    """A flat wire eye around the vertical axis through (cx, cy)."""
-    rings = []
-    for i in range(RING_STEPS):
-        t = -2 * math.pi * i / RING_STEPS
-        c, s = math.cos(t), math.sin(t)
-        P = lambda q, z: (cx + q * c, cy + q * s, cz + z)
-        rings.append([P(R + r, -r), P(R - r, -r), P(R - r, r), P(R + r, r)])
-    return tube(rings, closed=True)
-
-
-def tie_solids(gap, emb, screw, wire):
-    """The adjustable tie of veneer.tie_geometry with square wires: [faces], inches, same frame."""
-    r = 0.5 * wire * math.sqrt(math.pi / 2)        # a square with the wire's cross section
-    t = 0.105
-    out = [prism([(-0.625, 0, 0.5), (0.625, 0, 0.5), (0.625, 0, 3.5), (-0.625, 0, 3.5)], (0, t, 0)),
-           _bar((0, t + 0.12, 2.75), (0, -screw, 2.75), 0.11),
-           _bar((0, t, 2.75), (0, t + 0.12, 2.75), 0.25, 6)]
-    eye = max(0.3, min(0.75, gap * 0.4))
-    yp = eye + 0.22
-    for x in (-0.5, 0.5):
-        out += [_bar((x, t, 1.25), (x, eye, 1.25), r), _ring(x, yp, 1.25, 0.22, 0.5 * wire * 0.9),
-                _bar((x, yp, -0.7 * r), (x, yp, 1.85), r), _bar((x, yp, 0), (x, emb, 0), r)]
-    out.append(_bar((-0.5 - 0.7 * r, emb, 0), (0.5 + 0.7 * r, emb, 0), r))
-    return [f for f in out if f]
-
-
-def placed(faces, o, X, Y, s):
-    """Faces in inches -> model units on the frame o, X, Y (Z up)."""
-    ox, oy, oz, a, b, c, d = o.X, o.Y, o.Z, X.X, X.Y, Y.X, Y.Y
-    return [[(ox + (a * x + c * y) * s, oy + (b * x + d * y) * s, oz + z * s) for x, y, z in f]
-            for f in faces]
-
-
 # -- merging ---------------------------------------------------------------------------------------------
 class Row(object):
     """The solids of one distinct row (lists of faces, heights from its own bottom) and every height it
@@ -179,8 +129,8 @@ class Row(object):
 class Bunch(object):
     """What becomes one mesh object."""
 
-    def __init__(self, material, role, extra, rows, tally):
-        self.material, self.role, self.extra, self.rows, self.tally = material, role, extra, rows, tally
+    def __init__(self, material, role, extra, rows, closed=True):
+        self.material, self.role, self.extra, self.rows, self.closed = material, role, extra, rows, closed
 
     def faces(self):
         """Every face in place."""
@@ -207,12 +157,12 @@ def rows(units, eps):
     """Units -> Rows: units standing at one height are a row; equal rows are kept once."""
     levels = {}
     for u in units:
-        z = min(p[2] for f in u.faces for p in f)
+        z = min(p[2] for f in u.faces for p in f)       # seen or not: the row stands on its bottom
         levels.setdefault(int(round(z / eps)), []).append((z, u))
     out, seen = [], {}
     for k in sorted(levels):
         z = levels[k][0][0]
-        solids = [[[(p[0], p[1], p[2] - z) for p in f] for f in u.faces] for _, u in levels[k]]
+        solids = [[[(p[0], p[1], p[2] - z) for p in f] for f in u.seen()] for _, u in levels[k]]
         key = tuple(_key(b, (0.0, 0.0, 0.0), eps) for b in solids)
         r = seen.get(key)
         if r is None:
@@ -234,15 +184,15 @@ def tally(units, s):
     return dict((k, [n, round(v, 3), round(a, 3)]) for k, (n, v, a) in out.items())
 
 
-NAMES = {"weep": "weep", "brick_tie": "brick_tie"}
-
-
 def bunches(units, s):
     """Units -> Bunches, one per material (and opening). s: model units per inch."""
     groups, order = {}, []
     for u in units:
-        kind = "mortar" if u.role.startswith("mortar") else NAMES.get(u.role, "brick")
-        k = (u.material, kind, u.extra.get("opening"))
+        kind = "mortar" if u.role.startswith("mortar") else "weep" if u.role == "weep" else "brick"
+        depth = None
+        if u.front is not None:
+            kind, depth = u.role, round(u.depth() / s, 4)
+        k = (u.material, kind, u.extra.get("opening"), depth)
         if k not in groups:
             groups[k] = []
             order.append(k)
@@ -250,39 +200,66 @@ def bunches(units, s):
     out = []
     for k in order:
         us = groups[k]
-        material, kind, opening = k
+        material, kind, opening, depth = k
         roles = set(u.role for u in us)
         extra = {"units": tally(us, s)}
-        for key in us[0].extra:                       # what all of them share (opening, embed)
-            if all(u.extra.get(key) == us[0].extra[key] for u in us):
-                extra[key] = us[0].extra[key]
+        if opening:
+            extra["opening"] = opening
+        if depth is not None:
+            extra["depth"] = depth
         role = roles.pop() if opening and len(roles) == 1 else kind
-        out.append(Bunch(material, role, extra, rows(us, 1e-4 * s), extra["units"]))
+        out.append(Bunch(material, role, extra, rows(us, 1e-4 * s), depth is None))
     return out
 
 
 # -- to Rhino ----------------------------------------------------------------------------------------------
-def mesh(bunch, eps):
-    """The Rhino mesh of a Bunch (eps: what counts as the same place, 1/10000 in.). Raises LightError when Rhino hands back something incomplete."""
+def mesh(bunch, eps, warn=None):
+    """The Rhino mesh of a Bunch (eps: what counts as the same place, 1/10000 in.). Three ways to get there, fastest
+    first; the next one is only tried when Rhino hands back something incomplete. LightError when none works."""
     import Rhino
     import System
     G = Rhino.Geometry
-    shapes, rows_ = {}, []
-    for r in bunch.rows:
-        row = _join(G, System, [_brick(G, System, shapes, b, eps) for b in r.solids])
-        for z in r.zs:
-            rows_.append(_moved(G, row, 0.0, 0.0, z))
-    if not rows_:
-        raise LightError("no bricks")
-    big = _join(G, System, rows_)
     want = bunch.counts()
-    if (big.Faces.Count, big.Vertices.Count) != want:
-        raise LightError("the mesh has {} of {} faces".format(big.Faces.Count, want[0]))
+    if not want[0]:
+        raise LightError("no bricks came out")
+    big, why = None, "no mesh"
+    for way in (_in_rows, _one_by_one, _face_by_face):
+        try:
+            big = way(G, System, bunch, eps)
+        except Exception as ex:
+            big, why = None, str(ex) or type(ex).__name__
+            continue
+        if (big.Faces.Count, big.Vertices.Count) == want:
+            break
+        big, why = None, "the mesh has {} of {} faces".format(big.Faces.Count, want[0])
+    if big is None:
+        raise LightError("The {} mesh of a brick wall could not be made ({}).".format(bunch.material, why))
     if big.Normals.Count != big.Vertices.Count:
         big.Normals.ComputeNormals()
-    if not big.IsClosed:
-        raise LightError("the mesh is not closed")
+    if warn is not None and bunch.closed and not big.IsClosed:
+        warn("The {} mesh is not closed; Rhino's sections may not fill it.".format(bunch.material))
     return big
+
+
+def _in_rows(G, System, bunch, eps, join=None):
+    shapes, rows_ = {}, []
+    join = join or _join
+    for r in bunch.rows:
+        row = join(G, System, [_brick(G, System, shapes, b, eps) for b in r.solids])
+        rows_ += [_moved(G, row, 0.0, 0.0, z) for z in r.zs]
+    return join(G, System, rows_)
+
+
+def _one_by_one(G, System, bunch, eps):
+    def join(G, System, meshes):
+        for m in meshes[1:]:
+            meshes[0].Append(m)
+        return meshes[0]
+    return _in_rows(G, System, bunch, eps, join)
+
+
+def _face_by_face(G, System, bunch, eps):
+    return _shape(G, System, list(bunch.faces()))
 
 
 def _moved(G, m, x, y, z):
@@ -334,11 +311,6 @@ def _shape(G, System, faces):
     return m
 
 
-def parts(units, s):
+def parts(units, s, warn=None):
     """Units -> Parts (all of them, or LightError)."""
-    try:
-        return [Part(mesh(b, 1e-4 * s), b.material, role=b.role, extra=b.extra) for b in bunches(units, s)]
-    except LightError:
-        raise
-    except Exception as ex:
-        raise LightError(str(ex))
+    return [Part(mesh(b, 1e-4 * s, warn), b.material, role=b.role, extra=b.extra) for b in bunches(units, s)]

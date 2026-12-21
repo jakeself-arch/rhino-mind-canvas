@@ -207,7 +207,8 @@ def l_joins(doc, lib, y0=0.0):
     k2 = _wall(doc, lib, BRICK, (x0, y0 + 10), (x0 + 12, y0 + 10), height=96, reference="core_exterior")
     cut = _ends(doc, lib, k1.driver_id)[1]["end"]
     assert getattr(cut, "lap", None) is not None, "brick corner should lap"
-    n1 = roles(doc, k1.driver_id)["brick"] + roles(doc, k1.driver_id)["brick_closure"]
+    n = runpy.run_path(os.path.join(HERE, "brickparts.py"))["roles"](doc, k1.driver_id)
+    n1 = n["brick"] + n["brick_closure"]
     assert n1 > 100, n1
     out["brick"] = (k1.driver_id, k2.driver_id)
     say("  brick L (lapped) OK")

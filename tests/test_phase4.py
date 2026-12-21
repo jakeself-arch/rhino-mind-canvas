@@ -35,8 +35,7 @@ METAL = 'Ext - 6" Metal Stud, Fiber Cement'
 BRICK = 'Ext - Brick Veneer / 6" Metal Stud'
 BRICK_WOOD = "Ext - Brick Veneer / 2x6 Wood"
 WINDOW, DOOR = "Window - Fixed", "Door - Hollow Metal"
-BRICK_ROLES = ("brick", "brick_half", "brick_header", "brick_closure", "brick_soldier", "brick_rowlock",
-               "brick_sailor", "brick_shiner")
+BP = runpy.run_path(os.path.join(HERE, "brickparts.py"))       # what the brick meshes hold
 # modular coursing: bed joints every 8/3"; a head at 8k/3 - 3/8 lands the lintel in a bed joint
 SILL_IN, HEIGHT_IN = 39.625, 40.0
 
@@ -54,8 +53,7 @@ def _parts(doc, drv_id):
 
 
 def _roles(doc, drv_id, layer=None):
-    return Counter(meta.get(o, meta.ROLE) for o in _parts(doc, drv_id)
-                   if layer is None or meta.get(o, meta.LAYER) == layer)
+    return BP["roles"](doc, drv_id, layer)
 
 
 def _ctx(doc, lib, drv_id):
@@ -102,6 +100,11 @@ def _instances_in(doc, drv_id, op, roles, x_pad=0.0, z_lo=None, z_hi=None):
     return out
 
 
+def _within(op, p, x_pad, z_lo, z_hi):
+    x, y, z = op.local(p)
+    return -op.rx + x_pad < x < op.rx - x_pad and z_lo < z < z_hi and abs(y) < op.rx
+
+
 def check_wall(doc, lib, label, drv_id, framing=None, brick=False):
     """Common checks for a wall with openings."""
     ctx = _ctx(doc, lib, drv_id)
@@ -122,9 +125,8 @@ def check_wall(doc, lib, label, drv_id, framing=None, brick=False):
                                   z_lo=op.rz0 + 0.01, z_hi=op.rz1 - 0.01)
             assert not studs, "{}: {} studs inside the rough opening of {}".format(label, len(studs), op.name)
         if brick and ctx.lod != "schematic":
-            inbrick = _instances_in(doc, drv_id, op, BRICK_ROLES, x_pad=ctx.u(0.5), z_lo=op.z0 + ctx.u(0.5),
-                                    z_hi=op.z1 - ctx.u(0.5))
-            inbrick = [o for o in inbrick if meta.get(o, meta.ROLE) != "brick_rowlock"]
+            inbrick = [p for p in BP["pieces"](doc, drv_id, "brick") if p.role != "brick_rowlock"
+                       and _within(op, p.box.Center, ctx.u(0.5), op.z0 + ctx.u(0.5), op.z1 - ctx.u(0.5))]
             assert not inbrick, "{}: {} bricks inside {}".format(label, len(inbrick), op.name)
     print("  {:<34} {}".format(label, ", ".join("{} {}".format(k, v) for k, v in sorted(roles.items())
                                                  if k not in ("mortar_head", "mortar_bed"))))
@@ -377,17 +379,6 @@ def drawing(doc, lib):
 
 
 def run(doc, clear=True, drawing_on=True, captures=True):
-    """These checks count and measure single bricks, so the walls are built from separate ones
-    (tests/test_light_brick.py covers the light brick)."""
-    from mindcanvas.components import brickmesh
-    was, brickmesh.DEFAULT_BUILD = brickmesh.DEFAULT_BUILD, "separate"
-    try:
-        return _run(doc, clear, drawing_on, captures)
-    finally:
-        brickmesh.DEFAULT_BUILD = was
-
-
-def _run(doc, clear, drawing_on, captures):
     if clear:
         for o in list(doc.Objects):
             doc.Objects.Delete(o, True)

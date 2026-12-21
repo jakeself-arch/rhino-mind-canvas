@@ -17,6 +17,7 @@ import copy
 import json
 
 from . import asmfields, components, engine, meta, stack, units
+from .components import masonry
 
 COMPONENTS_BY_KIND = {
     "wall": None,                                      # every registered wall component
@@ -331,10 +332,15 @@ class AssemblyModel(object):
         return copy.deepcopy(self.resolved(i).get("options") or {})
 
     def option_fields(self, i):
-        spec = self.resolved(i)
-        comp = spec.get("component", "solid")
-        return asmfields.build_fields(self.lib, self.kind, comp, spec.get("options") or {},
+        comp = self.resolved(i).get("component", "solid")
+        return asmfields.build_fields(self.lib, self.kind, comp, self._shown(i),
                                       asmfields.layer_schema(self.kind, comp))
+
+    def _shown(self, i):
+        """The layer's options without those that no longer do anything."""
+        spec = self.resolved(i)
+        old = masonry.OLD_OPTIONS if spec.get("component") == "masonry" else ()
+        return dict((k, v) for k, v in (spec.get("options") or {}).items() if k not in old)
 
     @staticmethod
     def _field_type(fields, key, value):
@@ -371,7 +377,7 @@ class AssemblyModel(object):
         return True
 
     def advanced_options(self, i):
-        return asmfields.advanced(self.resolved(i).get("options") or {})
+        return asmfields.advanced(self._shown(i))
 
     def set_advanced_options(self, i, text):
         try:

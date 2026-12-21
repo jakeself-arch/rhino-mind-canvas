@@ -59,7 +59,7 @@ def run(doc, clear=True):
     assert "Gypsum Board" not in mats, mats
     full = wallkind.effective_layers(lib, drv)
     assert sum(1 for s in full if s.get("component") == "masonry") == 2, full
-    # detail LOD: both brick faces get ties; weeps / flashing only on the exterior face
+    # detail LOD: weeps / flashing only on the exterior face
     engine.update_params(doc, drv, {"lod": "detail"})
     drv = doc.Objects.FindId(cid)
     by_layer = {}
@@ -69,7 +69,8 @@ def run(doc, clear=True):
     ext_name, int_name = [wallkind.layer_name(s, i) for i, s in enumerate(full) if s.get("component") == "masonry"]
     print("exterior brick:", by_layer.get(ext_name))
     print("interior brick:", by_layer.get(int_name))
-    assert by_layer[int_name].get("brick_tie", 0) > 0, "interior brick has no ties"
+    assert by_layer[int_name].get("brick", 0) > 0, "no interior brick"
+    assert not any("brick_tie" in r for r in by_layer.values()), "ties are not modeled any more"
     assert not any(r in by_layer[int_name] for r in ("flashing", "weep", "shelf_angle")), by_layer[int_name]
     engine.update_params(doc, drv, {"lod": "design"})
     drv = doc.Objects.FindId(cid)

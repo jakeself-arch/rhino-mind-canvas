@@ -128,7 +128,6 @@ LAYER_OPTIONS = {
         ("mortar", "material", "Mortar", None, "Mortar"),
         ("jockey", "length", "Max joint adjustment", None, "1/16"),
         ("min_piece", "length", "Min piece at jambs", None, None),
-        ("build", "choice", "Built as", ["light", "separate"], "light"),
     ],
     ("floor", "joists"): [
         ("system", "choice", "Joist system", _joist_systems, "wood"),
