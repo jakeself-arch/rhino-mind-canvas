@@ -632,6 +632,8 @@ say so in your final report.
   uses it as its default height after the user's last choice, as `cmd/wall.py` does.
 - `house.views.names(doc)` → the plans, elevations and sections; `house.views.show(doc, name, view)` opens one. Cut planes
   carry `mc.section` = the view's name and `mc.clip` = `cut`, like MCSectionCut's.
+- `house/sheets.py` is the only place that knows the drawing set (`mindcanvas/sheets`). It calls `setup.make()` with a stand-in
+  house while the model is empty; `sheets.tools()` is `None` without the package.
 - A new starting value goes in `library/house.json`, and what it makes goes through the ledger (`apply._each`), so a second
   run never touches what the user changed or deleted.
 - Dimension styles made in code: call `ClearAllFieldOverrides()` before `DimStyles.Add`. Without it the style is written

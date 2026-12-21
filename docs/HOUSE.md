@@ -87,7 +87,7 @@ Check them for the house and the place. The truss maker sizes the trusses, so th
 - Run `HS` as often as you like. It adds what is missing and leaves alone whatever you made, changed or deleted. Restore
   brings back starter items you deleted.
 - In a file that already has geometry, the units and the way dimensions scale stay as they are.
-- One Ctrl+Z takes a run back.
+- One Ctrl+Z takes a run back, sheets included. Rhino can't redo layouts: after Ctrl+Y undo again and run `HS` for new ones.
 
 ## Plans and sections
 
@@ -100,9 +100,26 @@ Check them for the house and the place. The truss maker sizes the trusses, so th
 
 ## Sheets
 
-The starter makes no sheets of its own. The drawing set tools make them, with the title block, and find these views by name.
+In a new file `HS` also sets up the layouts, with the drawing set tools ([docs/SHEETS.md](SHEETS.md)): 24x36 sheets with
+their title block. A version without those tools has no Sheets option, and everything else works the same.
 
-## Try it in Rhino 8 (about 10 minutes)
+| Sheet | In a new house with two stories |
+|---|---|
+| A-001 | Cover, with the sheet index |
+| A-101, A-102 | Plans of Level 1 and Level 2, 1/4" |
+| A-103 | Roof plan, 1/4" |
+| A-201, A-202 | The four elevations, 1/4". With 12' ceilings they share A-201 at 3/16" |
+
+- **They start empty.** Each drawing has its place, title and scale, sized for the 60' x 40' house under `views` in
+  `house.json`, and no lines. Draw walls and run `SH`: it fills the same sheets and adds A-301 with the building sections, plus A-601 with
+  the schedules once there are doors or windows. They wait because the sections go through the middle of the house you draw.
+- **A larger house** can outgrow 1/4". `ED` changes the scale of a drawing.
+- **Ceilings or stories changed in `HS`:** the plans follow. A new story gets the next free number. A sheet of a story you
+  took away stays, and the command line names it so you can delete it.
+- **Sheets=No** leaves them out. In a file that already has a model it is No until you click it.
+- SaveTemplate keeps the sheets, so a house from File > New has them on day one.
+
+## Try it in Rhino 8 (about 12 minutes)
 
 This has passed its checks outside Rhino. It has never run in Rhino.
 
@@ -110,13 +127,16 @@ This has passed its checks outside Rhino. It has never run in Rhino.
    `_RunPythonScript`. It lists `HS` and `VW`.
 2. Open a new, empty model and type `MCTest`. In the project folder, pick `tests\run_house_test.py` with `_RunPythonScript`. If
    anything says FAIL or LOOK, paste the report into the chat.
-3. Open another new model. Type `HS`, Enter, Enter. Check the layers, Named Views, and the dimension styles.
-4. Press Ctrl+Z once. The levels, views, layers and dimension styles should all be gone and the units back. Press Ctrl+Y: they return.
+3. Open another new model. Type `HS`, Enter, Enter. Check the layers, Named Views, and the dimension styles. There should be six
+   layouts, A-001 to A-202, with titles and no drawings in them. Note about how long it took.
+4. Press Ctrl+Z once. The levels, views, layers, dimension styles and layouts should all be gone and the units back. Run `HS` again.
 5. `VW` > Level1. Draw a closed 36' x 24' wall with `W` (`WA` without the new UI). It should be 10'-1 1/8" tall. `VW` > Level2 and draw the same
    walls again: they should start at 11'-7 27/32". With the new UI, `FL` and a click inside puts the 18" trusses right under them.
 6. `VW` > SectionA, and SectionB. One of them should show the truss webs. Go back to SectionA and rotate its plane a quarter turn, then `VW` > SectionA again. The view should turn with it.
-7. `HS` > Ceilings=12ft, FloorTruss=24in, Enter. Level 2 should move to 14'-1 27/32" and its plan with it.
-8. Put one dimension on the plan at the 1/4" style. On a layout with a 1/4" = 1'-0" detail, its text should measure 3/32".
-9. New empty model, `HS` > SaveTemplate. File > New should list Rhino Mind House, and the new file should have the levels and views.
-10. Open a copy of a real project and run `HS`. Your layers, views and units should be as they were, and the command line lists
+7. Type `SH`, Enter. The plans and elevations should fill in on the same sheets, and A-301 with two sections should be new. No
+   drawing should run into another or off the sheet.
+8. `HS` > Ceilings=12ft, FloorTruss=24in, Enter. Level 2 should move to 14'-1 27/32" and its plan with it, also on A-102.
+9. Put one dimension on the plan at the 1/4" style. On a layout with a 1/4" = 1'-0" detail, its text should measure 3/32".
+10. New empty model, `HS` > SaveTemplate. File > New should list Rhino Mind House, and the new file should have the levels, views and sheets.
+11. Open a copy of a real project and run `HS`. Your layers, views and units should be as they were, no layouts should appear, and the command line lists
    what it left alone.
