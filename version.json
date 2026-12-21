@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.5",
+  "version": "0.2.0-test.6",
   "made": "2026-12-21",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "5f9c90acff"
+      "commit": "92a6119240"
     },
     {
       "title": "Cabinets",
@@ -30,7 +30,7 @@
       "title": "Lighter brick",
       "branch": "claude/light-brick",
       "pull": 21,
-      "commit": "7508b89d27"
+      "commit": "4149a8d968"
     },
     {
       "title": "House starter",
