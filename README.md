@@ -148,8 +148,12 @@ section drawings.
 | `MCView` (`VW`) | Open a plan, elevation, section or 3D view of the house. A plan sets the drawing level and the next wall's height; a section follows its cut plane |
 | `MCEntourage` | Place line-drawn people, trees and shrubs (click points; each faces the view). Options: Type, HeightInches, Random, Mirror, FaceView (turn figures to the current view), Reseed, Capture (your own figure from curves) |
 | `MCDrawingTag` | Mark objects as Ground (stippled), NoTone, Exclude or NoCut for drawings |
+| `MCSheets` | A set of drawing sheets on Rhino layouts: plans, elevations, sections, schedules, title blocks. Run again, it adds what is missing |
+| `MCRefresh` | Bring the sheets in line with the model; only drawings that changed are drawn again, hand edits stay |
+| `MCAddDrawing` / `MCEditDrawing` | One more section, interior elevation or detail / scale, title, number, tags and depth of a drawing |
+| `MCMark`, `MCRenumber`, `MCPrintCheck` | Type a door or window mark; number the sheets by their tabs; find what is wrong before printing |
 
-Drawing guide: [docs/DRAWING.md](docs/DRAWING.md).
+Drawing guide: [docs/DRAWING.md](docs/DRAWING.md). Drawing sets: [docs/SHEETS.md](docs/SHEETS.md).
 
 ## The panel and the assembly editor (Phase 8)
 - **`MCPanel`** opens a floating window (it stays open while you model):

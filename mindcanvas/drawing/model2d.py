@@ -25,6 +25,8 @@ class Drawing(object):
         self.stats = {}
         self.warnings = []
         self.title = ""
+        self.anchor = None        # page point of pipeline.make's `anchor`
+        self.depths = (0.0, 1.0, 0.0)   # view depths of dn = 0 and dn = 1, and of the cut (model units)
 
     def translate(self, dx, dy):
         self.lines = [([(x + dx, y + dy) for x, y in pts], c, d) for pts, c, d in self.lines]
