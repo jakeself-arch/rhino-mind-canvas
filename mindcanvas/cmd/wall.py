@@ -3,7 +3,7 @@
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import engine, house, library, meta, units
 from ..kinds import wall as wallkind
 from . import ui
 
@@ -89,7 +89,7 @@ def run():
 
     def _defaults(asm_name):
         asm = lib.assembly(asm_name)
-        h = units.parse_length(st.get("height", asm.get("default_height", "10'")))
+        h = units.parse_length(st.get("height") or house.wall_height(doc) or asm.get("default_height", "10'"))
         r = asm.get("default_reference", st.get("reference", "center"))
         return ui.length_option(h, doc), wallkind.REFERENCES.index(r)
 

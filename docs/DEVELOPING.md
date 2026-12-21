@@ -671,3 +671,16 @@ Only edit the files your brief assigns to you. If you need a change in a shared 
 (`engine.py`, `geo.py`, `components/base.py`, `kinds/wall.py`, `docutil.py`, `cmd/ui.py`),
 make the smallest additive change possible (new helper function, no signature changes) and
 say so in your final report.
+
+## Levels and house files
+`mindcanvas/house/` (`MCHouse`) writes the file's levels to document text; read them, don't make your own:
+- `house.levels(doc)` → `[{"name", "z", "wall"}]`, inches, bottom to top; `[]` in a file without them.
+- `house.wall_height(doc)` → the wall height of the level the active view draws on, or `None`. A tool that draws walls
+  uses it as its default height after the user's last choice, as `cmd/wall.py` does.
+- `house.views.names(doc)` → the plans, elevations and sections; `house.views.show(doc, name, view)` opens one. Cut planes
+  carry `mc.section` = the view's name and `mc.clip` = `cut`, like MCSectionCut's.
+- A new starting value goes in `library/house.json`, and what it makes goes through the ledger (`apply._each`), so a second
+  run never touches what the user changed or deleted.
+- Dimension styles made in code: call `ClearAllFieldOverrides()` before `DimStyles.Add`. Without it the style is written
+  to the .3dm as an override of nothing and is gone when the file is opened (seen with rhino3dm).
+- `tests/offline/test_house.py` runs against rhino3dm (`python -m pip install rhino3dm`) and writes and reopens a real .3dm.

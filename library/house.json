@@ -1,0 +1,69 @@
+{
+  "_comment": "Everything a new house file starts with (MCHouse reads this). Change a value here and run MCHouse again: what you changed by hand in a file is left alone. To keep your own values through updates, put only the ones you change in zz_user_house.json in your own library folder (MCLibrary opens it), same names (MCHouse > KeepHeights writes the heights there for you). Lengths are inches or text such as \"9'-1 1/8\\\"\". Guide: docs/HOUSE.md.",
+
+  "levels": {
+    "stories": 2,
+    "max_stories": 3,
+    "first_floor": 0,
+    "grade": "-0'-8\"",
+    "wall_height": "9'-1 1/8\"",
+    "wall_heights": {}
+  },
+
+  "current_styles": {
+    "wall": "Ext - 2x6 Wood, Fiber Cement",
+    "floor": "Floor - 11-7/8\" I-Joist, OSB",
+    "roof": "Roof - Asphalt Shingle / 2x8 Rafters, Vented Attic",
+    "stair": "Stair - Open Wood Treads"
+  },
+
+  "units": {"model": "Feet", "fraction": 16},
+
+  "linetypes": {
+    "Property line": [12.0, -2.5, 2.5, -2.5, 2.5, -2.5],
+    "Setback": [5.0, -2.5]
+  },
+
+  "layers": {
+    "Site": {"color": [90, 90, 90], "print": 0.25},
+    "Site::Property line": {"color": [20, 20, 20], "print": 0.5, "linetype": "Property line"},
+    "Site::Setbacks": {"color": [120, 120, 120], "print": 0.25, "linetype": "Setback"},
+    "Site::Contours": {"color": [150, 150, 150], "print": 0.13},
+    "Site::Paving": {"color": [130, 130, 130], "print": 0.18},
+    "Site::Planting": {"color": [105, 140, 105], "print": 0.13},
+    "Massing": {"color": [170, 170, 170], "print": 0.18},
+    "Railings": {"color": [60, 60, 60], "print": 0.25},
+    "Furniture": {"color": [140, 140, 140], "print": 0.13},
+    "Reference": {"color": [0, 174, 239], "print": -1},
+    "Annotation": {"color": [20, 20, 20], "print": 0.18},
+    "Annotation::Dimensions": {"color": [20, 20, 20], "print": 0.13},
+    "Annotation::Notes": {"color": [20, 20, 20], "print": 0.18},
+    "Cut planes": {"color": [236, 0, 140], "print": -1}
+  },
+  "cut_layer": "Cut planes",
+
+  "dimensions": {
+    "scales": ["1/8\" = 1'-0\"", "1/4\" = 1'-0\"", "1/2\" = 1'-0\"", "1-1/2\" = 1'-0\""],
+    "paper": "On the sheet",
+    "current": "1/4\" = 1'-0\"",
+    "font": "Arial",
+    "text": "3/32",
+    "tick": "3/32",
+    "arrow": "1/8",
+    "gap": "1/32",
+    "past_line": "1/16",
+    "past_dimension": "1/16",
+    "offset": "1/16",
+    "fraction": 16
+  },
+
+  "views": {
+    "house": ["60'", "40'"],
+    "margin": "10'",
+    "plan_cut": "4'",
+    "drawn": "MC Section",
+    "model": "Shaded",
+    "lens": 35,
+    "sections": {"Section - A": "north", "Section - B": "west"}
+  }
+}

@@ -23,6 +23,8 @@
   "I": "MCInspector",
   "SC": "MCSectionCut",
   "DR": "MCDrawing",
+  "HS": "MCHouse",
+  "VW": "MCView",
   "UP": "MCUpdate",
   "GU": "MCGetUpdates",
   "PA": "MCPalette",

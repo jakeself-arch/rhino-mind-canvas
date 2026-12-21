@@ -143,6 +143,8 @@ section drawings.
 | `MCSectionCut` | Click a wall, curtain wall, floor, roof or stair: clipping plane perpendicular to it + a saved section view (floors are cut along the joists, roofs along the slope of the face you click, stairs along the flight). `Plan=Yes`: a horizontal cut at the picked height (or `CutHeightInches` above the base) and a top view, for plan details |
 | `MCDisplaySetup` | Apply a drawing scale's section styles and the *MC Section* display mode to the view |
 | `MCDrawing` | Finished 2D drawing of the current view (SVG with true line weights + PNG, or baked curves): cut poché, material hatches, tone hatching, stipple. `Window` crops it |
+| `MCHouse` (`HS`) | The **house starter**: levels, layers, dimension styles, plans, elevations, sections and starting styles for a house, in a new file or one you work in; run it again any time. Options: Stories, WallHeight, Grade, UpperFloor, KeepHeights, Restore, SaveTemplate (Rhino's File > New then lists it). See [docs/HOUSE.md](docs/HOUSE.md) |
+| `MCView` (`VW`) | Open a plan, elevation, section or 3D view of the house. A plan sets the drawing level and the next wall's height; a section follows its cut plane |
 | `MCEntourage` | Place line-drawn people, trees and shrubs (click points; each faces the view). Options: Type, HeightInches, Random, Mirror, FaceView (turn figures to the current view), Reseed, Capture (your own figure from curves) |
 | `MCDrawingTag` | Mark objects as Ground (stippled), NoTone, Exclude or NoCut for drawings |
 
