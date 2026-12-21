@@ -148,6 +148,7 @@ def _trim(self, iv, b=None):
     pts.append(self.PointAt(iv.T1))
     return PolylineCurve(pts)
 PolylineCurve.Trim = _trim
+PolylineCurve.Split = lambda self, t: [_trim(self, 0.0, t), _trim(self, t, self.GetLength())]
 
 class Transform(object):
     def __init__(self, m=None): self.m = m or [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]

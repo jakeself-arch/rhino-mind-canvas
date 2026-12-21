@@ -1,4 +1,4 @@
-"""MCSetup: prepare the document for assembly-level detail."""
+"""MCSetup: prepare the document for assembly-level detail and turn on live updates and the UI."""
 
 from .. import engine, live
 from . import ui
@@ -13,18 +13,12 @@ def run():
         live.enable()
         ui.say("Live update is ON (MCLive toggles it).")
     try:
-        from ..eto import inspector
-        inspector.enable_double_click()
-        ui.say("Double-click an assembly to edit it (MCInspector opens the inspector).")
+        from .. import shell
+        shell.enable()
+        ui.say("The toolbar and the Properties panel are open. Press W and Enter to draw a wall, Ctrl+K to find a command "
+               "(MCUI turns the UI off and on).")
     except Exception as ex:
-        ui.say("Double-click editing skipped: {}".format(ex))
-    try:
-        from ..viewport import overlay
-        if not overlay.is_on():
-            overlay.enable(True, True)
-        ui.say("Drag the arrows on a selected assembly; rest the mouse on one for its label (MCHandles).")
-    except Exception as ex:
-        ui.say("Viewport handles skipped: {}".format(ex))
+        ui.say("The Rhino Mind UI could not start: {}. The commands still work.".format(ex))
     try:
         from .. import laylink
         laylink.enable()

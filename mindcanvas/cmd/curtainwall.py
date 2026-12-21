@@ -8,8 +8,8 @@ import Rhino
 
 from .. import engine, library, meta, units
 from ..kinds import curtainwall as cwkind
-from . import ui
-from .wall import LOD_OPTIONS, _draw_polyline
+from . import chain, ui
+from .wall import LOD_OPTIONS
 
 RI = Rhino.Input
 STYLE_OPTIONS = ["Captured", "SSG4", "SSG2", "Butt", "Unitized"]
@@ -67,7 +67,7 @@ def run():
             elif oi == i_lod:
                 lod_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:
-                curves = _draw_polyline(doc)
+                curves = [c for c in [chain.draw_curve(doc, "curtain wall")] if c is not None]
                 break
             continue
         if res == RI.GetResult.Object:

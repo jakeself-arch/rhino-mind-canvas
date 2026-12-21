@@ -499,6 +499,17 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
   Eto views can be checked without screen grabs: render `form.ControlObject.Content` with WPF
   `RenderTargetBitmap` to a PNG.
 
+## The new UI (toolbar, panel, styles, temporary dimensions)
+Read [UI.md](UI.md) first: modules, how another kind of object plugs in, the rules. Beyond it:
+- `python3 tests/offline/run_all.py` runs every offline test (plain Python 3, a stand-in for Rhino in `tests/offline/fake`;
+  `fakedoc.py` is a document, `fakeinput.py` scripts the command line). In Rhino: `tests/run_ui_test.py` in an empty model.
+- `eto/inspector.py` is the older window; `MCInspector` and double-click now open `eto/workspace.py`. Its `enable_double_click`
+  is still what the UI uses.
+- `dev.maybe_reload` reloads only when a source file changed, and closes and reopens the UI around it.
+- `launch.command(name)` never runs anything inside a click: the command starts on the next Idle, after the running one has
+  stopped (a message to our own prompts, "!" for the others).
+- Rhino scripts can't register docked panels or custom undo of windows; the panel is a tool window placed at the view's right.
+
 ## Visual assembly editor (Phase 12)
 `MCAssemblyEditor` / the panel's "Edit assembly" open `eto/visual.py` (`VisualAssemblyEditor`). The
 Phase 8 list editor (`eto/editor.py`) is unchanged and reachable from its "List editor..." button.
