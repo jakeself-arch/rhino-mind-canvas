@@ -378,7 +378,7 @@ def undo_pages(doc, ids):
     ids = list(ids)
 
     def flip(sender, e):
-        d, st = e.Document, _state()
+        d, st = getattr(e, "Document", None) or doc, _state()
         n = d.RuntimeSerialNumber
         waiting = st.close.get(n, [])
         if any(i in waiting for i in ids):                  # undone and redone before the layouts were closed
