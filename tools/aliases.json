@@ -27,5 +27,6 @@
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",
   "DM": "MCDress",
-  "VH": "MCHandles"
+  "VH": "MCHandles",
+  "GU": "MCGetUpdates"
 }

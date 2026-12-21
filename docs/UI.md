@@ -17,6 +17,7 @@ table, and what it changes goes through the same engine calls as the MC commands
 | `launch.py`, `shell.py` | Starting and stopping tools; turning the UI on and off, models opening and closing |
 | `cmd/chain.py`, `cmd/drawarea.py` | Drawing lines and areas in tools that stay on |
 | `remove.py` | Deleting assemblies completely |
+| `updater.py`, `eto/updates.py` | Versions: `docs/UPDATES.md` |
 | `eto/workspace.py`, `eto/toolbar.py`, `eto/search.py`, `eto/kit.py` | The panel, the toolbar, the search box and their drawn controls |
 
 ## Adding another kind of object (cabinets, trim, ...)

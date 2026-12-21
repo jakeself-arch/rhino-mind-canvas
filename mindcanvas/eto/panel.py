@@ -301,7 +301,7 @@ class MindCanvasPanel(object):
 
     def open_folder(self):
         import System
-        System.Diagnostics.Process.Start("explorer.exe", library.LIBRARY_DIR)
+        library.open_folder()
 
     def show(self):
         self.form.Owner = w.owner()

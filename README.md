@@ -7,10 +7,11 @@ shingle courses, fascia and gutters — on material layers with section hatches,
 section drawings.
 
 ## Install (once)
-1. Open Rhino 8.
-2. Run `_RunPythonScript` and choose `tools/install.py` in this folder.
-   This registers the `MC...` commands as Rhino aliases, plus short names (`W` wall, `I` properties, ...)
-   and Ctrl+K for the command search. Re-run it if new commands are added.
+1. Download [install_rhino_mind.py](https://github.com/jakeself-arch/rhino-mind-canvas/blob/test-version/tools/install_rhino_mind.py) (the download
+   button is at the top right of the file).
+2. Open Rhino 8, run `_RunPythonScript` and pick that file. After this **`MCGetUpdates`** (type `GU`) gets new versions, says what
+   changed and goes back: see [docs/UPDATES.md](docs/UPDATES.md). To run the plugin from a project folder instead, pick
+   `tools/install.py` in that folder.
 3. In each model, run **`MCSetup`** once. It tightens the model tolerance to 0.001"
    (thin layers such as a 1/32" membrane disappear at Rhino's default 0.01 ft), turns on
    live update and opens the UI.
@@ -105,6 +106,8 @@ section drawings.
 | `MCHandles` | Viewport drag handles and hover labels on / off. Options: Handles, Labels, SnapHead |
 | `MCAssemblyLayers` | A layer per assembly under *MC Assemblies*; geometry drawn or moved onto one becomes that assembly. Option: Watch |
 | `MCDress` | Dress massing solids (one story each) with walls, and floors where they stack. Options: Wall, Floor, GroundFloor |
+| `MCGetUpdates` | The version you are running, a newer one with one click, what changed, and the way back (`docs/UPDATES.md`) |
+| `MCTest` | Every check that needs Rhino, in a new, empty model; copies a report |
 | `MCSetup` | Prepare the model (tolerance, driver layer, live update, the UI, assembly-layer watching on) |
 | `MCWall` | Select curves (or `Draw`, which shows the wall's band as you pick points) to make walls of the current wall assembly (`Assembly` changes it). Options: Height, Location line, Flip, Detail level |
 | `MCEdit` | Change height, base offset, location line, flip or detail level of selected walls |

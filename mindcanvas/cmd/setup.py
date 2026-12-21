@@ -6,6 +6,11 @@ from . import ui
 
 def run():
     doc = ui.doc()
+    try:
+        from .. import updater
+        ui.say("Rhino Mind Canvas: {} is running (MCGetUpdates gets a newer one).".format(updater.running()["label"]))
+    except Exception as ex:
+        print("Mind Canvas version: {}".format(ex))
     engine.setup_document(doc)
     ui.say("Mind Canvas: absolute tolerance set to {:.6g} {} (= 0.001\").".format(
         doc.ModelAbsoluteTolerance, doc.ModelUnitSystem))

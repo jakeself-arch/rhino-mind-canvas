@@ -18,7 +18,7 @@ import Eto.Forms as forms
 import Rhino
 import scriptcontext
 
-from .. import launch, library, meta, props, runs, safe, selection, styles, theme, timing, units, wallnet
+from .. import launch, library, meta, props, runs, safe, selection, styles, theme, timing, units, updater, wallnet
 from . import kit
 from . import widgets as w
 
@@ -378,6 +378,9 @@ class Nothing(object):
             self.rows.append((ks, c))
         parts.append(kit.row((kit.Button("Styles", lambda: panel.show("styles")).control, True),
                              (kit.Button("Search", lambda: launch.command("MCSearch"), tip="Ctrl K").control, True)))
+        parts.append(kit.divider())
+        self.version = kit.label("", "note", "color.text.muted")
+        parts.append(kit.row((self.version, True), kit.Button("Updates", lambda: launch.command("MCGetUpdates"), 96, "Get a newer version or go back").control))
         self.control = kit.stack(*parts)
 
     def activate(self, ks, name):
@@ -387,6 +390,9 @@ class Nothing(object):
     def refresh(self):
         for ks, c in self.rows:
             c.set([(n, n) for n in ks.names(self.panel.lib)], ks.active(_doc(), self.panel.lib))
+        if not self.version.Text:
+            v = (updater.running() or {}).get("version")
+            self.version.Text = "Version {}".format(v) if v else "Version unknown"
 
 
 # -- the Styles tab ----------------------------------------------------------------------------------------------------

@@ -67,6 +67,9 @@ COMMANDS = TOOLBAR[1:] + [
     Command("Palette", "PA", "MCPalette", "Pick assemblies by their picture.", words="library tiles"),
     Command("Set up this model", "", "MCSetup", "Tolerance, live updates and the UI for this model.", words="start tolerance install"),
     Command("Rhino Mind on or off", "", "MCUI", "Show or hide the toolbar, panel and viewport tools.", words="ui toolbar hide show"),
+    Command("Updates and version", "GU", "MCGetUpdates", "See the version you are running, get a newer one or go back.",
+            words="install upgrade latest new version download"),
+    Command("Test this version", "", "MCTest", "Run every check in a new, empty model and copy the report.", words="check self test report"),
     Command("Timing log", "", "MCTiming", "Record how long tools, edits and rebuilds take.", words="speed slow performance"),
 ]
 HIDDEN = ("MCActions", "MCSearch")          # they open the menus themselves
