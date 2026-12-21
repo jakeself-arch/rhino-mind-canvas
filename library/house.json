@@ -6,13 +6,15 @@
     "max_stories": 3,
     "first_floor": 0,
     "grade": "-0'-8\"",
-    "wall_height": "9'-1 1/8\"",
-    "wall_heights": {}
+    "ceiling": "10'",
+    "ceilings": {},
+    "finish_floor": "1/2",
+    "ceiling_choices": ["10'", "12'"]
   },
 
   "current_styles": {
     "wall": "Ext - 2x6 Wood, Fiber Cement",
-    "floor": "Floor - 11-7/8\" I-Joist, OSB",
+    "floor": "Floor - 18\" Open Web Truss, OSB",
     "roof": "Roof - Asphalt Shingle / 2x8 Rafters, Vented Attic",
     "stair": "Stair - Open Wood Treads"
   },

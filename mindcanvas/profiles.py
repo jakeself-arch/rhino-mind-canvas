@@ -12,6 +12,7 @@ Types:
     angle   a (leg along X), b (leg along Y), t - corner at origin
     tube    width, depth, t                  - hollow rectangle (two loops)
     i_joist width, depth, flange, web        - I-section (flanges along X)
+    truss   width, depth, chord, web, panel  - an open web truss; its outline here, its members in floors/truss.py
     custom  points [[x, y], ...]             - any closed outline (inches), or
             loops [[[x, y], ...], ...]       - outer outline first, then holes (MCProfileCapture)
 
@@ -97,6 +98,7 @@ BUILDERS = {
     "angle": angle,
     "tube": tube,
     "i_joist": i_joist,
+    "truss": rect,
     "custom": custom,
 }
 

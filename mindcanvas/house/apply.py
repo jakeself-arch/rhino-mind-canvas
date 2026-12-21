@@ -289,24 +289,25 @@ def run(doc, lib, cfg, choices=None, restore=False, before=None):
               lambda d, want: views.make_one(d, vp, want))
     views.update_cuts(doc, led, s.views)
 
-    if led.made.get("start") is None:
-        _starting_choices(doc, s, fresh)
-        led.note("start", True, True)
+    _current_styles(doc, led, s)
+    if fresh:
+        d = doc.DimStyles.FindName(s.current_dimension)
+        if d is not None:
+            doc.DimStyles.SetCurrent(d.Index, True)
     _put_text(doc, LEDGER, led.text())
     rep.spec, rep.fresh = s, fresh
     return rep
 
 
-def _starting_choices(doc, s, fresh):
-    """The current assemblies and dimension style, once; what the file already chose stays."""
+def _current_styles(doc, led, s):
+    """What the next wall, floor, roof and stair are made of. A style picked by hand stays; the truss picked in MCHouse
+    becomes the next floor as long as the one before it is still the starter's."""
     from ..cmd import ui
     for kind, name in s.styles.items():
-        if not doc.Strings.GetValue(ui.DOC_SECTION, "current." + kind):
+        key, have = "style:" + kind, doc.Strings.GetValue(ui.DOC_SECTION, "current." + kind) or None
+        if led.step(key, name, {"name": have} if have else None) in (ledger.ADD, ledger.UPDATE):
             ui.set_current_assembly(kind, name, doc)
-    if fresh:
-        d = doc.DimStyles.FindName(s.current_dimension)
-        if d is not None:
-            doc.DimStyles.SetCurrent(d.Index, True)
+            led.note(key, name, {"name": name})
 
 
 def scaling_off(doc):

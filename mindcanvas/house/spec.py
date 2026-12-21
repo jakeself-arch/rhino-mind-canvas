@@ -2,7 +2,8 @@
 inches, no Rhino. apply.py puts it into a document; tests/offline/test_house.py checks it.
 
     config()                    the values (library/house.json <- zz_user_house.json in the user's own library folder)
-    make(cfg, lib, choices)     -> Spec. choices: what one file changed ("stories", "walls", "grade", "floor")
+    make(cfg, lib, choices)     -> Spec. choices: what one file changed ("stories", "ceiling", "ceilings", "grade",
+                                "floor")
 """
 
 import copy
@@ -15,7 +16,7 @@ from .. import library, units
 FILE = "house.json"
 USER_FILE = "zz_user_house.json"
 FRAMED = ("joists", "framing")
-MAX_WALL_IN, MIN_WALL_IN = 40 * 12.0, 12.0
+MAX_CEILING_IN, MIN_CEILING_IN = 40 * 12.0, 72.0
 
 
 class SpecError(Exception):
@@ -58,6 +59,8 @@ def keep(changes, directory=None):
         os.makedirs(folder)
     path = os.path.join(folder, USER_FILE)
     data = merge(_read(path) if os.path.exists(path) else {}, changes)
+    if "ceiling" in changes.get("levels", {}):          # one height for all: earlier ones for single levels are over
+        data["levels"]["ceilings"] = dict(changes["levels"].get("ceilings") or {})
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
@@ -106,11 +109,39 @@ def framed_floors(lib):
             if any(lib.resolve_layer(l).get("component") in FRAMED for l in lib.assembly(n).get("layers") or [])]
 
 
-def _wall(cfg, choices, n):
-    walls = merge(cfg["levels"].get("wall_heights") or {}, choices.get("walls") or {})
-    h = inches(walls.get(str(n), cfg["levels"]["wall_height"]), "Wall height of level {}".format(n))
-    if not MIN_WALL_IN <= h <= MAX_WALL_IN:
-        raise SpecError("The walls of level {} would be {} high. Use 1' to 40'.".format(n, show(h)))
+def trusses(lib):
+    """[(depth in inches, floor style)] of the open web truss floors, shallow to deep."""
+    out = []
+    for name in framed_floors(lib):
+        for layer in lib.assembly(name).get("layers") or []:
+            layer = lib.resolve_layer(layer)
+            if layer.get("component") in FRAMED and (layer.get("options") or {}).get("system") == "truss":
+                out.append((units.parse_length(layer.get("thickness", 0)), name))
+    return sorted(out)
+
+
+def ceiling_board(lib, name):
+    """What hangs under the framing of a floor style."""
+    total, under = 0.0, False
+    for layer in lib.assembly(name).get("layers") or []:
+        layer = lib.resolve_layer(layer)
+        if under:
+            total += units.parse_length(layer.get("thickness", 0))
+        under = under or layer.get("component") in FRAMED
+    return total
+
+
+def _ceiling(cfg, choices, n):
+    """Clear height of level n: this file's own for that level, this file's for all, then the values file's."""
+    c, key = cfg["levels"], str(n)
+    one = (choices.get("ceilings") or {}).get(key)
+    if one is None:
+        one = choices.get("ceiling")
+    if one is None:
+        one = (c.get("ceilings") or {}).get(key, c["ceiling"])
+    h = inches(one, "Ceiling height of level {}".format(n))
+    if not MIN_CEILING_IN <= h <= MAX_CEILING_IN:
+        raise SpecError("The ceiling of level {} would be {} high. Use 6' to 40'.".format(n, show(h)))
     return h
 
 
@@ -122,13 +153,17 @@ def make_levels(cfg, lib, choices):
     z = inches(c["first_floor"], "First floor")
     grade = inches(choices.get("grade", c["grade"]), "Grade")
     floor = choices.get("floor") or cfg["current_styles"]["floor"]
+    if floor not in lib.assemblies("floor"):
+        raise SpecError("There is no floor style called {}.".format(floor))
+    depth = floor_depth(lib, floor)
+    # a level is the top of the subfloor; its walls carry the plate above the finish floor, the clear height and the board
+    around = inches(c.get("finish_floor", 0), "Finish floor") + ceiling_board(lib, floor)
     out = [{"name": "Grade", "z": z + grade, "wall": None}]
     for n in range(1, stories + 1):
-        h = _wall(cfg, choices, n)
-        out.append({"name": "Level {}".format(n), "z": z, "wall": h})
-        z += h
-        if n < stories:
-            z += floor_depth(lib, floor)
+        ceiling = _ceiling(cfg, choices, n)
+        h = round(ceiling + around, 5)
+        out.append({"name": "Level {}".format(n), "z": z, "wall": h, "ceiling": ceiling})
+        z += h + (depth if n < stories else 0.0)
     out.append({"name": "Roof plate", "z": z, "wall": None})
     for l in out:
         l["z"] = round(l["z"], 5)
@@ -232,7 +267,7 @@ def make(cfg, lib, choices=None):
     if cfg["cut_layer"] not in known:
         raise SpecError("The cut planes' layer {} isn't in the list.".format(cfg["cut_layer"]))
     s.styles, s.missing = {}, []
-    for kind, name in cfg["current_styles"].items():
+    for kind, name in dict(cfg["current_styles"], **({"floor": s.choices["floor"]} if s.choices.get("floor") else {})).items():
         if name in lib.assemblies(kind):
             s.styles[kind] = name
         else:

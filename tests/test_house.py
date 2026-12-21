@@ -17,7 +17,7 @@ import time
 
 import Rhino
 
-from mindcanvas import engine, house, library
+from mindcanvas import engine, house, library, live, meta
 from mindcanvas.house import apply, spec, views
 
 G = Rhino.Geometry
@@ -43,6 +43,36 @@ def _wall(doc, lib, pts, height):
     crv = G.PolylineCurve([G.Point3d(x, y, z) for x, y, z in pts])
     return engine.create(doc, doc.Objects.FindId(doc.Objects.Add(crv, a)), spec.config()["current_styles"]["wall"],
                          {"height": height, "lod": "schematic"}, lib)
+
+
+def truss_floors(doc, lib, levels):
+    """Every truss depth, one house; the starter's own stays in the model, on the walls of Level 1."""
+    one, two = levels[1:3]
+    for depth, name in reversed(spec.trusses(lib)):
+        z = one["z"] / 12.0
+        crv = G.PolylineCurve([G.Point3d(x, y, z) for x, y in ((0, 0), (0, 24), (36, 24), (36, 0), (0, 0))])
+        t = time.time()
+        r = engine.create(doc, doc.Objects.FindId(doc.Objects.Add(crv, Rhino.DocObjects.ObjectAttributes())), name,
+                          {"base_offset": one["wall"]}, lib)
+        took, parts = time.time() - t, meta.parts_of(doc, r.driver_id)
+        joists = [o for o in parts if meta.get(o, meta.ROLE) == "joist"]
+        defs = dict((o.InstanceDefinition.Index, o.InstanceDefinition) for o in joists)
+        solids = [m.Geometry for d in defs.values() for m in d.GetObjects()]
+        check(not r.warnings, "{}: no warnings {}".format(name, r.warnings or ""))
+        check(len(joists) == 17 and len(solids) == 5 * len(defs), "{:g} in: 17 trusses at 24 in, 5 solids each ({}, {})".format(
+            depth, len(joists), len(solids)))
+        check(all(isinstance(g, G.Brep) and g.IsValid and g.IsSolid for g in solids), "{:g} in: closed solids".format(depth))
+        box = G.BoundingBox.Empty
+        for o in parts:
+            box.Union(o.Geometry.GetBoundingBox(True))
+        if depth == spec.trusses(lib)[0][0]:
+            check(near(box.Max.Z * 12, two["z"]), "its top is Level 2 ({:.3f} in, {:.3f} in)".format(box.Max.Z * 12, two["z"]))
+            check(near(box.Min.Z * 12, one["z"] + one["ceiling"] + 0.5), "its ceiling is {} over the finish floor".format(spec.show(one["ceiling"])))
+        else:
+            with live.quiet():
+                for o in parts + [doc.Objects.FindId(r.driver_id)]:
+                    doc.Objects.Delete(o, True)
+        say("{:g} in trusses: {} parts in {:.2f} s".format(depth, len(parts), took))
 
 
 def run(doc, lib=None):
@@ -97,6 +127,7 @@ def run(doc, lib=None):
         check(near(house.wall_height(doc) or 0, l["wall"]), "{}: walls are {}".format(l["name"], spec.show(l["wall"])))
         z = l["z"] / 12.0
         _wall(doc, lib, [(0, 0, z), (0, 24, z), (36, 24, z), (36, 0, z), (0, 0, z)], l["wall"])
+    truss_floors(doc, lib, levels)
     cuts = lambda: [o.Attributes.GetUserString(views.NAME_KEY) for o in views.planes(doc)
                     if any(i == vp.Id for i in o.ClippingPlaneGeometry.ViewportIds())]
     check(cuts() == ["Plan - Level 2"], "only the open plan's cut works in this view ({})".format(cuts()))
@@ -115,9 +146,9 @@ def run(doc, lib=None):
     changed = rep["add"] + rep["update"] + rep["yours"] + rep["gone"] + rep.removed
     check(not changed and not rep.problems, "HS in a file with a house in it changes nothing ({})".format(changed))
 
-    rep = apply.run(doc, lib, cfg, {"walls": {"1": 121.125}})
+    rep = apply.run(doc, lib, cfg, {"ceilings": {"1": 132}})
     cut = views.cut_of(doc, "Plan - Level 2").ClippingPlaneGeometry.Plane.OriginZ * 12
     check(near(house.levels(doc)[2]["z"], levels[2]["z"] + 12) and near(cut, levels[2]["z"] + 12 + 48),
-          "taller walls on Level 1 lift Level 2 and its plan")
+          "a higher ceiling on Level 1 lifts Level 2 and its plan")
     say("{} checks failed".format(len(FAILS)))
     return not FAILS

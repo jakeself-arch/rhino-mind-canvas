@@ -32,7 +32,7 @@ def _wall_systems(lib, kind, opts):
 def _joist_systems(lib, kind, opts):
     out = []
     for n, s in sorted(lib.data["framing"].items()):
-        if s.get("use") == "joists":
+        if s.get("use") == "joists" and not (kind == "roof" and s.get("floors_only")):
             out.append(n[:-len("_joists")] if n.endswith("_joists") else n)
     return out
 
@@ -66,7 +66,7 @@ def _stud_family(lib, kind, opts):
 def _joist_family(lib, kind, opts):
     sysd = joist_system(lib, opts)
     fams = [sysd.get("family") or "lumber"]
-    if sysd.get("type") != "metal":
+    if sysd.get("type") != "metal" and not sysd.get("floors_only"):
         fams += ["i_joist", "lumber_deep"]
     return fams
 

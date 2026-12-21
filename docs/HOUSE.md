@@ -15,16 +15,30 @@ Every value sits in `library/house.json`. The last column is its name there.
 | **Units** | Feet, shown as feet and inches to 1/16". Tolerance 0.001" from `MCSetup` | `units` |
 | **Stories** | 2 | `levels.stories` |
 | **Grade** | 8" below the first floor | `levels.grade` |
-| **Walls** | 9'-1 1/8" on both floors: precut 104 5/8" studs and three plates | `levels.wall_height` |
+| **Ceilings** | 10' on every floor. 12' is one click away | `levels.ceiling` |
+| **Finish floor** | 1/2" allowed on top of the subfloor or slab. It is an allowance and isn't drawn | `levels.finish_floor` |
 | **Wall style** | Ext - 2x6 Wood, Fiber Cement | `current_styles.wall` |
-| **Floor style** | Floor - 11-7/8" I-Joist, OSB | `current_styles.floor` |
+| **Floor style** | Floor - 18" Open Web Truss, OSB. 20", 22" and 24" are one click away | `current_styles.floor` |
 | **Roof style** | Roof - Asphalt Shingle / 2x8 Rafters, Vented Attic | `current_styles.roof` |
 | **Stair style** | Stair - Open Wood Treads | `current_styles.stair` |
 | **Dimensions** | 1/8", 1/4" (in use), 1/2" and 1-1/2" scale, and one for the sheet. Arial, 3/32" text, ticks, text above the line, feet and inches to 1/16" | `dimensions` |
 | **Views** | Aimed at a 60' x 40' house around the origin, then at your model once there is one. Plans cut 4' up | `views` |
 
-**Levels.** Grade -0'-8", Level 1 0'-0", Level 2 10'-1 23/32", Roof plate 19'-2 27/32". Level 2 is the wall height, the
-11-7/8" joists and the 23/32" subfloor, so an upper floor built on the walls below lands exactly on it.
+**Heights.** You give the ceiling height and the truss depth, and the rest follows:
+
+- **Wall height:** the ceiling, the 1/2" finish floor and the 5/8" board under the trusses. 10' ceilings make 10'-1 1/8" walls.
+- **Next level:** the walls, the trusses and the 23/32" subfloor. A level is the top of the subfloor.
+
+| Ceilings | Trusses | Walls | Level 2 | Roof plate |
+|---|---|---|---|---|
+| 10' | 18" | 10'-1 1/8" | 11'-7 27/32" | 21'-8 31/32" |
+| 10' | 24" | 10'-1 1/8" | 12'-1 27/32" | 22'-2 31/32" |
+| 12' | 18" | 12'-1 1/8" | 13'-7 27/32" | 25'-8 31/32" |
+| 12' | 24" | 12'-1 1/8" | 14'-1 27/32" | 26'-2 31/32" |
+
+![Sections with 10' ceilings and 18" trusses, and with 12' ceilings and 24" trusses](captures/house_heights.png)
+
+The top floor comes out 1/8" higher than you asked for, because the attic roof style has a 1/2" ceiling board.
 
 **Views.** Plan - Level 1, Plan - Level 2, Plan - Roof. Elevation - North, South, East, West. Section - A looks north and
 Section - B looks west. 3D. All but 3D use the `MC Section` display, in black.
@@ -41,16 +55,22 @@ Section - B looks west. 3D. All but 3D use the `MC Section` display, in black.
 | Site > Planting | 0.13 | Annotation > Notes | 0.18 |
 | Reference (does not print) | | Cut planes (does not print) | |
 
-**Two new styles in the library:** `Floor - Slab on Grade, 4"`, with its top on the level you draw at, and
-`Int - 2x6 Wood Partition`.
+**New styles in the library:**
+
+- `Floor - 18" Open Web Truss, OSB`, and the same at 20", 22" and 24". Trusses are 24" apart, made of 2x4 chords and webs lying flat, with
+  a rim board around them. A section shows the webs. Each truss is five simple solids and trusses of one length share them, so the
+  model stays light. Dragging the layer deeper in the style editor picks the next depth.
+- `Floor - Slab on Grade, 4"`, with its top on the level you draw at.
+- `Int - 2x6 Wood Partition`.
 
 Nothing here comes from a building code or a climate table. Insulation and structure are the plugin's usual layers.
-Check them for the house and the place.
+Check them for the house and the place. The truss maker sizes the trusses, so there is no span check on them.
 
 ## Change it
 
-- **For one house:** `HS`, then Stories, WallHeight, Grade or UpperFloor. `9` means 9'-0"; `9'-1 1/8"` works too. The levels and
-  plans follow. Walls you already built stay as they are.
+- **For one house:** `HS`, then click Ceilings (10ft, 12ft or Other), FloorTruss (18in to 24in, or Other for another floor style), Stories
+  or Grade. OneCeiling sets a single level. When you type a height, `11` means 11'-0" and `10'-6"` works too. Wall heights, levels
+  and plans follow. Walls you already built stay as they are.
 - **For every house:** set the heights in `HS` and click KeepHeights. For anything else, make a file `zz_user_house.json`
   with only the values you want to change in your own library folder (`MCLibrary` opens it). Updates never touch that file. This one starts with a brick veneer wall and 1/8" text:
 
@@ -92,10 +112,11 @@ This has passed its checks outside Rhino. It has never run in Rhino.
    anything says FAIL or LOOK, paste the report into the chat.
 3. Open another new model. Type `HS`, Enter, Enter. Check the layers, Named Views, and the dimension styles.
 4. Press Ctrl+Z once. The levels, views, layers and dimension styles should all be gone and the units back. Press Ctrl+Y: they return.
-5. `VW` > Level1. Draw a closed 36' x 24' wall with `W` (`WA` without the new UI). It should be 9'-1 1/8" tall. `VW` > Level2 and draw the same walls again: they
-   should start at 10'-1 23/32".
-6. `VW` > SectionA. Rotate its plane a quarter turn, then `VW` > SectionA again. The view should turn with it.
-7. Put one dimension on the plan at the 1/4" style. On a layout with a 1/4" = 1'-0" detail, its text should measure 3/32".
-8. New empty model, `HS` > SaveTemplate. File > New should list Rhino Mind House, and the new file should have the levels and views.
-9. Open a copy of a real project and run `HS`. Your layers, views and units should be as they were, and the command line lists
+5. `VW` > Level1. Draw a closed 36' x 24' wall with `W` (`WA` without the new UI). It should be 10'-1 1/8" tall. `VW` > Level2 and draw the same
+   walls again: they should start at 11'-7 27/32". With the new UI, `FL` and a click inside puts the 18" trusses right under them.
+6. `VW` > SectionA, and SectionB. One of them should show the truss webs. Go back to SectionA and rotate its plane a quarter turn, then `VW` > SectionA again. The view should turn with it.
+7. `HS` > Ceilings=12ft, FloorTruss=24in, Enter. Level 2 should move to 14'-1 27/32" and its plan with it.
+8. Put one dimension on the plan at the 1/4" style. On a layout with a 1/4" = 1'-0" detail, its text should measure 3/32".
+9. New empty model, `HS` > SaveTemplate. File > New should list Rhino Mind House, and the new file should have the levels and views.
+10. Open a copy of a real project and run `HS`. Your layers, views and units should be as they were, and the command line lists
    what it left alone.

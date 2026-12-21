@@ -1,5 +1,5 @@
 {
-  "_comment": "Floor + roof members (inches). Lumber at actual size (2x4..2x12 live in framing.json / openings.json). Boards (family 'board') are trim stock. I-joists: type i_joist (width = flange width, flange = flange thickness, web = web thickness). Metal joists: C-sections with 2\" flanges and 5/8\" lips (family metal_joist, also used as metal rafters); joist tracks wrap them (family joist_track). Metal deck: type deck (depth = rib height, pitch = rib spacing, bottom = low flute width, top = high flange width, t = sheet thickness) - read by the floor 'deck' layer, not drawn as a profile. Rim boards: family rim_board.",
+  "_comment": "Floor + roof members (inches). Lumber at actual size (2x4..2x12 live in framing.json / openings.json). Boards (family 'board') are trim stock. I-joists: type i_joist (width = flange width, flange = flange thickness, web = web thickness). Metal joists: C-sections with 2\" flanges and 5/8\" lips (family metal_joist, also used as metal rafters); joist tracks wrap them (family joist_track). Metal deck: type deck (depth = rib height, pitch = rib spacing, bottom = low flute width, top = high flange width, t = sheet thickness) - read by the floor 'deck' layer, not drawn as a profile. Rim boards: family rim_board. Open web floor trusses: type truss (2x4s lying flat: width across the truss, chord and web = their thickness, panel = greatest distance between the points where webs meet a chord).",
 
   "2x2":  {"type": "rect", "width": 1.5, "depth": 1.5,  "family": "board"},
   "1x4":  {"type": "rect", "width": 0.75, "depth": 3.5,  "family": "board"},
@@ -15,6 +15,16 @@
   "1-1/8\" x 9-1/2\" Rim Board":  {"type": "rect", "width": "1-1/8", "depth": "9-1/2",  "family": "rim_board", "nominal": 10, "material": "Engineered Rim Board"},
   "1-1/8\" x 11-7/8\" Rim Board": {"type": "rect", "width": "1-1/8", "depth": "11-7/8", "family": "rim_board", "nominal": 12, "material": "Engineered Rim Board"},
   "1-1/8\" x 14\" Rim Board":     {"type": "rect", "width": "1-1/8", "depth": 14,       "family": "rim_board", "nominal": 14, "material": "Engineered Rim Board"},
+
+  "1-1/8\" x 18\" Rim Board":     {"type": "rect", "width": "1-1/8", "depth": 18,       "family": "rim_board", "nominal": 18, "material": "Engineered Rim Board"},
+  "1-1/8\" x 20\" Rim Board":     {"type": "rect", "width": "1-1/8", "depth": 20,       "family": "rim_board", "nominal": 20, "material": "Engineered Rim Board"},
+  "1-1/8\" x 22\" Rim Board":     {"type": "rect", "width": "1-1/8", "depth": 22,       "family": "rim_board", "nominal": 22, "material": "Engineered Rim Board"},
+  "1-1/8\" x 24\" Rim Board":     {"type": "rect", "width": "1-1/8", "depth": 24,       "family": "rim_board", "nominal": 24, "material": "Engineered Rim Board"},
+
+  "18\" Open Web Truss": {"type": "truss", "depth": 18, "width": "3-1/2", "chord": "1-1/2", "web": "1-1/2", "panel": 30, "family": "open_web", "nominal": 18, "material": "Wood Framing"},
+  "20\" Open Web Truss": {"type": "truss", "depth": 20, "width": "3-1/2", "chord": "1-1/2", "web": "1-1/2", "panel": 30, "family": "open_web", "nominal": 20, "material": "Wood Framing"},
+  "22\" Open Web Truss": {"type": "truss", "depth": 22, "width": "3-1/2", "chord": "1-1/2", "web": "1-1/2", "panel": 30, "family": "open_web", "nominal": 22, "material": "Wood Framing"},
+  "24\" Open Web Truss": {"type": "truss", "depth": 24, "width": "3-1/2", "chord": "1-1/2", "web": "1-1/2", "panel": 30, "family": "open_web", "nominal": 24, "material": "Wood Framing"},
 
   "6\" Metal Joist, 16 ga":  {"type": "c_stud", "depth": 6,  "flange": 2, "lip": "5/8", "t": 0.0566, "family": "metal_joist", "nominal": 6,  "gauge": 16},
   "8\" Metal Joist, 16 ga":  {"type": "c_stud", "depth": 8,  "flange": 2, "lip": "5/8", "t": 0.0566, "family": "metal_joist", "nominal": 8,  "gauge": 16},

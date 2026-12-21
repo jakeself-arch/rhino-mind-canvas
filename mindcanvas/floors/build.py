@@ -16,6 +16,7 @@ from .. import geo, hgeo, profiles, units
 from ..components import framing as wallframing
 from ..components.base import Part
 from . import joists as jmod
+from . import truss
 
 G = Rhino.Geometry
 
@@ -100,7 +101,25 @@ def _rim(ctx, lay):
     return out
 
 
+def _truss_block(ctx, lay, L_in):
+    p = lay.joist
+    name = "MC Truss {} [{}] L{:.4f}".format(lay.joist_name.replace('"', "in"),
+                                             "x".join("{:g}".format(v) for v in truss.sizes(p).values()), L_in)
+    s, hw = ctx.s, 0.5 * lay.w
+    solids = [hgeo.prism_xz([(x * s, z * s) for x, z in poly], -hw, hw, ctx.tol) for _, poly in truss.members(L_in, p)]
+    return ctx.block(name, [b for b in solids if b is not None], lay.material)
+
+
 def _joists(ctx, lay):
+    if lay.joist.get("type") == "truss":
+        member, blocks, out = lay.name("joist", lay.joist_name), {}, []
+        for y, x0, x1 in lay.joists:
+            L_in = round((x1 - x0) / ctx.s, 4)
+            if L_in not in blocks:
+                blocks[L_in] = _truss_block(ctx, lay, L_in)
+            out.append(Part(material=lay.material, role="joist", block=blocks[L_in], extra={"length": L_in, "member": member},
+                            xform=lay.frame.placed(y, x0) * G.Transform.Translation(0, 0, lay.z0)))
+        return out
     loops = profiles.build(lay.joist, ctx.s)
     zc = lay.z0 + lay.t + 0.5 * lay.D
     plane = G.Plane(G.Point3d(0, 0, 0), G.Vector3d.YAxis, G.Vector3d.ZAxis)   # extrudes along +x

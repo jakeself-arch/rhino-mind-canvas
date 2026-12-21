@@ -1,5 +1,5 @@
 {
-  "_comment": "Joist / rafter systems for floors and roofs ('use': 'joists' keeps them out of MCFraming's wall list). A floor or roof framing layer says \"system\": \"wood\" | \"metal\"; the engine looks for '<system>_joists' first, so swapping wood <-> metal is the same one-line option as for walls. family: member profile family (picked by the layer thickness, or the layer's 'joist' / 'rafter' option names one); track_family: metal rim / sub-fascia track; rim_plies: wood rim joist plies; blocking_spacing: max distance between blocking / bridging rows (0 = none); strap: metal bridging strap profile; ridge_family: ridge member family (deeper than the rafter). max_span: typical maximum joist span per profile (floor, 40 psf live, 16\" o.c.) - only used for a warning. names: member labels written to parts.",
+  "_comment": "Joist / rafter systems for floors and roofs ('use': 'joists' keeps them out of MCFraming's wall list). A floor or roof framing layer says \"system\": \"wood\" | \"metal\"; the engine looks for '<system>_joists' first, so swapping wood <-> metal is the same one-line option as for walls. family: member profile family (picked by the layer thickness, or the layer's 'joist' / 'rafter' option names one); track_family: metal rim / sub-fascia track; rim_plies: wood rim joist plies; blocking_spacing: max distance between blocking / bridging rows (0 = none); strap: metal bridging strap profile; ridge_family: ridge member family (deeper than the rafter). truss_joists (\"system\": \"truss\") are floor trusses: the maker sizes them, so they carry no span table; rim_family: the rim is the board of that family as deep as the joist. max_span: typical maximum joist span per profile (floor, 40 psf live, 16\" o.c.) - only used for a warning. names: member labels written to parts.",
 
   "wood_joists": {
     "use": "joists",
@@ -58,6 +58,25 @@
       "lookout": "{profile} Outrigger",
       "subfascia": "{profile} Rim Track",
       "bird_block": "{profile} Blocking"
+    }
+  },
+
+  "truss_joists": {
+    "use": "joists",
+    "type": "wood",
+    "floors_only": true,
+    "label": "Open web floor trusses (wood chords and webs)",
+    "material": "Wood Framing",
+    "family": "open_web",
+    "rim_family": "rim_board",
+    "spacing": 24,
+    "rim_plies": 1,
+    "blocking": false,
+    "blocking_spacing": 0,
+    "names": {
+      "joist": "{profile}",
+      "rim": "{profile}",
+      "blocking": "{profile} Blocking"
     }
   }
 }
