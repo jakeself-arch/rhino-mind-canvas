@@ -221,6 +221,17 @@ def _members(p, lay, b):
             rx2, ry2 = to_xy(c + web / 2, v1 - fl)
             p.rect(wood, min(rx, rx2), min(ry, ry2), abs(rx2 - rx), abs(ry2 - ry))
             p.frame(ink, min(rx, rx2), min(ry, ry2), abs(rx2 - rx), abs(ry2 - ry))
+        elif typ == "truss":            # cut across: the chords, with a web behind them
+            fl, wood = max(3.0, units.parse_length(prof.get("chord", "1-1/2")) * sc), _tint((214, 178, 120), 0.6)
+            for (fa, fb) in ((v0, v0 + fl), (v1 - fl, v1)):
+                rx, ry = to_xy(a, fa)
+                rx2, ry2 = to_xy(z, fb)
+                p.rect(wood, min(rx, rx2), min(ry, ry2), abs(rx2 - rx), abs(ry2 - ry))
+                p.frame(ink, min(rx, rx2), min(ry, ry2), abs(rx2 - rx), abs(ry2 - ry))
+            for u in (a, z):
+                rx, ry = to_xy(u, v0 + fl)
+                rx2, ry2 = to_xy(u, v1 - fl)
+                p.line(ink, rx, ry, rx2, ry2)
         else:
             rx, ry = to_xy(a, v0)
             rx2, ry2 = to_xy(z, v1)

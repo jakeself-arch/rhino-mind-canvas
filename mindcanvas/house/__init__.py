@@ -12,13 +12,14 @@ wall_height(doc) is what other tools need: the wall height of the level being dr
 import json
 
 SECTION = "mindcanvas"
-LEVELS = "levels"           # document text: [{"name", "z", "wall"}], inches, bottom to top
+LEVELS = "levels"           # document text: [{"name", "z", "wall", "ceiling"}], inches, bottom to top
 LEDGER = "house"            # document text: see ledger.py
 NEAR_IN = 0.5
 
 
 def levels(doc):
-    """[{"name", "z", "wall"}] of a file set up with MCHouse (inches; wall None: no walls stand on it)."""
+    """[{"name", "z", "wall", "ceiling"}] of a file set up with MCHouse (inches; wall: the height of its walls, None on
+    the grade and the roof plate; ceiling: the clear height)."""
     raw = doc.Strings.GetValue(SECTION, LEVELS) if doc is not None else None
     try:
         out = json.loads(raw) if isinstance(raw, str) and raw else []

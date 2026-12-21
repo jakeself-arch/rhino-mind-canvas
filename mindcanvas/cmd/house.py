@@ -2,7 +2,11 @@
 
 HS, Enter is all it takes. It works in a new file and in one you already work in, it runs MCSetup first, and one Undo
 takes it back. Run it again any time: what you made or changed yourself stays as it is. Options:
-    Stories, WallHeight (of one level), Grade, UpperFloor     the heights of this file; the levels and plans follow
+    Stories         1 to 3
+    Ceilings        10' or 12' on every level, or Other to type a height; OneCeiling sets a single level
+    FloorTruss      depth of the open web floor trusses, or Other for another floor style
+    Grade           the ground, from the first floor
+                    Wall heights, levels and plans follow all four.
     KeepHeights     use these heights for the next houses too (zz_user_house.json)
     Restore         bring back views, layers or styles of the starter that you deleted
     SaveTemplate    save the empty file as Rhino's template "Rhino Mind House"
@@ -35,25 +39,36 @@ def _ask(prompt, default, read):
 
 
 def _heights(s):
-    ui.say("Heights: " + ", ".join("{} {}{}".format(l["name"], spec.show(l["z"]), " (walls {})".format(spec.show(l["wall"])) if l["wall"] else "")
-                                   for l in s.levels))
+    ui.say("Heights: " + ", ".join("{} {}{}".format(
+        l["name"], spec.show(l["z"]), " (ceiling {}, walls {})".format(spec.show(l["ceiling"]), spec.show(l["wall"])) if l["wall"] else "")
+        for l in s.levels))
 
 
-def _wall_height(cfg, lib, choices, s):
+def _one_ceiling(cfg, lib, choices, s):
     floors = [l for l in s.levels if l["wall"]]
     n = 1
     if len(floors) > 1:
         gi = RI.Custom.GetOption()
-        gi.SetCommandPrompt("Wall height of which level")
+        gi.SetCommandPrompt("Ceiling height of which level")
         idx = [gi.AddOption("Level{}".format(i + 1)) for i in range(len(floors))]
         if gi.Get() != RI.GetResult.Option:
             return
         n = idx.index(gi.OptionIndex()) + 1
-    v = _ask("Wall height of level {}".format(n), spec.show(floors[n - 1]["wall"]), spec.typed)
+    v = _ask("Ceiling height of level {}".format(n), spec.show(floors[n - 1]["ceiling"]), spec.typed)
     if v is not None:
-        walls = dict(choices.get("walls") or {})
-        walls[str(n)] = v
-        _try(cfg, lib, choices, walls=walls)
+        _try(cfg, lib, choices, ceilings=dict(choices.get("ceilings") or {}, **{str(n): v}))
+
+
+def _all_ceilings(cfg, lib, choices, v):
+    """One height for every level; levels set on their own follow too."""
+    if v is not None:
+        _try(cfg, lib, choices, ceiling=v, ceilings={})
+
+
+def _feet(v):
+    """120 -> "10ft", 126 -> "10ft6in": what Rhino takes as the value of an option."""
+    ft, rest = divmod(round(v, 4), 12)
+    return "{:g}ft".format(ft) + ("{:g}in".format(rest).replace(".", "p") if rest else "")
 
 
 def _try(cfg, lib, choices, **change):
@@ -71,8 +86,10 @@ def _keep(cfg, choices):
     levels = {}
     if choices.get("stories"):
         levels["stories"] = choices["stories"]
-    if choices.get("walls"):
-        levels["wall_heights"] = dict((k, spec.show(v)) for k, v in choices["walls"].items())
+    if choices.get("ceiling"):
+        levels["ceiling"] = spec.show(choices["ceiling"])
+    if choices.get("ceilings"):
+        levels["ceilings"] = dict((k, spec.show(v)) for k, v in choices["ceilings"].items())
     if "grade" in choices:
         levels["grade"] = spec.show(choices["grade"])
     change = {"levels": levels} if levels else {}
@@ -165,6 +182,8 @@ def run():
         ui.say("The house starter can't be used: {}".format(ex))
         return ui.Result.Failure
     counts = [str(n) for n in range(1, int(cfg["levels"].get("max_stories", 3)) + 1)]
+    usual = [spec.inches(v, "Ceiling height") for v in cfg["levels"].get("ceiling_choices") or []]
+    trusses = spec.trusses(lib)
     while True:
         s = spec.make(cfg, lib, choices)
         _heights(s)
@@ -172,7 +191,14 @@ def run():
         go.SetCommandPrompt("House starter (Enter to set up this file)")
         go.AcceptNothing(True)
         i_stories = ui.add_option_list(go, "Stories", counts, len([l for l in s.levels if l["wall"]]) - 1)
-        i_wall, i_grade, i_floor = go.AddOption("WallHeight"), go.AddOption("Grade"), go.AddOption("UpperFloor")
+        floors, floor = [l for l in s.levels if l["wall"]], choices.get("floor") or cfg["current_styles"]["floor"]
+        now = set(round(l["ceiling"], 4) for l in floors)
+        i_ceil = ui.add_option_list(go, "Ceilings", [_feet(v) for v in usual] + ["Other"],
+                                    next((i for i, v in enumerate(usual) if now == {round(v, 4)}), len(usual)))
+        i_one = go.AddOption("OneCeiling") if len(floors) > 1 else -1
+        i_floor = ui.add_option_list(go, "FloorTruss", ["{:g}in".format(d).replace(".", "p") for d, _ in trusses] + ["Other"],
+                                     next((i for i, t in enumerate(trusses) if t[1] == floor), len(trusses)))
+        i_grade = go.AddOption("Grade")
         i_keep, i_restore, i_template = go.AddOption("KeepHeights"), go.AddOption("Restore"), go.AddOption("SaveTemplate")
         res = go.Get()
         if res == RI.GetResult.Nothing:
@@ -183,16 +209,20 @@ def run():
         i = go.OptionIndex()
         if i == i_stories:
             _try(cfg, lib, choices, stories=go.Option().CurrentListOptionIndex + 1)
-        elif i == i_wall:
-            _wall_height(cfg, lib, choices, s)
+        elif i == i_ceil:
+            k = go.Option().CurrentListOptionIndex
+            _all_ceilings(cfg, lib, choices, usual[k] if k < len(usual) else
+                          _ask("Ceiling height of every level", spec.show(floors[0]["ceiling"]), spec.typed))
+        elif i == i_one:
+            _one_ceiling(cfg, lib, choices, s)
         elif i == i_grade:
             v = _ask("Grade, from the first floor (below is minus)", spec.show(s.levels[0]["z"] - s.levels[1]["z"]), spec.typed)
             if v is not None:
                 _try(cfg, lib, choices, grade=v)
         elif i == i_floor:
-            floors = spec.framed_floors(lib)
-            now = choices.get("floor") or cfg["current_styles"]["floor"]
-            pick = ui.pick_from_list("House starter", "The floor between the stories (it sets the height of the next level)", floors, now)
+            k = go.Option().CurrentListOptionIndex
+            pick = trusses[k][1] if k < len(trusses) else ui.pick_from_list(
+                "House starter", "The floor between the stories (it sets the height of the next level)", spec.framed_floors(lib), floor)
             if pick:
                 _try(cfg, lib, choices, floor=pick)
         elif i == i_keep:

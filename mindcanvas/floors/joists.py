@@ -1,7 +1,7 @@
 """Joist / rafter systems and the joist layout of a floor framing layer.
 
 Layer options (overridable per floor with params["overrides"][<layer name>]; lengths in inches):
-    system            "wood" | "metal" (library/framing/joists.json: '<system>_joists')
+    system            "wood" | "metal" | "truss" (library/framing/joists.json: '<system>_joists')
     joist             member profile (default: the system family's member matching the layer
                       thickness; swapping systems keeps the nominal depth, 2x10 <-> 10")
     gauge             metal: 16 | 14
@@ -152,7 +152,7 @@ class JoistLayout(object):
             self.rim_material = self.material
             self.rim_name = self.track_name or "Joist Track"
         else:
-            rim = o.get("rim")
+            rim = o.get("rim") or self._rim_as_deep(lib, d_in)
             self.rim_profile = lib.profile(rim) if rim else self.joist
             self.rim_name = rim or self.joist_name
             if self.rim_profile.get("type") not in ("rect",):
@@ -169,6 +169,11 @@ class JoistLayout(object):
         self.z0 = band.d_int
         self.z1 = band.d_ext
         self._place()
+
+    def _rim_as_deep(self, lib, depth_in):
+        """The rim of a system that names a rim_family instead of using its joists: the board of the same depth."""
+        fam = self.sys.get("rim_family")
+        return next((n for d, n, _ in _family(lib, fam) if abs(d - depth_in) < FIT_IN), None) if fam else None
 
     def opt(self, key, default=None):
         return self.opts.get(key, self.sys.get(key, default))

@@ -55,11 +55,11 @@ def heights_add_up():
     s = spec.make(cfg, lib)
     z = dict((l["name"], l["z"]) for l in s.levels)
     assert [l["name"] for l in s.levels] == ["Grade", "Level 1", "Level 2", "Roof plate"]
-    assert z["Level 1"] == 0 and near(z["Level 2"], 109.125 + 11.875 + 23.0 / 32) and near(z["Roof plate"], z["Level 2"] + 109.125)
-    one = spec.make(cfg, lib, {"stories": 1, "walls": {"1": "10'-1 1/8\""}, "grade": -18})
-    assert [(l["name"], l["z"]) for l in one.levels] == [("Grade", -18.0), ("Level 1", 0.0), ("Roof plate", 121.125)]
-    three = spec.make(cfg, lib, {"stories": 3, "walls": {"2": 97.125}, "floor": "Floor - 2x10 Wood Joists, Plywood"})
-    assert near(three.levels[2]["z"], 109.125 + 9.25 + 1.5) and near(three.levels[3]["z"] - three.levels[2]["z"], 97.125 + 10.75)
+    assert z["Level 1"] == 0 and near(z["Level 2"], 121.125 + 18 + 23.0 / 32) and near(z["Roof plate"], z["Level 2"] + 121.125)
+    one = spec.make(cfg, lib, {"stories": 1, "ceiling": "12'", "grade": -18})
+    assert [(l["name"], l["z"]) for l in one.levels] == [("Grade", -18.0), ("Level 1", 0.0), ("Roof plate", 145.125)]
+    three = spec.make(cfg, lib, {"stories": 3, "ceilings": {"2": 96}, "floor": "Floor - 2x10 Wood Joists, Plywood"})
+    assert near(three.levels[2]["z"], 121 + 9.25 + 1.5) and near(three.levels[3]["z"] - three.levels[2]["z"], 97 + 10.75), "its board is 1/2 in"
 
 
 def everything_named_is_in_the_library():
@@ -78,8 +78,8 @@ def everything_named_is_in_the_library():
 
 def bad_values_are_refused_with_a_sentence():
     refused(lambda: spec.make(cfg, lib, {"stories": 4}), "1 to 3")
-    refused(lambda: spec.make(cfg, lib, {"walls": {"1": 2}}), "1' to 40'")
-    refused(lambda: spec.make(cfg, lib, {"walls": {"1": "tall"}}), "not a length")
+    refused(lambda: spec.make(cfg, lib, {"ceilings": {"1": 2}}), "6' to 40'")
+    refused(lambda: spec.make(cfg, lib, {"ceiling": "tall"}), "not a length")
     refused(lambda: spec.make(cfg, lib, {"floor": 'Floor - Slab on Grade, 4"'}), "no framing")
     refused(lambda: spec.make(spec.merge(cfg, {"dimensions": {"scales": ["1/3\""]}}), lib), "drawing scale")
     refused(lambda: spec.make(spec.merge(cfg, {"layers": {"A::B": {"color": [0, 0, 0], "print": 0.1}}}), lib), "no parent")
@@ -98,10 +98,12 @@ def your_own_values_lie_over_the_shipped_ones():
     with open(os.path.join(d, spec.FILE), "w") as f:
         json.dump(cfg, f)
     spec.keep({"levels": {"stories": 1}}, d)
-    spec.keep({"levels": {"wall_heights": {"1": "10'"}}}, d)
+    spec.keep({"levels": {"ceilings": {"1": "11'"}}}, d)
     mine = spec.config(d)
-    assert mine["levels"]["stories"] == 1 and mine["levels"]["wall_heights"] == {"1": "10'"} and mine["levels"]["grade"] == cfg["levels"]["grade"]
-    assert spec.make(mine, lib).levels[-1]["z"] == 120.0
+    assert mine["levels"]["stories"] == 1 and mine["levels"]["ceilings"] == {"1": "11'"} and mine["levels"]["grade"] == cfg["levels"]["grade"]
+    assert spec.make(mine, lib).levels[-1]["z"] == 133.125
+    spec.keep({"levels": {"ceiling": "12'"}}, d)
+    assert spec.make(spec.config(d), lib).levels[-1]["z"] == 145.125, "one height for all is over the single ones"
     mine_dir, had = os.path.join(d, "own", "library"), getattr(library, "USER_DIR", None)       # as MCGetUpdates keeps it
     library.USER_DIR = mine_dir
     try:
@@ -147,7 +149,58 @@ def upper_floor_lands_on_its_level():
             assert near(floorkind.framing_band(ctx).d_int * 12, s.levels[1]["wall"]), "its joists don't bear on the plates"
 
 
-for t in (heights_add_up, everything_named_is_in_the_library, bad_values_are_refused_with_a_sentence, heights_are_read_the_way_people_type_them,
+def the_ceiling_is_as_high_as_asked():
+    """Finish floor to the bottom of the board under the trusses, in the floor the plugin builds, for every truss."""
+    import System
+    import Rhino
+    from mindcanvas.kinds import floor as floorkind
+    G = Rhino.Geometry
+    doc = types.SimpleNamespace(ModelAbsoluteTolerance=0.001 / 12, ModelUnitSystem="ft", RuntimeSerialNumber=1, Objects=types.SimpleNamespace(
+        FindByUserString=lambda *a: []))
+    if not hasattr(G.Plane, "WorldXY"):
+        G.Plane.WorldXY = G.Plane()
+    assert [d for d, _ in spec.trusses(lib)] == [18, 20, 22, 24]
+    for ceiling in (120, 144):
+        for depth, name in spec.trusses(lib):
+            s = spec.make(cfg, lib, {"ceiling": ceiling, "floor": name})
+            one, two = s.levels[1:3]
+            assert s.styles["floor"] == name and near(two["z"] - one["z"], ceiling + 0.5 + 0.625 + depth + 23.0 / 32)
+            obj = types.SimpleNamespace(Id=System.Guid(), Geometry=G.PolylineCurve([G.Point3d(x, y, 0) for x, y in ((0, 0), (0, 20), (30, 20), (30, 0), (0, 0))]))
+            ctx = floorkind.make_context(doc, lib, obj, name, {"base_offset": one["wall"]})
+            assert not ctx.warnings and near(ctx.base_z * 12 - 0.5, ceiling), (ctx.warnings, ctx.base_z * 12)
+            from mindcanvas.floors import build
+            lay = build.layout(ctx, floorkind.framing_band(ctx))
+            assert lay.joist_name == '{:g}" Open Web Truss'.format(depth) and lay.rim_name == '1-1/8" x {:g}" Rim Board'.format(depth), lay.rim_name
+            assert not ctx.warnings and near(lay.spacing * 12, 24) and not lay.rows()
+
+
+def a_truss_is_a_few_clean_solids():
+    from mindcanvas.floors import truss
+
+    def crosses(a, b, c, d):
+        side = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+    for depth in (18, 20, 22, 24):
+        p = lib.profile('{}" Open Web Truss'.format(depth))
+        for length in (2, 14, 25, 61.3, 144, 237.75, 288, 420):
+            parts = truss.members(length, p)
+            assert len(parts) <= 5
+            for what, poly in parts:
+                xs, zs = [q[0] for q in poly], [q[1] for q in poly]
+                assert min(xs) >= -1e-9 and max(xs) <= length + 1e-9 and min(zs) >= 0 and max(zs) <= depth, (what, length)
+                n = len(poly)
+                edges = [(poly[i], poly[(i + 1) % n]) for i in range(n)]
+                assert all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 0.05 for a, b in edges), (what, length)
+                assert not any(crosses(*(edges[i] + edges[j])) for i in range(n) for j in range(i + 1, n)), (what, length)
+            if length > 60:
+                poly = dict(parts)["webs"]
+                assert min(q[1] for q in poly) == 1.5 and max(q[1] for q in poly) == depth - 1.5, "the webs reach both chords"
+                feet = sorted(q[0] for q in poly if q[1] == 1.5)
+                assert max(b - a for a, b in zip(feet, feet[1:])) <= 30, "panels no longer than 30 in"
+
+
+for t in (the_ceiling_is_as_high_as_asked, a_truss_is_a_few_clean_solids, heights_add_up, everything_named_is_in_the_library, bad_values_are_refused_with_a_sentence, heights_are_read_the_way_people_type_them,
           your_own_values_lie_over_the_shipped_ones, the_ledger_tells_whose_a_thing_is, upper_floor_lands_on_its_level):
     test(t)
 
@@ -184,7 +237,7 @@ def an_empty_file_gets_everything():
     assert rep.fresh and doc.ModelUnitSystem == "Feet" and doc.PageUnitSystem == "Inches" and doc.ModelDistanceDisplayMode == "FeetInches"
     assert doc.ModelSpaceAnnotationScalingEnabled and doc.LayoutSpaceAnnotationScalingEnabled
     assert len(rep["add"]) == 2 + 14 + 4 + 5 + 10 and not rep["yours"]
-    assert [round(c.Plane.OriginZ * 12, 3) for c in doc.NamedConstructionPlanes] == [-8, 0, 121.719, 230.844]
+    assert [round(c.Plane.OriginZ * 12, 3) for c in doc.NamedConstructionPlanes] == [-8, 0, 139.844, 260.969]
     assert views.names(doc) == ["Plan - Level 1", "Plan - Level 2", "Plan - Roof", "Elevation - East", "Elevation - North", "Elevation - South",
                                 "Elevation - West", "Section - A", "Section - B", "3D"]
     assert near(layer(doc, "Site::Property line").PlotWeight, 0.5) and tuple(layer(doc, "Site::Planting").PlotColor)[:3] == (0, 0, 0)
@@ -196,7 +249,7 @@ def an_empty_file_gets_everything():
     assert not doc.Objects.d, "a new house file has no objects in it"
     from mindcanvas.cmd import ui
     assert ui.current_assembly(lib, "wall", doc) == cfg["current_styles"]["wall"]
-    assert house.wall_height(doc) == 109.125 and engine.UNASSIGNED
+    assert house.wall_height(doc) == 121.125 and engine.UNASSIGNED
 
 
 def twice_changes_nothing():
@@ -228,7 +281,7 @@ def a_file_you_work_in_keeps_your_things():
     assert tuple(layer(doc, "Furniture").Color)[:3] == (200, 10, 10) and views.read(doc, "3D") == my_view
     assert len([l for l in doc.Layers if l.Name == "Furniture"]) == 1
     assert doc.NamedConstructionPlanes[doc.NamedConstructionPlanes.Find("Level 1")].Plane.OriginZ == 36
-    assert near(doc.NamedConstructionPlanes[doc.NamedConstructionPlanes.Find("Level 2")].Plane.OriginZ, 121.719)
+    assert near(doc.NamedConstructionPlanes[doc.NamedConstructionPlanes.Find("Level 2")].Plane.OriginZ, 139.844)
     assert doc.Strings.GetValue("mindcanvas", "current.wall") == "Int - 2x4 Wood Partition"
     before = doc.state()
     run(doc)
@@ -255,10 +308,10 @@ def changed_heights_move_the_levels_and_the_plans():
     views.show(doc, "Plan - Level 2", top)
     views.show(doc, "Plan - Level 1", top)
     z = views.cut_of(doc, "Plan - Level 2").ClippingPlaneGeometry.Plane.OriginZ * 12
-    rep = run(doc, {"walls": {"1": 121.125}})
+    rep = run(doc, {"ceilings": {"1": 132}})
     assert "cplane:Level 2" in rep["update"] and "view:Plan - Level 2" in rep["update"] and "cplane:Level 1" not in rep["update"]
     assert near(views.cut_of(doc, "Plan - Level 2").ClippingPlaneGeometry.Plane.OriginZ * 12, z + 12, 0.01)
-    assert near(house.levels(doc)[2]["z"], 133.719)
+    assert near(house.levels(doc)[2]["z"], 151.844)
     rep = run(doc)
     assert not rep["update"], "the file remembers its heights"
     rep = run(doc, {"stories": 1})
@@ -266,6 +319,18 @@ def changed_heights_move_the_levels_and_the_plans():
     assert views.cut_of(doc, "Plan - Level 1") is not None and "Plan - Level 2" not in views.names(doc)
     rep = run(doc, {"stories": 2})
     assert "cplane:Level 2" in rep["add"] and "view:Plan - Level 2" in rep["add"]
+
+
+def the_truss_you_pick_is_the_next_floor():
+    from mindcanvas.cmd import ui
+    doc = fresh()
+    run(doc)
+    assert ui.current_assembly(lib, "floor", doc) == 'Floor - 18" Open Web Truss, OSB'
+    run(doc, {"floor": 'Floor - 24" Open Web Truss, OSB'})
+    assert ui.current_assembly(lib, "floor", doc) == 'Floor - 24" Open Web Truss, OSB' and near(house.levels(doc)[2]["z"], 145.844)
+    ui.set_current_assembly("floor", 'Floor - Slab on Grade, 4"', doc)                          # picked by hand, for the ground floor
+    run(doc, {"floor": 'Floor - 20" Open Web Truss, OSB'})
+    assert ui.current_assembly(lib, "floor", doc) == 'Floor - Slab on Grade, 4"' and near(house.levels(doc)[2]["z"], 141.844)
 
 
 def one_undo_takes_it_back_and_redo_brings_it():
@@ -322,13 +387,13 @@ def plans_cut_once_and_only_their_viewport():
     views.show(doc, "Plan - Level 2", top)
     cut = views.cut_of(doc, "Plan - Level 2")
     p = cut.ClippingPlaneGeometry.Plane
-    assert near(p.OriginZ * 12, 121.719 + 48, 0.01) and p.Normal.Z == -1 and cut.ids == [top.ActiveViewport.Id]
+    assert near(p.OriginZ * 12, 139.844 + 48, 0.01) and p.Normal.Z == -1 and cut.ids == [top.ActiveViewport.Id]
     assert cut.Attributes.LayerIndex == doc.Layers.FindByFullPath("Cut planes", -1) and cut.Attributes.d["mc.clip"] == "cut"
     assert top.ActiveViewport.DisplayMode == "MC Section" and top.ActiveViewport.direction().Z == -1
     for v in (top, persp):
-        assert near(v.ActiveViewport.ConstructionPlane().OriginZ * 12, 121.719, 0.01), "every flat drawing plane goes to the level"
+        assert near(v.ActiveViewport.ConstructionPlane().OriginZ * 12, 139.844, 0.01), "every flat drawing plane goes to the level"
     assert front.ActiveViewport.ConstructionPlane().OriginZ == 0
-    assert house.wall_height(doc) == 109.125
+    assert house.wall_height(doc) == 121.125
     views.show(doc, "Plan - Level 1", top)
     assert cut.ids == [] and len(doc.Objects.d) == 2, "the other plan's cut lets go"
     views.show(doc, "Plan - Level 2", top)
@@ -337,12 +402,12 @@ def plans_cut_once_and_only_their_viewport():
     assert cut.ids == [] and len(doc.Objects.d) == 2 and near(top.ActiveViewport.direction().Y, -1)
     assert near(top.ActiveViewport.ConstructionPlane().ZAxis.Y, 1), "an elevation draws on an upright plane that faces you"
     views.show(doc, "3D", top)
-    assert near(top.ActiveViewport.ConstructionPlane().OriginZ * 12, 121.719, 0.01), "3D stays on the level you were on"
+    assert near(top.ActiveViewport.ConstructionPlane().OriginZ * 12, 139.844, 0.01), "3D stays on the level you were on"
 
 
 def the_next_wall_takes_the_height_of_its_level():
     doc = fresh()
-    run(doc, {"walls": {"2": 97.125}})
+    run(doc, {"ceilings": {"2": 96}})
     sticky = sys.modules["scriptcontext"].sticky
     from mindcanvas.cmd import roof, wall
     sticky[wall.STICKY] = {"height": 120, "flip": True}
@@ -355,8 +420,8 @@ def the_next_wall_takes_the_height_of_its_level():
 def a_section_follows_its_plane():
     doc = fresh()
     run(doc)
-    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 109.125}, (100, 50, 0), (140, 50, 0))
-    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 109.125}, (140, 50, 0), (140, 80, 0))
+    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 121.125}, (100, 50, 0), (140, 50, 0))
+    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 121.125}, (140, 50, 0), (140, 80, 0))
     view = doc.Views.views[2]
     views.show(doc, "Section - A", view)
     cut = views.cut_of(doc, "Section - A").ClippingPlaneGeometry
@@ -374,7 +439,7 @@ def your_own_view_is_opened_as_you_saved_it():
     doc = fresh()
     run(doc)
     view = doc.Views.views[1]
-    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 109.125}, (0, 0, 0), (40, 0, 0))
+    hd.driver(doc, "wall", cfg["current_styles"]["wall"], {"height": 121.125}, (0, 0, 0), (40, 0, 0))
     vp = view.ActiveViewport
     vp.ChangeToPerspectiveProjection(True, 50)
     vp.SetCameraLocations(hd.G.Point3d(3, 3, 3), hd.G.Point3d(-30, -20, 9))
@@ -471,15 +536,15 @@ def the_commands():
     doc.undo()
     assert doc.ModelAbsoluteTolerance == 0.01, "undo takes MCSetup's tolerance back too"
     doc = fresh()
-    s = Script("WallHeight", "Level1", "ten", "10'-1 1/8\"", "Stories=3", "Grade", "-1'-6\"", "")
+    s = Script("Ceilings=12ft", "OneCeiling", "Level1", "ten", "10", "FloorTruss=24in", "Stories=3", "Grade", "-1'-6\"", "")
     h, v = s.install()
     assert h.run() == "ok"
-    assert [round(l["z"], 2) for l in house.levels(doc)] == [-18, 0, 133.72, 255.44, 364.56], house.levels(doc)
+    assert [round(l["z"], 2) for l in house.levels(doc)] == [-18, 0, 145.84, 315.69, 460.81], house.levels(doc)
     from mindcanvas.cmd import wall
     assert sys.modules["scriptcontext"].sticky[wall.STICKY]["height"] == 121.125, "the first wall has Level 1's height"
     s = Script("Level3")
     h, v = s.install()
-    assert v.run() == "ok" and near(house.level_at(doc, 255.4375)["z"], 255.4375)
+    assert v.run() == "ok" and near(house.level_at(doc, 315.6875)["z"], 315.6875)
     s = Script("Stories=1", "Esc")
     h, v = s.install()
     before = doc.state()
@@ -564,7 +629,7 @@ def written_to_a_file_and_read_back():
 
 
 for t in (an_empty_file_gets_everything, twice_changes_nothing, a_file_you_work_in_keeps_your_things, what_you_change_or_delete_stays_that_way,
-          changed_heights_move_the_levels_and_the_plans, one_undo_takes_it_back_and_redo_brings_it, undo_of_changed_heights,
+          changed_heights_move_the_levels_and_the_plans, the_truss_you_pick_is_the_next_floor, one_undo_takes_it_back_and_redo_brings_it, undo_of_changed_heights,
           nothing_is_touched_when_a_value_is_wrong, one_thing_that_fails_does_not_stop_the_rest, plans_cut_once_and_only_their_viewport,
           the_next_wall_takes_the_height_of_its_level, a_section_follows_its_plane, your_own_view_is_opened_as_you_saved_it,
           a_deleted_cut_is_not_made_again_and_other_sections_are_named, the_commands, every_view_has_an_option_name,

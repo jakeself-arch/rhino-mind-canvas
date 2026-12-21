@@ -627,7 +627,7 @@ say so in your final report.
 
 ## Levels and house files
 `mindcanvas/house/` (`MCHouse`) writes the file's levels to document text; read them, don't make your own:
-- `house.levels(doc)` → `[{"name", "z", "wall"}]`, inches, bottom to top; `[]` in a file without them.
+- `house.levels(doc)` → `[{"name", "z", "wall", "ceiling"}]`, inches, bottom to top (`wall` = plate height, `ceiling` = clear height); `[]` in a file without them.
 - `house.wall_height(doc)` → the wall height of the level the active view draws on, or `None`. A tool that draws walls
   uses it as its default height after the user's last choice, as `cmd/wall.py` does.
 - `house.views.names(doc)` → the plans, elevations and sections; `house.views.show(doc, name, view)` opens one. Cut planes
