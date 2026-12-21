@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.4",
+  "version": "0.2.0-test.5",
   "made": "2026-12-21",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "1aae22f1bd"
+      "commit": "5f9c90acff"
     },
     {
       "title": "Cabinets",
@@ -37,6 +37,12 @@
       "branch": "claude/house-starter",
       "pull": 20,
       "commit": "d80f952c58"
+    },
+    {
+      "title": "Drawing sets",
+      "branch": "claude/drawing-set",
+      "pull": 22,
+      "commit": "eb46fcee80"
     }
   ]
 }

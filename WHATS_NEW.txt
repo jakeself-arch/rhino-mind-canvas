@@ -1,3 +1,9 @@
+Drawing sets
+- SH makes a set of sheets from the model: cover, plans, elevations, sections and schedules, on ordinary Rhino layouts.
+- RS draws again only what changed and keeps what you moved or added by hand.
+- Callouts and sheet numbers follow each other. Doors and windows get tags and schedules.
+- PC lists what is wrong before you print. There are no automatic dimensions.
+
 Lighter brick
 - Brick walls look the same and have far fewer objects, so models with brick should be easier to work in.
 - LB changes the brick walls that are already in a model, in one undo step. Bricks=Separate brings single bricks back.
