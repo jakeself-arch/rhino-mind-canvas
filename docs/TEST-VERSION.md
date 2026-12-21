@@ -16,10 +16,12 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 
 ## By hand, in another new model
 5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles and named views.
-   Ctrl+Z once takes all of it away and Ctrl+Y brings it back. Then `VW` > `Level1` opens the plan to draw in.
+   Ctrl+Z once takes all of it away and Ctrl+Y brings it back. Type `HS` again and
+   choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. Then `VW` > `Level1` opens the plan to draw in.
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
-7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. `VW` > `SectionA` cuts through it.
+7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. The floor should have open web trusses.
+   `VW` > `SectionA` cuts through it.
 8. **Styles:** `WS`, change a layer's thickness. Every wall with that style follows.
 9. **Cabinets:** `CB`, click along an inside wall past a window, Enter. Then `CP`, `Type`, `Sink`, click a base cabinet. `CE` on the run and
    change a width.

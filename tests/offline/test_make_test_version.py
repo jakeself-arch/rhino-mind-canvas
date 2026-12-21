@@ -112,6 +112,8 @@ git("switch", "-q", "cab")
 put("cab.txt", "better\n")
 git("commit", "-q", "-a", "-m", "better")
 git("push", "-q", "origin", "cab")
+code, out = tool("--skip", "cab")
+assert code == 0 and "Cabinets stays as it is" in out and "already has everything" in out, out
 code, out = tool("--push")
 assert code == 0 and "0.2.0-test.3" in out and show("cab.txt") == "better", out
 git("switch", "-q", "main")
@@ -121,6 +123,11 @@ git("push", "-q", "origin", "main")
 code, out = tool("--push")
 assert code == 0 and "0.3.0-test.1" in out and json.loads(show("version.json"))["version"] == "0.3.0-test.1", out
 
+# other words about a part take the place of the old ones
+code, out = tool("--push", "--add", "cab", "Cabinets", "--news", "Better boxes", "--news", "Doors")
+assert code == 0 and "Cabinets\n- Better boxes\n- Doors\n\n" in show("WHATS_NEW.txt") and "- Boxes" not in show("WHATS_NEW.txt"), show("WHATS_NEW.txt")
+assert "- One click" in show("WHATS_NEW.txt") and "- Steps" in show("WHATS_NEW.txt")
+
 # a failing test keeps it here; a branch that is gone doesn't stop it
 git("switch", "-q", "trim")
 put("tests/offline/fails", "")
@@ -128,7 +135,7 @@ git("add", "-A")
 git("commit", "-q", "-m", "breaks")
 git("push", "-q", "origin", "trim")
 code, out = tool("--push")
-assert code and "Not pushed" in out and json.loads(show("version.json"))["version"] == "0.3.0-test.1", out
+assert code and "Not pushed" in out and json.loads(show("version.json"))["version"] == "0.3.0-test.2", out
 git("push", "-q", "origin", "--delete", "trim")
 git("fetch", "-q", "--prune", "origin")
 assert "is gone" in tool()[1]

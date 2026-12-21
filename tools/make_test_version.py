@@ -11,7 +11,8 @@ and main are only read. It works in a folder of its own, so the project folder c
 change the same lines it stops and says where: fix the files there, `git add` and `git commit`, then run it again with
 --work <that folder>. The fix stays in the branch's history, so it is made once.
 
-Taking a part out again needs a fresh start: remove it from test_version.json and run with --fresh.
+Taking a part out again needs a fresh start: remove it from test_version.json and run with --fresh. --skip BRANCH leaves a part as it is while someone works on it.
+To change what the window says about a part, --add it again with the new lines.
 """
 
 import argparse
@@ -64,11 +65,20 @@ def number(version, last):
     return "{}-test.{}".format(base, int(m.group(1)) + 1 if m else 1)
 
 
-def add_news(text, title, lines):
-    """The part's section in WHATS_NEW.txt, on top when it is new; lines that are there stay as they are."""
-    if not lines or re.search(r"^" + re.escape(title) + r"\s*$", text, re.M):
-        return text
-    return "{}\n{}\n\n{}".format(title, "\n".join("- " + x for x in lines), text)
+def tell_news(text, parts, parse):
+    """WHATS_NEW.txt in order: what a part says in test_version.json takes the place of its section, a new one goes on top."""
+    out = []
+    for title, lines in parse(text):            # merging can leave a heading twice, or the lines of two builds without a gap
+        there = [x for x in out if x[0] == title]
+        if there:
+            there[0][1].extend(s for s in lines if s not in there[0][1])
+        else:
+            out.append((title, list(lines)))
+    for p in parts:
+        if p.get("news"):
+            there = [i for i, x in enumerate(out) if x[0] == p["title"]]
+            out[there[0] if there else 0:there[0] + 1 if there else 0] = [(p["title"], p["news"])]
+    return "\n".join("{}\n{}\n".format(t, "\n".join("- " + x for x in lines)) for t, lines in out)
 
 
 def merge(work, ref, title):
@@ -98,6 +108,7 @@ def main():
     ap.add_argument("--pull", type=int)
     ap.add_argument("--test")
     ap.add_argument("--before", metavar="BRANCH")
+    ap.add_argument("--skip", action="append", default=[], metavar="BRANCH")
     ap.add_argument("--news", action="append", default=[])
     a = ap.parse_args()
 
@@ -123,7 +134,9 @@ def main():
     merge(work, "{}/{}".format(a.remote, config["base"]), "main")
     for p in config["parts"]:
         ref = "{}/{}".format(a.remote, p["branch"])
-        if git(ROOT, "rev-parse", "-q", "--verify", ref, may_fail=True)[0]:
+        if p["branch"] in a.skip:
+            print("{} stays as it is".format(p["title"]))
+        elif git(ROOT, "rev-parse", "-q", "--verify", ref, may_fail=True)[0]:
             merge(work, ref, p["title"])
         else:
             print("{}: the branch {} is gone, so it was merged into main or dropped".format(p["title"], p["branch"]))
@@ -131,21 +144,20 @@ def main():
         print("{} already has everything.".format(last))
         return
 
+    sys.dont_write_bytecode = True
     version = number(json.loads(read(work, "version.json"))["version"], last)
     made = [{"title": p["title"], "branch": p["branch"], "pull": p.get("pull"),
-             "commit": git(ROOT, "rev-parse", "--short=10", "{}/{}".format(a.remote, p["branch"]), may_fail=True)[1]} for p in config["parts"]]
+             "commit": git(work, "merge-base", "HEAD", "{}/{}".format(a.remote, p["branch"]), may_fail=True)[1][:10]} for p in config["parts"]]
     write(work, "version.json", json.dumps({"version": version, "made": datetime.date.today().isoformat(), "parts": made}, indent=2) + "\n")
     write(work, CONFIG, json.dumps(config, indent=2) + "\n")
-    news, theirs = read(work, "WHATS_NEW.txt"), [p["test"] for p in config["parts"] if p.get("test")]
+    updater = load(os.path.join(work, "mindcanvas", "updater.py"))
+    theirs = [p["test"] for p in config["parts"] if p.get("test")]
     tests = [t for t in read(work, "tests/in_rhino.txt").split("\n") if t not in theirs] + theirs
-    for p in config["parts"]:
-        news = add_news(news, p["title"], p.get("news"))
-    write(work, "WHATS_NEW.txt", news)
+    write(work, "WHATS_NEW.txt", tell_news(read(work, "WHATS_NEW.txt"), config["parts"], updater.parse_news))
     write(work, "tests/in_rhino.txt", "\n".join(t for i, t in enumerate(tests) if t and t not in tests[:i]) + "\n")
 
     print("testing {}".format(version))
-    sys.dont_write_bytecode = True
-    load(os.path.join(work, "mindcanvas", "updater.py")).check(work)        # what the updater asks of a version
+    updater.check(work)        # what the updater asks of a version
     p = subprocess.run([sys.executable, os.path.join(work, "tests", "offline", "run_all.py")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(p.stdout.decode("utf-8", "replace").strip())
     if p.returncode:
