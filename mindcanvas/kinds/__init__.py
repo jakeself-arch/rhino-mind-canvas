@@ -8,7 +8,7 @@ A kind with HOSTED = True (openings) has no parts of its own: building it builds
 (host_of(doc, obj)).
 """
 
-from . import curtainwall, floor, opening, roof, stair, wall
+from . import cabinet, curtainwall, floor, opening, roof, stair, wall
 
 KINDS = {
     "wall": wall,
@@ -17,6 +17,7 @@ KINDS = {
     "floor": floor,
     "roof": roof,
     "stair": stair,
+    "cabinet": cabinet,
 }
 
 

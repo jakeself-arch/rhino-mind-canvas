@@ -467,6 +467,34 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
   inside radius must exceed 0); the last riser is the upper floor's edge (the stair ends with the top
   tread at the path's end); headroom is only checked between laps of a closed curve.
 
+## Cabinets
+Kind `cabinet` (`kinds/cabinet.py`), code in `mindcanvas/cabinets/`; use and sizes: `docs/CABINETS.md`.
+The driver is a horizontal line / polyline = the back of the cabinets; `side` = where they stand, looking along the
+line as drawn. The assembly is the STYLE (`library/assemblies/cabinets.json`, no layers). Params: any key of
+`catalog.SETTINGS` (a `run` preset changes the defaults), `pieces` (`{id, row, type, at, width, pin}`; `at` = center in
+inches along the line as drawn), `own_style` (a detached run's copy, tagged `from`; ignored once the run has another style).
+
+- **Pure Python** (inches, tested offline): `layout.solve(points, params, openings)` -> `Run` (units, corners, warnings);
+  `shapes.run_solids(run, style)` -> `Placed` groups of solids (`box` / `prism` / `cyl` / `poly`) in the cabinet's own frame
+  (x right seen from the front, y = 0 at the wall and negative toward the room); `pieces` (edits: params in, params out);
+  `dims`, `pick` (clicks), `elevation` (the window's picture and logic).
+- **Open shelves** (`shelving.py`): `Type.boards` marks the ones made of long boards; `shapes.cabinet` returns nothing for them and
+  `shelving.boards` builds them for the whole run, through neighbors and "shelf" corners. `shelving.levels` is the one place that
+  knows shelf heights (geometry, elevation, dimensions, previews). Shelf cabinets (`shelving.unit`) stand in their own width.
+- **Rhino side**: `build.parts` turns each group into a block instance. The block's name carries a hash of its solids, so equal
+  cabinets share definitions and an edit only makes the sizes that are new. `edit` holds every change of the model:
+  `commit` solves first, writes, builds, and puts the run back when that fails.
+- `engine.update_params` hands over to a kind's own `update_params` when it has one (cabinets: "length" is the line's).
+  `engine._bake` adds `LinearDimension` parts with `AddLinearDimension`; `schedule` skips annotations.
+- **With the new UI's modules** (`styles.py`, `uicommands.py`): `edit.register_ui()` adds the Styles list and the toolbar / search
+  entries, and style edits are saved in the model through `styles.edit`. Without them they go to the user library.
+- **Colors, fonts**: `cabinets/look.py` asks `theme.py` (the design guide's tokens) by purpose and falls back to the older
+  windows' colors without it.
+- **Fixtures**: `fixtures.register(name, fn)`; see the module's docstring.
+- **Tests**: `tests/offline/test_cabinets.py`, `test_cabinet_ui.py` (scripted commands and windows), `cabinet_render.py` (draws the
+  pictures of the docs; numpy + Pillow), `tests/test_cabinets.py` in Rhino.
+- **Not yet**: curved runs, angled ceilings, appliances and sinks.
+
 ## Inspector, match, aliases (fast UI)
 - **`mindcanvas/props.py`** is the inspector's logic (no Eto): `FIELDS[kind]` (key, label, type
   `assembly | length | number | choice | bool`, choices) and `ACTIONS[kind]` (buttons -> commands);

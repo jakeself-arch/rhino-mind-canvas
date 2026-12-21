@@ -29,6 +29,8 @@ from . import widgets as w
 LODS = ["schematic", "design", "detail"]
 BUILD = [("Inspector", "MCInspector"), ("Match", "MCMatch"), ("Wall", "MCWall"), ("Curtain wall", "MCCurtainWall"), ("Floor", "MCFloor"), ("Roof", "MCRoof"),
          ("Stair", "MCStair"),
+         ("Cabinets", "MCCabinet"), ("Place cabinet", "MCCabinetPiece"), ("Cabinet elevation", "MCCabinets"),
+         ("Cabinet style", "MCCabinetStyle"), ("Dimension cabinets", "MCCabinetDim"),
          ("Window / door", "MCOpening"), ("Opening mass", "MCOpeningMass"), ("Wall mass", "MCWallMass"),
          ("Edit walls", "MCEdit"),
          ("Layers", "MCLayers"), ("Framing", "MCFraming"), ("Joins", "MCJoin"), ("Trim", "MCTrim"),

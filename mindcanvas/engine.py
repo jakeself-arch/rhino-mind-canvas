@@ -107,6 +107,8 @@ def _bake(doc, ctx, part, driver_id, group_index):
     attrs.AddToGroup(group_index)
     if part.block is not None:
         return doc.Objects.AddInstanceObject(part.block, part.xform, attrs)
+    if isinstance(part.geometry, Rhino.Geometry.LinearDimension):      # a cabinet run's dimensions
+        return doc.Objects.AddLinearDimension(part.geometry, attrs)
     return doc.Objects.Add(part.geometry, attrs)
 
 
@@ -406,6 +408,9 @@ def _quiet():
 
 
 def update_params(doc, driver_obj, changes, lib=None):
+    own = getattr(kinds.get(meta.get(driver_obj, meta.TYPE, "wall")), "update_params", None)
+    if own is not None:             # a kind that checks and applies its changes itself (cabinets)
+        return own(doc, driver_obj, changes, lib)
     prm = meta.params(driver_obj)
     old = dict(prm)
     for k, v in changes.items():
