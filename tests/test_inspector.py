@@ -220,10 +220,11 @@ def run(doc, lib=None):
     cb = inspector.enable_double_click()
     check(cb.Enabled and inspector.enable_double_click() is cb, "double-click callback on (once)")
     _select(doc, [_drv(doc, w1)])
-    check(inspector.open_editor_for(doc) == "inspector", "double-clicking a wall opens the inspector")
-    ins = inspector.current()
-    if ins is not None:
-        ins.form.Close()
+    from mindcanvas.eto import workspace
+    was_open = workspace.current() is not None
+    check(inspector.open_editor_for(doc) == "properties", "double-clicking a wall opens the Properties panel")
+    if not was_open:
+        workspace.close()
     inspector.disable_double_click()
 
     for name in ("inspector", "match", "wall", "floor", "roof", "curtainwall", "wallmass", "setup"):

@@ -99,8 +99,11 @@ class Objects(object):
     def Select(self, i, on=True):
         self.selected.append(str(i))
 
+    def UnselectAll(self):
+        del self.selected[:]
+
     def GetSelectedObjects(self, a, b):
-        return [self.d[i] for i in self.selected]
+        return [self.d[i] for i in self.selected if not self.d[i].IsDeleted]
 
 
 class Strings(object):
@@ -128,6 +131,8 @@ class FakeDoc(object):
         self.records, self.open, self.custom = [], None, []
 
         self.Layers = types.SimpleNamespace(Count=0)
+        self.Groups = types.SimpleNamespace(FindName=lambda n: None)
+        self.Views = types.SimpleNamespace(ActiveView=None, Redraw=lambda: None)
 
     def BeginUndoRecord(self, label):
         if self.open:

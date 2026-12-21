@@ -10,9 +10,9 @@ import Rhino
 
 from .. import engine, library, meta, units
 from ..kinds import roof as roofkind
-from . import ui
+from . import chain, ui
 from .floor import SYSTEM_OPTIONS, pick_edge_angle, system_override
-from .wall import LOD_OPTIONS, _draw_polyline
+from .wall import LOD_OPTIONS
 
 RI = Rhino.Input
 SHAPE_OPTIONS = ["Flat", "Shed", "Gable"]
@@ -84,7 +84,7 @@ def run():
             elif oi == i_lod:
                 lod_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:
-                curves = [c for c in _draw_polyline(doc) if c.Geometry.IsClosed]
+                curves = [c for c in [chain.draw_curve(doc, "roof", closed=True)] if c is not None]
                 break
             continue
         if res == RI.GetResult.Object:

@@ -15,6 +15,8 @@ import sys
 
 import Rhino
 
+from . import timing
+
 KEY = "mindcanvas.selection"
 MODULE = "mindcanvas.selection"
 
@@ -43,6 +45,7 @@ def _mod():
 
 def touch(*_):
     _state()["serial"] += 1
+    timing.mark("click to panel")
 
 
 def touch_model(*_):

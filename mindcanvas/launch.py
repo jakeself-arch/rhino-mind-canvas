@@ -6,8 +6,8 @@
     begin(name) / ended()     boot.run and Rhino's EndCommand say when a tool starts and stops
     on_change(fn)             fn() after either
 
-A tool of ours is asked to stop through a message to its prompt (it finishes cleanly); Rhino's own commands
-are cancelled the way its toolbar buttons do it, with "!".
+A tool whose prompt is `stoppable` is asked to stop through a message (it finishes cleanly); other commands are
+cancelled the way Rhino's toolbar buttons do it, with "!".
 """
 
 import time
@@ -17,6 +17,7 @@ import Rhino
 KEY = "mindcanvas.launch"
 WAIT_S = 3.0                    # give up on a command that doesn't stop
 STOP = "mindcanvas.stop"
+STYLE = "mindcanvas.style"       # another style became active
 
 
 def _sticky():
@@ -70,7 +71,7 @@ def _tell():
             print("Mind Canvas {}: {}".format(name, ex))
 
 
-def begin(name, ours=True):
+def begin(name, ours=False):
     st = _state()
     st["tool"], st["ours"], st["detail"] = name, ours, None
     _tell()
@@ -139,8 +140,10 @@ def _run_next(sender, e):
     st["recent"].insert(0, name)
     del st["recent"][8:]
     try:
+        from . import timing
+        timing.mark("tool start")
         if not name.startswith("MC"):
-            begin(name, ours=False)
+            begin(name)
         script = name if name.startswith("_") else "_" + name
         if not Rhino.RhinoApp.RunScript(script, False) and name.startswith("MC") \
                 and not Rhino.ApplicationSettings.CommandAliasList.IsAlias(name):
@@ -158,6 +161,15 @@ def _focus():
 
 
 def stoppable(getter):
-    """Let the toolbar stop this prompt."""
+    """Let the toolbar stop this prompt, and the panel change its style."""
+    from . import timing
     getter.AcceptCustomMessage(True)
+    _state()["ours"] = True
+    timing.done("tool start", _state()["tool"] or "")
     return getter
+
+
+def style_picked():
+    """Another style became active: a drawing tool that is on goes on with it."""
+    if busy() and _state()["ours"]:
+        Rhino.Input.Custom.GetBaseClass.PostCustomMessage(STYLE)

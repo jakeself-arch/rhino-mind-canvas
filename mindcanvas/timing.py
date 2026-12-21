@@ -88,9 +88,10 @@ class span(object):
         return False
 
 
-def mark(name):
+def mark(name, again=True):
+    """again False: a start that is already waiting for its end is kept."""
     st = _state()
-    if st["on"]:
+    if st["on"] and (again or name not in st["marks"]):
         st["marks"][name] = time.perf_counter()
 
 

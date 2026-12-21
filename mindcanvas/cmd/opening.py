@@ -5,7 +5,7 @@ it (viewport/ghost.py); click where its center goes (in plan or 3D); repeat, Ent
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import engine, launch, library, meta, remove, units
 from ..openings import core
 from ..viewport import ghost
 from . import ui
@@ -108,11 +108,13 @@ def run():
         return ui.Result.Cancel
     s = Settings(doc, lib, tname, st.get("params"), st.get("snap", True))
     preview = ghost.OpeningPreview(doc, lib, s)     # the opening follows the mouse along the wall
-    placed = 0
+    placed, made = 0, []
     doc.Objects.UnselectAll()
     while True:
-        gp = RI.Custom.GetPoint()
+        launch.drawing_with(s.type_name)
+        gp = launch.stoppable(RI.Custom.GetPoint())
         gp.AcceptNothing(True)
+        gp.AcceptUndo(True)
         gp.SetCommandPrompt("Click a wall where the {} goes [{}] (Enter to finish)".format(
             "door" if s.door else "window", s.type_name))
         handlers = s.add_options(gp)
@@ -121,6 +123,15 @@ def run():
         res = gp.Get()
         if res == RI.GetResult.Option:
             s.handle(gp, handlers)
+            continue
+        if res == RI.GetResult.Undo:
+            last = [o for o in (doc.Objects.FindId(i) for i in made[-1:]) if o is not None and not o.IsDeleted]
+            del made[-1:]
+            if last:
+                remove.delete(doc, last, lib)
+                placed -= 1
+                preview.refresh_targets()
+                doc.Views.Redraw()
             continue
         if res != RI.GetResult.Point:
             break
@@ -131,8 +142,18 @@ def run():
             continue
         tg, pt = found
         drv = doc.Objects.FindId(tg.driver.Id)
-        op, r = engine.add_opening(doc, drv, s.type_name, s.snapped(drv, s.params()), pt, lib)
+        had = [o.Id for o in core.hosted(doc, drv.Id)]
+        try:
+            op, r = engine.add_opening(doc, drv, s.type_name, s.snapped(drv, s.params()), pt, lib)
+        except Exception as ex:
+            before = set(str(i) for i in had)
+            extra = [o for o in core.hosted(doc, drv.Id) if str(o.Id) not in before]
+            if extra:
+                remove.delete(doc, extra, lib)
+            ui.say("It does not fit here: {}. Nothing was added.".format(str(ex).rstrip(". ")))
+            continue
         placed += 1
+        made.append(op.Id)
         ui.report(r, "{}:".format(s.type_name))
         scriptcontext.sticky[STICKY] = {"type": s.type_name, "params": s.params(), "snap": s.snap.CurrentValue}
         preview.refresh_targets()

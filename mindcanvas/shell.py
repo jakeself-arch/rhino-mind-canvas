@@ -109,10 +109,11 @@ def enable(panel=True, bar=True):
 
 
 def disable():
-    from .eto import dimbox, search, toolbar, workspace
+    from .eto import dimbox, inspector, search, toolbar, workspace
     from .viewport import overlay
     from . import selection
-    for fn in (dimbox.close, search.close, workspace.close, toolbar.hide, overlay.disable, unfollow, selection.disable):
+    for fn in (dimbox.close, search.close, workspace.close, toolbar.hide, overlay.disable, inspector.disable_double_click,
+               unfollow, selection.disable):
         try:
             fn()
         except Exception as ex:

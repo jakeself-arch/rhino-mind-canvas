@@ -592,7 +592,9 @@ class KindStyles(object):
 
     def activate(self, doc, lib, name):
         from .cmd import ui
+        from . import launch
         ui.set_current_assembly(self.kind, name, doc)
+        launch.style_picked()
 
     def summary(self, lib, name):
         b = bands(lib, name)
