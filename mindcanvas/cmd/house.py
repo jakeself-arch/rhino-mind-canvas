@@ -7,6 +7,8 @@ takes it back. Run it again any time: what you made or changed yourself stays as
     FloorTruss      depth of the open web floor trusses, or Other for another floor style
     Grade           the ground, from the first floor
                     Wall heights, levels and plans follow all four.
+    Sheets          a cover, plans and elevations on layouts, made by the drawing set tools (MCSheets). On in a new file;
+                    in a file you already work in only when you turn it on
     KeepHeights     use these heights for the next houses too (zz_user_house.json)
     Restore         bring back views, layers or styles of the starter that you deleted
     SaveTemplate    save the empty file as Rhino's template "Rhino Mind House"
@@ -15,7 +17,7 @@ Every starting value is in library/house.json. Guide: docs/HOUSE.md."""
 import Rhino
 
 from .. import library
-from ..house import apply, ledger, spec, views
+from ..house import apply, ledger, sheets, spec, views
 from . import setup, ui
 
 RI = Rhino.Input
@@ -169,7 +171,33 @@ def _apply(doc, lib, cfg, choices, restore=False):
     if rep.fresh:
         views.next_walls(rep.spec.levels[1])        # you start on Level 1
     report(doc, rep)
+    _sheets(doc, cfg, choices.get("sheets"), rep)
     doc.Views.Redraw()
+
+
+def _sheets(doc, cfg, on, rep):
+    """New sheets for a new house, and when the levels changed. on: True / False as picked, None = as fits the file."""
+    if on is False or sheets.tools() is None:
+        return
+    have = bool(sheets.drawings(doc))
+    moved = any(k.startswith("cplane:") for k in rep[ledger.ADD] + rep[ledger.UPDATE] + rep.removed)
+    if have and not moved or not have and not (on or rep.fresh):
+        return
+    try:
+        new, notes, empty = sheets.make(doc, cfg, _progress)
+    except Exception as ex:
+        ui.say("The sheets could not be made: {}. Everything else is in place; SH tries the sheets again.".format(ex))
+        return
+    if new:
+        ui.say("Sheets: {}.".format(", ".join(new)))
+    for n in notes:
+        ui.say("  " + n)
+    if empty:
+        ui.say("The sheets are empty until there are walls. SH then fills them and adds the sections.")
+
+
+def _progress(n, total, title):
+    Rhino.RhinoApp.SetCommandPrompt("Drawing {} of {}: {}".format(n + 1, total, title))
 
 
 def run():
@@ -184,6 +212,9 @@ def run():
     counts = [str(n) for n in range(1, int(cfg["levels"].get("max_stories", 3)) + 1)]
     usual = [spec.inches(v, "Ceiling height") for v in cfg["levels"].get("ceiling_choices") or []]
     trusses = spec.trusses(lib)
+    has_sheets, usual_sheets = sheets.tools() is not None, None
+    if has_sheets:
+        usual_sheets = apply.get_ledger(doc).new and apply.is_empty(doc) or bool(sheets.drawings(doc))
     while True:
         s = spec.make(cfg, lib, choices)
         _heights(s)
@@ -199,6 +230,7 @@ def run():
         i_floor = ui.add_option_list(go, "FloorTruss", ["{:g}in".format(d).replace(".", "p") for d, _ in trusses] + ["Other"],
                                      next((i for i, t in enumerate(trusses) if t[1] == floor), len(trusses)))
         i_grade = go.AddOption("Grade")
+        i_sheets = ui.add_option_list(go, "Sheets", ["No", "Yes"], int(choices.get("sheets", usual_sheets))) if has_sheets else -1
         i_keep, i_restore, i_template = go.AddOption("KeepHeights"), go.AddOption("Restore"), go.AddOption("SaveTemplate")
         res = go.Get()
         if res == RI.GetResult.Nothing:
@@ -225,6 +257,8 @@ def run():
                 "House starter", "The floor between the stories (it sets the height of the next level)", spec.framed_floors(lib), floor)
             if pick:
                 _try(cfg, lib, choices, floor=pick)
+        elif i == i_sheets:
+            choices["sheets"] = go.Option().CurrentListOptionIndex == 1
         elif i == i_keep:
             _keep(cfg, choices)
         elif i == i_restore:

@@ -199,12 +199,33 @@ def _make_cut(doc, led, want, vp):
     a.LayerIndex = docutil.ensure_layer(doc, want["cut_layer"], (236, 0, 140))
     a.SetUserString(NAME_KEY, want["name"])
     a.SetUserString(CLIP_KEY, "cut")
-    oid = doc.Objects.AddClippingPlane(plane, size[0], size[1], System.Array[System.Guid]([vp.Id]), a)
+    add = lambda ids: doc.Objects.AddClippingPlane(plane, size[0], size[1], System.Array[System.Guid](ids), a)
+    oid = add([vp.Id] if vp is not None else [])
+    if oid == System.Guid.Empty and vp is None:         # a plane that cuts no view: make it in one, then let go
+        first = model_view(doc).ActiveViewport
+        oid = add([first.Id])
+        if oid != System.Guid.Empty:
+            doc.Objects.FindId(oid).RemoveClipViewport(first, True)
     if oid == System.Guid.Empty:
         raise ValueError("the cut plane could not be added")
     led.note("cut:" + want["name"], {"cut_z": want["cut_z"]}, _read_cut(doc, want["name"]))
     doc.Strings.SetString(SECTION, LEDGER, led.text())
     return cut_of(doc, want["name"])
+
+
+def make_sections(doc):
+    """The planes of all building sections, the first time there is something to cut: through the middle of the model, and
+    cutting no viewport until their view opens. The drawing set draws its sections along them."""
+    from . import apply, sheets
+    if model_box(doc) is None and apply.is_empty(doc):
+        return
+    led, new = ledger.Ledger(doc.Strings.GetValue(SECTION, LEDGER)), []
+    for name in in_ledger(led):
+        want = led.made["view:" + name]["want"]
+        if want.get("kind") == "section" and "cut:" + name not in led.made and cut_of(doc, name) is None:
+            _make_cut(doc, led, want, None)
+            new.append(name)
+    sheets.kept_apart(doc, new)
 
 
 def update_cuts(doc, led, wants):
@@ -286,6 +307,9 @@ def show(doc, name, view):
     if i < 0:
         raise ValueError("There is no view called {}. MCHouse > Restore brings the views back".format(name))
     led = ledger.Ledger(doc.Strings.GetValue(SECTION, LEDGER))
+    if (led.made.get("view:" + name) or {}).get("want", {}).get("kind") == "section":
+        make_sections(doc)
+        led = ledger.Ledger(doc.Strings.GetValue(SECTION, LEDGER))
     rec = led.made.get("view:" + name)
     vp, notes, s = view.ActiveViewport, [], units.inch_scale(doc)
     ours = rec is not None and led.ours("view:" + name, read(doc, name))
@@ -298,7 +322,7 @@ def show(doc, name, view):
             plane.Origin = G.Point3d(0, 0, height)
         vp.SetConstructionPlane(plane)
         cut = cut_of(doc, name)
-        if cut is None and "cut:" + name not in led.made and (want["cut_z"] is not None or want["kind"] == "section"):
+        if cut is None and "cut:" + name not in led.made and want["cut_z"] is not None:
             cut = _make_cut(doc, led, want, vp)
         look = cut.ClippingPlaneGeometry.Plane.Normal if cut is not None and want["kind"] == "section" else None
         if ours or look is not None:

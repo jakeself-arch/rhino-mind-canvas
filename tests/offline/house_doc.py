@@ -388,6 +388,9 @@ class Objects(object):
     def ObjectCount(self, settings):
         return len(self.d)
 
+    def GetObjectList(self, settings):
+        return list(self.d)
+
     def FindByObjectType(self, t):
         return [o for o in self.d if isinstance(o, ClipPlane)]
 

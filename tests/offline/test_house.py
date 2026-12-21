@@ -210,7 +210,9 @@ if r3 is None:
 
 # == in a document ===========================================================================================================
 from mindcanvas import engine, house                         # noqa: E402
-from mindcanvas.house import apply, views                    # noqa: E402
+from mindcanvas.house import apply, sheets, views            # noqa: E402
+
+sheets.tools = lambda: None         # the sheets have their own test: test_house_sheets.py
 
 FT = 12.0
 
@@ -429,7 +431,8 @@ def a_section_follows_its_plane():
     assert near(view.ActiveViewport.direction().Y, 1) and near(view.ActiveViewport.target.X, 120)
     cut.Plane = hd.Plane(hd.G.Point3d(130, 60, 5), hd.G.Vector3d(0, 1, 0), hd.G.Vector3d(0, 0, 1))      # turned by hand: looks along +X
     views.show(doc, "Section - A", view)
-    assert near(view.ActiveViewport.direction().X, 1) and len(views.planes(doc)) == 1
+    assert near(view.ActiveViewport.direction().X, 1) and len(views.planes(doc)) == 2, "both sections have their plane now"
+    assert views.cut_of(doc, "Section - B").ids == []
     before = doc.state()
     rep = run(doc)
     assert doc.state() == before and not rep.problems
@@ -558,6 +561,46 @@ def the_commands():
     assert v.run() == "cancel" and "HS makes them" in s.lines[-1]
 
 
+def sheets_come_with_a_new_house_only():
+    """When MCHouse makes sheets: in a new file, in one he works in when he asks, and again when the levels moved."""
+    calls, have = [], []
+    old = sheets.tools, sheets.make, sheets.drawings
+
+    def make(doc, cfg, progress):
+        calls.append(len(house.levels(doc)))
+        have[:] = [1]
+        return ["A-101 Level 1 plan"], [], True
+    sheets.tools, sheets.make, sheets.drawings = lambda: True, make, lambda doc: list(have)
+
+    def hs(doc, *steps):
+        del calls[:]
+        s = Script(*steps)
+        assert s.install()[0].run() == "ok"
+        return len(calls), s.lines
+    try:
+        doc = fresh()
+        n, said = hs(doc, "")
+        assert n == 1 and "Sheets: A-101 Level 1 plan." in said and any("SH then fills them" in l for l in said)
+        assert hs(doc, "")[0] == 0, "nothing changed: the sheets are left alone"
+        assert hs(doc, "Ceilings=12ft", "")[0] == 1, "the plans follow the levels"
+        assert hs(doc, "Sheets=No", "Ceilings=10ft", "")[0] == 0 and hs(doc, "Ceilings=12ft", "")[0] == 0, "No is remembered"
+        del have[:]
+        doc = fresh("Inches")
+        doc.Objects.add(None)
+        assert hs(doc, "")[0] == 0, "a file he works in gets none by itself"
+        assert hs(doc, "Sheets=Yes", "")[0] == 1 and hs(doc, "")[0] == 0
+        del have[:]
+        doc = fresh()
+
+        def broken(*a):
+            raise RuntimeError("Rhino could not make a layout")
+        sheets.make = broken
+        n, said = hs(doc, "")
+        assert any("could not be made: Rhino could not make a layout" in l for l in said) and house.levels(doc)
+    finally:
+        sheets.tools, sheets.make, sheets.drawings = old
+
+
 def every_view_has_an_option_name():
     from mindcanvas.cmd import view
     doc = fresh()
@@ -632,7 +675,7 @@ for t in (an_empty_file_gets_everything, twice_changes_nothing, a_file_you_work_
           changed_heights_move_the_levels_and_the_plans, the_truss_you_pick_is_the_next_floor, one_undo_takes_it_back_and_redo_brings_it, undo_of_changed_heights,
           nothing_is_touched_when_a_value_is_wrong, one_thing_that_fails_does_not_stop_the_rest, plans_cut_once_and_only_their_viewport,
           the_next_wall_takes_the_height_of_its_level, a_section_follows_its_plane, your_own_view_is_opened_as_you_saved_it,
-          a_deleted_cut_is_not_made_again_and_other_sections_are_named, the_commands, every_view_has_an_option_name,
+          a_deleted_cut_is_not_made_again_and_other_sections_are_named, the_commands, sheets_come_with_a_new_house_only, every_view_has_an_option_name,
           the_template_is_saved_once_and_asks_before_replacing, written_to_a_file_and_read_back):
     test(t)
 print("{} of {} passed".format(len(ran) - len(failed), len(ran)))

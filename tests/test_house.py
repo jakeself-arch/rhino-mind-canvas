@@ -18,7 +18,7 @@ import time
 import Rhino
 
 from mindcanvas import engine, house, library, live, meta
-from mindcanvas.house import apply, spec, views
+from mindcanvas.house import apply, sheets, spec, views
 
 G = Rhino.Geometry
 FAILS = []
@@ -75,6 +75,38 @@ def truss_floors(doc, lib, levels):
         say("{:g} in trusses: {} parts in {:.2f} s".format(depth, len(parts), took))
 
 
+def empty_sheets(doc, cfg):
+    """MCHouse's sheets in a new file: every drawing has its place and scale, and no lines yet."""
+    t = time.time()
+    new, notes, empty = sheets.make(doc, cfg)
+    say("{} empty sheets in {:.2f} s: {}".format(len(new), time.time() - t, ", ".join(new)))
+    check(empty and [n.split()[0] for n in new] == ["A-001", "A-101", "A-102", "A-103", "A-201", "A-202"], "a sheet for each plan and the elevations")
+    check(not notes, "nothing to report {}".format(notes or ""))
+    book = sheets.tools()[2].read(doc)
+    ds = [e for e in book.entries.values() if not e.d.table]
+    check(len(ds) == 7 and all(e.d.scale == 48 and not e.lines for e in ds), "7 drawings at 1/4\", empty ({})".format(
+        [(e.d.title, e.d.scale, len(e.lines)) for e in ds]))
+    check(apply.is_empty(doc), "the file still counts as a new one")
+    t = time.time()
+    check(not sheets.make(doc, cfg)[0] and len(doc.Views.GetPageViews()) == 6, "a second time adds none ({:.2f} s)".format(time.time() - t))
+
+
+def full_sheets(doc, cfg):
+    """The same sheets once there is a house."""
+    t = time.time()
+    new, notes, empty = sheets.make(doc, cfg)
+    say("the sheets with a house in {:.2f} s, new: {}".format(time.time() - t, ", ".join(new)))
+    for n in notes:
+        say("  note: " + n)
+    book = sheets.tools()[2].read(doc)
+    ds = [e for e in book.entries.values() if not e.d.table]
+    check(not empty and "A-301" in [n.split()[0] for n in new], "it adds the building sections")
+    check(all(e.lines for e in ds), "every drawing has lines now {}".format([e.d.title for e in ds if not e.lines] or ""))
+    check(len([d for d in book.drawings if d.kind == "section"]) == 2, "two sections, the ones MCView opens")
+    numbers = [p.sheet.number for p in book.pages]
+    check(len(set(numbers)) == len(numbers), "no sheet is there twice ({})".format(", ".join(numbers)))
+
+
 def run(doc, lib=None):
     del FAILS[:]
     assert not doc.Path and not doc.Objects.Count, "test_house needs an empty, unsaved model"
@@ -101,6 +133,10 @@ def run(doc, lib=None):
     rep = apply.run(doc, lib, cfg)
     changed = rep["add"] + rep["update"] + rep["yours"] + rep["gone"] + rep.removed
     check(not changed, "a second run changes nothing {}({:.2f} s)".format("{} ".format(changed) if changed else "", time.time() - t))
+
+    has_sheets = sheets.tools() is not None         # they come with the drawing set tools
+    if has_sheets:
+        empty_sheets(doc, cfg)
 
     # the file keeps it all: write a copy and read it back
     path = os.path.join(tempfile.mkdtemp(), "house.3dm")
@@ -150,5 +186,7 @@ def run(doc, lib=None):
     cut = views.cut_of(doc, "Plan - Level 2").ClippingPlaneGeometry.Plane.OriginZ * 12
     check(near(house.levels(doc)[2]["z"], levels[2]["z"] + 12) and near(cut, levels[2]["z"] + 12 + 48),
           "a higher ceiling on Level 1 lifts Level 2 and its plan")
+    if has_sheets:
+        full_sheets(doc, cfg)
     say("{} checks failed".format(len(FAILS)))
     return not FAILS

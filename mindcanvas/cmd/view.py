@@ -39,6 +39,8 @@ def run():
     if go.Get() != RI.GetResult.Option:
         return ui.Result.Cancel
     name = index[go.OptionIndex()]
+    if isinstance(doc.Views.ActiveView, Rhino.Display.RhinoPageView):       # you were on a sheet
+        doc.Views.ActiveView = view
     notes = views.show(doc, name, view)
     ui.say(name + ".")
     for n in notes:

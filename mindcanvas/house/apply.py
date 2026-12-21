@@ -19,6 +19,7 @@ D = Rhino.DocObjects
 G = Rhino.Geometry
 UNDO, UNDO_KEY = "House starter", "mindcanvas.house.undo"
 BLACK = (0, 0, 0)
+ON_SHEETS = "mc.dwg"            # sheets/store.py ID: on everything the drawing set makes
 
 
 class Report(object):
@@ -32,27 +33,31 @@ class Report(object):
 
 # -- the document ------------------------------------------------------------------------------------------------
 def is_empty(doc):
-    """No objects at all (hidden and locked ones count) and no blocks."""
+    """No objects (hidden and locked ones count) and no blocks, other than what the drawing set puts on the sheets."""
     s = D.ObjectEnumeratorSettings()
     s.HiddenObjects = s.LockedObjects = s.IncludeLights = True
     s.DeletedObjects = False
-    return doc.Objects.ObjectCount(s) == 0 and doc.InstanceDefinitions.ActiveCount == 0
+    if doc.Objects.ObjectCount(s) and any(not o.Attributes.GetUserString(ON_SHEETS) for o in doc.Objects.GetObjectList(s)):
+        return False
+    return doc.InstanceDefinitions.ActiveCount == 0 or all(b is None or b.IsDeleted or b.Name.startswith("MC ")
+                                                           for b in doc.InstanceDefinitions)
 
 
 def get_ledger(doc):
     return ledger.Ledger(doc.Strings.GetValue(SECTION, LEDGER))
 
 
-def _put_text(doc, entry, value):
+def _put_text(doc, entry, value, section=SECTION):
     if value:
-        doc.Strings.SetString(SECTION, entry, value)
-    elif doc.Strings.GetValue(SECTION, entry):
-        doc.Strings.Delete(SECTION, entry)
+        doc.Strings.SetString(section, entry, value)
+    elif doc.Strings.GetValue(section, entry):
+        doc.Strings.Delete(section, entry)
 
 
 # -- settings ------------------------------------------------------------------------------------------------------
 SETTINGS = ("ModelAbsoluteTolerance", "ModelAngleToleranceDegrees", "ModelDistanceDisplayMode", "ModelDistanceDisplayPrecision",
             "ModelSpaceAnnotationScalingEnabled", "LayoutSpaceAnnotationScalingEnabled", "PageUnitSystem")
+SHEET_TEXTS = ("hidden_in", "removed")          # sheets/store.py, section "mindcanvas.sheets": what it did to the model views
 TEXTS = (LEVELS, LEDGER, "current.wall", "current.floor", "current.roof", "current.stair")
 
 
@@ -60,6 +65,7 @@ def snapshot(doc):
     """What Rhino's own undo doesn't bring back: settings, document text, the construction planes by name."""
     return {"units": doc.ModelUnitSystem, "settings": dict((k, getattr(doc, k)) for k in SETTINGS),
             "texts": dict((k, doc.Strings.GetValue(SECTION, k)) for k in TEXTS),
+            "sheet_texts": dict((k, doc.Strings.GetValue("mindcanvas.sheets", k)) for k in SHEET_TEXTS),
             "cplanes": dict((c.Name, c.Plane) for c in doc.NamedConstructionPlanes),
             "dimension": doc.DimStyles.CurrentId}
 
@@ -102,6 +108,8 @@ def put_back(doc, old):
         doc.NamedConstructionPlanes.Add(name, plane)            # replaces one of the same name
     for k, v in old["texts"].items():
         _put_text(doc, k, v)
+    for k, v in old["sheet_texts"].items():
+        _put_text(doc, k, v, "mindcanvas.sheets")
     current = doc.DimStyles.Find(old["dimension"], True)
     if current is not None and not current.IsDeleted:
         doc.DimStyles.SetCurrent(current.Index, True)
