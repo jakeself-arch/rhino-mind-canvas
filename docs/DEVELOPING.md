@@ -62,7 +62,7 @@ class Framing(Component):
   (`ctx.solids(band.d_ext, band.d_int)`); `"design"` → members; `"detail"` → everything.
 - Cross-layer access: `ctx.bands`, `ctx.band(name)`, `ctx.neighbor(band, ±1)`.
   Assembly-level `extras` (list of specs with `component`, `name`, `material`, `options`) are built
-  with a zero-thickness pseudo band — use them for things spanning several layers (ties, flashing).
+  with a zero-thickness pseudo band — use them for things spanning several layers (flashing).
 - `ctx.warn(msg)` for non-fatal problems. Raise only when nothing sensible can be built.
 
 ## Per-wall layer stacks
@@ -74,6 +74,26 @@ expand with `lib.resolve_layer(spec)`. Consequences for components:
 - Don't assume a layer's position (e.g. brick may be the interior-most layer) or a fixed
   name (duplicates get " (2)"); find neighbors through `ctx.bands`.
 - Assembly `extras` come from the assembly and may not match an edited stack — be defensive.
+
+## Light brick
+`components/masonry.py` lays out the courses and makes a `components/brickmesh.Unit` (plain Python faces) of every brick, joint
+and weep; `brickmesh.parts` merges them into one mesh per material, plus one per opening for its rowlocks and soldiers. A new
+kind of brick or joint made through `Veneer._part_local` or `_place_section` gets this for free. Bed joints come from the legs
+(`_bed_joint_units`), without Booleans. Metal ties are not modeled.
+- Bricks are closed solids, although nobody sees their backs: Rhino only fills the cut of a closed solid.
+- A head joint in a plain stretch of wall (`Veneer._buried`) keeps only its front face. These are a mesh of their own, role
+  `mortar_head`, with `mc.x.depth` (inches). `drawing/scene.py` knows their depth, `cut.whole_joints` makes the ones a section
+  goes through whole. All other joints are closed solids in the `mortar` mesh.
+- What a mesh holds is in `mc.x.units` = {role: [count, in³, in²]}, which `schedule.takeoff` spreads out again.
+- `brickmesh.mesh` has three ways to make a mesh and checks the face count of each. When none works it raises `LightError`,
+  before the wall's old parts are touched.
+- `drawing/cut.regions` splits the cut of one mesh into a region per solid (`islands`), and `tone` reads the mesh's faces.
+- Older models: their walls hold a block per brick, joint and tie until they are rebuilt. `brickswap.swap` (`MCLightBrick`)
+  exchanges only the bricks, new ones first. The options `build` and `ties` (`masonry.OLD_OPTIONS`) and the extra `brick_ties`
+  are still read and do nothing.
+- Tests: `tests/old_brick.py` builds the old brick, to convert and to measure against. `tests/offline/test_light_brick.py` compares
+  the two brick by brick and checks that no missing face could be seen, `tests/test_light_brick.py` runs in Rhino.
+  `tests/brickparts.py` counts the single bricks in the meshes, `tests/offline/brick_sheets.py` draws both and prints the counts.
 
 ## Openings (windows, doors)
 `mindcanvas/openings/` (`core.py` drivers + placement + cutters, `geom.py` section sweeps and
@@ -245,7 +265,7 @@ params), never from generated parts, so build order never matters.
   `joins.geom.band_solids`). Components that build their own geometry along `ctx.curve` must use
   `joins.geom.centerline(ctx, d)` / `outline(ctx, d_a, d_b)` / `band_solids(...)` instead
   (framing does: centerline, tracks, cavity; masonry: `JoinEnd` on the first / last leg and bed
-  joints). Brick ties, base flashing and shelf angles still run to the driver ends.
+  joints). Base flashing and shelf angles still run to the driver ends.
 - **Roof infill** (`geom.roof_infill`, built by the wall kind): every layer from its top up to the
   roof's rafter bottom line where that is > 1" higher (framing: gable studs on the stud grid +
   cavity fill), per face, clipped at a gable's ridge. Exterior layers are lowered first to the

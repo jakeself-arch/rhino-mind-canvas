@@ -1,10 +1,6 @@
-"""Brick veneer accessories: adjustable ties, through-wall flashing, shelf angles, soft joints.
+"""Brick veneer accessories: through-wall flashing, shelf angles, soft joints. Ties are not modeled.
 
 Every masonry layer builds its own accessories from its options (so per-wall layer stacks work):
-    ties   true (default) | false | {spacing_v 16, spacing_h 24, first 16 (first row above the brick
-           base), cover 5/8 (wire end to brick face), wire 3/16, stagger false, material "Brick Tie"}
-           Rows land on the nearest bed joint; columns follow the studs (framing.stud_stations) of the
-           nearest framing layer behind the brick, else 16" o.c. from the start of the driver.
     base   "ledge" (default) | "shelf_angle" | false | {support: ledge | shelf_angle | none,
            angle: auto | "L4x4x3/8", material "Flashing", thickness 1/32, upturn 8,
            slope 1/2 (drop across the air space), drip 3/8 (past the brick face),
@@ -13,9 +9,9 @@ Every masonry layer builds its own accessories from its options (so per-wall lay
 
 The brick's exposed face (exterior or interior, see masonry.exposed_side), the air space and the
 backup (first solid layer behind the brick) are found from ctx.bands.
-Assembly `extras` with component "brick_ties" / "veneer_base" do the same for every masonry layer
-(or the one named by option "veneer") with the extra's options; the layers then skip their own.
-LOD: ties and flashing at detail, shelf angles from design up.
+An assembly extra with component "veneer_base" does the same for every masonry layer (or the one named by
+option "veneer") with the extra's options; the layers then skip their own.
+LOD: flashing at detail, shelf angles from design up.
 """
 
 import math
@@ -43,14 +39,6 @@ class Stack(object):
             if b.component != "void" and b.thickness > ctx.tol:
                 self.backup = b
                 break
-        self.framing = None
-        for test in (lambda b: b.component == "framing", lambda b: b.spec.get("core")):
-            for b in behind:
-                if test(b):
-                    self.framing = b
-                    break
-            if self.framing is not None:
-                break
         self.y_face = v.y_face
         self.y_back = v.y_face - v.D
         self.y_bk = self.near(self.backup) if self.backup else None
@@ -62,176 +50,6 @@ class Stack(object):
     @property
     def gap(self):
         return None if self.y_bk is None else self.y_back - self.y_bk
-
-
-def _cyl(p0, p1, r):
-    axis = p1 - p0
-    h = axis.Length
-    if h < 1e-9:
-        return None
-    return G.Cylinder(G.Circle(G.Plane(p0, axis), r), h).ToBrep(True, True)
-
-
-# -- ties ------------------------------------------------------------------
-def tie_geometry(s, gap, emb, screw, wire):
-    """Adjustable eye & pintle tie, inches -> model units by s. Origin on the backup face at
-    the bed joint centerline; X along the wall, Y toward the brick, Z up."""
-    P = lambda x, y, z: G.Point3d(x * s, y * s, z * s)
-    r = wire * 0.5 * s
-    out = []
-    plate_t = 0.105
-    out.append(G.Box(G.Plane.WorldXY, G.Interval(-0.625 * s, 0.625 * s), G.Interval(0, plate_t * s),
-                     G.Interval(0.5 * s, 3.5 * s)).ToBrep())
-    out.append(_cyl(P(0, plate_t + 0.12, 2.75), P(0, -screw, 2.75), 0.11 * s))
-    out.append(_cyl(P(0, plate_t, 2.75), P(0, plate_t + 0.12, 2.75), 0.25 * s))
-    eye_y = max(0.3, min(0.75, gap * 0.4))
-    ring_r = 0.22
-    yp = eye_y + ring_r
-    for x in (-0.5, 0.5):
-        out.append(_cyl(P(x, plate_t, 1.25), P(x, eye_y, 1.25), r))
-        tor = G.Torus(G.Plane(P(x, yp, 1.25), G.Vector3d.ZAxis), ring_r * s, r * 0.9)
-        out.append(G.Brep.CreateFromSurface(tor.ToNurbsSurface()))
-        out.append(_cyl(P(x, yp, 0), P(x, yp, 1.85), r))
-        out.append(_cyl(P(x, yp, 0), P(x, emb, 0), r))
-        out.append(G.Brep.CreateFromSphere(G.Sphere(P(x, yp, 0), r)))
-        out.append(G.Brep.CreateFromSphere(G.Sphere(P(x, emb, 0), r)))
-    out.append(_cyl(P(-0.5, emb, 0), P(0.5, emb, 0), r))
-    return [g for g in out if g is not None]
-
-
-def _stations(ctx, st, spacing):
-    """Distances along ctx.curve (from its start) for tie columns."""
-    crv = ctx.curve
-    L = crv.GetLength()
-    cands = None
-    if st.framing is not None and st.framing.component == "framing":
-        try:
-            from .framing import stud_stations
-            cands = list(stud_stations(ctx, st.framing))
-        except Exception as e:  # framing missing or failed: fall back to 16" o.c.
-            ctx.warn("Brick ties: stud stations unavailable ({}); using 16\" o.c.".format(e))
-    if not cands:
-        step = ctx.u(16)
-        cands = [i * step for i in range(int(L / step) + 1)]
-    t0 = crv.Domain.T0
-    kinks = [crv.GetLength(G.Interval(t0, t)) for t in geo.kink_parameters(crv)]
-    if crv.IsClosed:
-        kinks += [0.0, L]
-    clear = ctx.u(3)
-    ok = []
-    for s in sorted(cands):
-        if not crv.IsClosed and (s < clear or s > L - clear):
-            continue
-        if any(abs(s - k) < clear for k in kinks):
-            continue
-        if not ok or s - ok[-1] > ctx.u(1):
-            ok.append(s)
-    chosen = []
-    i = 0
-    eps = ctx.u(0.05)
-    while i < len(ok):
-        if not chosen:
-            chosen.append(ok[i])
-            i += 1
-            continue
-        best = None
-        k = i
-        while k < len(ok) and ok[k] - chosen[-1] <= spacing + eps:
-            best = k
-            k += 1
-        best = i if best is None else best
-        chosen.append(ok[best])
-        i = best + 1
-    return chosen
-
-
-def build_ties(ctx, vb, o, material=None):
-    if ctx.lod != "detail":
-        return []
-    st = Stack(ctx, vb)
-    v = st.v
-    s = ctx.s
-    material = o.get("material", material or "Brick Tie")
-    if st.backup is None:
-        ctx.warn("{}: no backup layer behind the brick; no ties.".format(vb.name))
-        return []
-    if st.gap < ctx.u(0.5):
-        ctx.warn("{}: less than 1/2\" air space behind the brick; no ties.".format(vb.name))
-        return []
-    sv, sh, first = ctx.u(o.get("spacing_v", 16)), ctx.u(o.get("spacing_h", 24)), ctx.u(o.get("first", 16))
-    cover = ctx.u(o.get("cover", "5/8"))
-    wire = units.parse_length(o.get("wire", "3/16"))
-    beds = v.bed_joints()
-    if not beds:
-        return []
-    top = v.courses[-1].top
-    rows = []
-    z = v.z0 + first
-    while z < top - ctx.u(4):
-        zb = min(beds, key=lambda b: abs(0.5 * (b[0] + b[1]) - z))
-        zm = 0.5 * (zb[0] + zb[1])
-        if not rows or zm - rows[-1] > ctx.tol:
-            rows.append(zm)
-        z += sv
-    stations = _stations(ctx, st, sh)
-    if not rows or not stations:
-        return []
-    if st.framing is not None:
-        tip = st.near(st.framing) - ctx.u(0.75)
-    else:
-        tip = st.y_bk - ctx.u(1.5)
-    gap_in = st.gap / s
-    emb_in = (st.y_face - cover - st.y_bk) / s
-    screw_in = (st.y_bk - tip) / s
-    name = "MC {} g{:.4f} e{:.4f} s{:.4f} w{:.4f}".format(material, gap_in, emb_in, screw_in, wire)
-    idx = ctx.block(name, tie_geometry(s, gap_in, emb_in, screw_in, wire), material)
-    crv = ctx.curve
-    sg = st.sign
-    frames = []
-    for sta in stations:
-        ok, t = crv.LengthParameter(sta)
-        if ok:
-            frames.append(geo.frame_at(crv, t))
-    # openings: no ties inside; an extra column beside each jamb if none is within 12"
-    mos = v.mos
-    extra = []
-    for mo in mos:
-        for sgn in (-1, 1):
-            s_j = mo.op.s + sgn * (mo.hx + ctx.u(8))
-            near = any(mo.hx + ctx.u(2) < sgn * (s - mo.op.s) <= mo.hx + ctx.u(12) for s in stations)
-            if 0 < s_j < crv.GetLength() and not near:
-                ok, t = crv.LengthParameter(s_j)
-                if ok:
-                    extra.append((geo.frame_at(crv, t), mo))
-
-    def blocked(p):
-        for mo in mos:
-            x, y, z = mo.op.local(p)
-            if -mo.hx - ctx.u(2) < x < mo.hx + ctx.u(2) and mo.z_support - ctx.u(1) < z < mo.head_top + ctx.u(2):
-                return True
-        return False
-
-    stagger = bool(o.get("stagger", False))
-    parts = []
-
-    def tie(f, zr):
-        p = f.Origin + f.YAxis * (sg * st.y_bk)
-        p = G.Point3d(p.X, p.Y, zr)
-        if blocked(p):
-            return
-        plane = G.Plane(p, f.XAxis * sg, f.YAxis * sg)
-        parts.append(Part(material=material, role="brick_tie", block=idx,
-                          xform=G.Transform.PlaneToPlane(G.Plane.WorldXY, plane),
-                          extra={"embed": round(emb_in - gap_in, 3)}))
-
-    for ri, zr in enumerate(rows):
-        use = frames[ri % 2::2] if (stagger and len(frames) > 2) else frames
-        for f in use:
-            tie(f, zr)
-        for f, mo in extra:
-            if mo.z_support - ctx.u(4) < zr < mo.z_top + ctx.u(12):
-                tie(f, zr)
-    return parts
 
 
 # -- base: flashing, shelf angle, soft joint --------------------------------
@@ -372,13 +190,10 @@ def _opts(value, key=None):
 
 
 def accessories(ctx, band):
-    """Ties + base owned by a masonry layer (skipped when assembly extras provide them)."""
+    """The base owned by a masonry layer (skipped when an assembly extra provides it)."""
     extras = set(e.get("component") for e in ctx.assembly.get("extras", []))
     o = ctx.options(band)
     out = []
-    ties = o.get("ties", True)
-    if ties and "brick_ties" not in extras:
-        out += build_ties(ctx, band, _opts(ties))
     base = o.get("base", "ledge")
     if base and "veneer_base" not in extras:
         out += build_base(ctx, band, _opts(base, "support"))
@@ -387,15 +202,11 @@ def accessories(ctx, band):
 
 @register
 class BrickTies(Component):
-    """Assembly extra: ties for every masonry layer (or the one named by option `veneer`)."""
+    """Ties are not modeled. The name stays, so assemblies saved with this extra still load and build."""
     name = "brick_ties"
 
     def build(self, ctx, band):
-        o = ctx.options(band)
-        out = []
-        for vb in masonry.masonry_bands(ctx, o.get("veneer")):
-            out += build_ties(ctx, vb, o, band.material)
-        return out
+        return []
 
 
 @register
