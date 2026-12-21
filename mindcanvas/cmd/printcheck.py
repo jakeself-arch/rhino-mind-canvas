@@ -55,7 +55,7 @@ def run():
         elif what == "Show":
             _show(doc, x)
         else:
-            for fix in ([x.fix] if what == "Fix" else ["renumber", "refresh", "update", "tags"]):
+            for fix in ([x.fix] if what == "Fix" else ["pages", "renumber", "refresh", "update", "tags"]):
                 y = next((q for q in issues if q.fix == fix), None)
                 if y is not None:
                     msg = edit.fix(doc, y)
