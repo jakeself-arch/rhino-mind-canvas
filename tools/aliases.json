@@ -24,9 +24,9 @@
   "SC": "MCSectionCut",
   "DR": "MCDrawing",
   "UP": "MCUpdate",
+  "GU": "MCGetUpdates",
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",
   "DM": "MCDress",
-  "VH": "MCHandles",
-  "GU": "MCGetUpdates"
+  "VH": "MCHandles"
 }

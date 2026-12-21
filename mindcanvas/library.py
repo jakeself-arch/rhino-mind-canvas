@@ -19,11 +19,11 @@ override earlier ones (alphabetical), so a "zz_my_overrides.json" wins.
 import json
 import os
 
-from . import updater
-
 SECTIONS = ("materials", "profiles", "framing", "assemblies", "layers", "styles", "openings", "entourage")
 USER_ASSEMBLIES = "zz_user_assemblies.json"
 USER_FILE = "zz_user_{}.json"      # e.g. library/profiles/zz_user_profiles.json
+
+from . import updater          # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIBRARY_DIR = os.path.join(ROOT, "library")
