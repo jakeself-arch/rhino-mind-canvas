@@ -1,4 +1,4 @@
-"""Phase 2: brick veneer - bricks, bonds, mortar, ties, flashing, weeps, shelf angle.
+"""Phase 2: brick veneer - bricks, bonds, mortar, flashing, weeps, shelf angle.
 
 Run inside Rhino (e.g. via the MCP run_python tool):
 
@@ -26,13 +26,12 @@ from mindcanvas import docutil, engine, library, meta, units
 G = Rhino.Geometry
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAPTURE = runpy.run_path(os.path.join(HERE, "capture.py"))["capture"]
+BP = runpy.run_path(os.path.join(HERE, "brickparts.py"))
 
 STEEL = "Ext - Brick Veneer / 6\" Metal Stud"
 SHELF = "Ext - Brick Veneer / 6\" Metal Stud, Shelf Angle"
 REAL = [STEEL, SHELF, "Ext - Brick Veneer / 2x6 Wood", "Ext - Brick Veneer / 3-5/8\" Metal Stud, 3\" CI"]
 BONDS = ["running", "third", "stack", "flemish", "english", "common"]
-BRICK_ROLES = ("brick", "brick_half", "brick_header", "brick_closure", "brick_soldier", "brick_rowlock",
-               "brick_sailor", "brick_shiner")
 
 
 def _test_assembly(lib, name):
@@ -73,46 +72,24 @@ def _parts(doc, r):
 
 
 def _roles(doc, r):
-    return Counter(meta.get(o, meta.ROLE) for o in _parts(doc, r))
-
-
-_VOL = {}
-
-
-def _def_volume(idef):
-    if idef.Index not in _VOL:
-        v = 0.0
-        for o in idef.GetObjects():
-            g = o.Geometry
-            mp = G.VolumeMassProperties.Compute(g.ToBrep() if isinstance(g, G.Extrusion) else g)
-            v += abs(mp.Volume) if mp else 0.0
-        _VOL[idef.Index] = v
-    return _VOL[idef.Index]
+    return BP["roles"](doc, r.driver_id)
 
 
 def brick_equivalents(doc, r, brick_in=(7.625, 2.25, 3.625)):
     s = units.inch_scale(doc)
     unit = brick_in[0] * brick_in[1] * brick_in[2] * s ** 3
-    vol = 0.0
-    for o in _parts(doc, r):
-        if meta.get(o, meta.ROLE) in BRICK_ROLES and isinstance(o, Rhino.DocObjects.InstanceObject):
-            vol += _def_volume(o.InstanceDefinition)
-    return vol / unit
+    return sum(p.volume for p in BP["pieces"](doc, r.driver_id, "brick")) / unit
 
 
-def _boxes(doc, r, roles):
-    out = []
-    for o in _parts(doc, r):
-        if meta.get(o, meta.ROLE) in roles:
-            out.append(o.Geometry.GetBoundingBox(True))
-    return out
+def _boxes(doc, r, *kinds):
+    return [p.box for p in BP["pieces"](doc, r.driver_id, *(kinds or ("brick", "mortar_head", "weep")))]
 
 
 def slivers(doc, r, min_in=0.25):
     """Head joints thinner than min_in in plan (axis-aligned walls only)."""
     s = units.inch_scale(doc)
     n = 0
-    for b in _boxes(doc, r, ("mortar_head",)):
+    for b in _boxes(doc, r, "mortar_head"):
         if min(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y) < min_in * s:
             n += 1
     return n
@@ -132,31 +109,14 @@ def overlaps(boxes, shrink):
     return bad
 
 
-def _check(doc, label, r, expect_ties=True):
+def _check(doc, label, r):
     roles = _roles(doc, r)
     bad = [w for w in r.warnings if "could not be added" in w or "failed" in w.lower()]
     assert not bad, "{}: {}".format(label, bad)
     assert roles["brick"] > 0, "{}: no bricks ({})".format(label, roles)
-    if expect_ties:
-        assert roles["brick_tie"] > 0, "{}: no ties".format(label)
-        assert roles["flashing"] >= 1, "{}: no flashing".format(label)
+    assert roles["brick_tie"] == 0, "{}: ties are not modeled any more".format(label)
+    assert roles["flashing"] >= 1, "{}: no flashing".format(label)
     return roles
-
-
-def ties_in_bed_joints(doc, r, veneer_layer="Brick Veneer"):
-    s = units.inch_scale(doc)
-    beds = []
-    for o in _parts(doc, r):
-        if meta.get(o, meta.ROLE) == "mortar_bed":
-            bb = o.Geometry.GetBoundingBox(True)
-            beds.append((bb.Min.Z, bb.Max.Z))
-    n = 0
-    for o in _parts(doc, r):
-        if meta.get(o, meta.ROLE) == "brick_tie":
-            z = o.InstanceXform.M23
-            assert any(z0 + 0.05 * s < z < z1 - 0.05 * s for z0, z1 in beds), "tie at z={} not in a bed joint".format(z / s)
-            n += 1
-    return n
 
 
 def _section_plane(doc, origin, normal, size):
@@ -166,17 +126,6 @@ def _section_plane(doc, origin, normal, size):
 
 
 def run(doc, clear=True, real=False, captures=True):
-    """These checks count and measure single bricks, so the walls are built from separate ones
-    (tests/test_light_brick.py covers the light brick)."""
-    from mindcanvas.components import brickmesh
-    was, brickmesh.DEFAULT_BUILD = brickmesh.DEFAULT_BUILD, "separate"
-    try:
-        return _run(doc, clear, real, captures)
-    finally:
-        brickmesh.DEFAULT_BUILD = was
-
-
-def _run(doc, clear, real, captures):
     if clear:
         for o in list(doc.Objects):
             doc.Objects.Delete(o, True)
@@ -201,10 +150,8 @@ def _run(doc, clear, real, captures):
         len(r.part_ids), dt, eq, per_ft2, dict(roles)))
     assert 6.4 < per_ft2 < 7.1, "modular running bond should be ~6.75 bricks/ft2, got {:.2f}".format(per_ft2)
     assert roles["weep"] >= 8, "expected ~10 weeps on 20', got {}".format(roles["weep"])
-    assert overlaps(_boxes(doc, r, BRICK_ROLES + ("mortar_head", "weep")), 0.01 * s) == 0, "bricks/joints overlap"
+    assert overlaps(_boxes(doc, r), 0.01 * s) == 0, "bricks/joints overlap"
     assert slivers(doc, r) == 0, "straight: mortar slivers"
-    nt = ties_in_bed_joints(doc, r)
-    print("  ties: {} (all in bed joints)".format(nt))
     results["straight"] = (r, dt)
     if dt > 3.0:
         print("  WARNING: slower than the 3 s target")
@@ -213,7 +160,7 @@ def _run(doc, clear, real, captures):
     r = engine.create(doc, _add(doc, G.LineCurve(G.Point3d(f(20), f(-30), 0), G.Point3d(0, f(-30), 0))),
                       steel, {"lod": "design"}, lib=lib)
     roles = _roles(doc, r)
-    assert roles["mortar_head"] == 0 and roles["brick_tie"] == 0 and roles["brick"] > 1000, roles
+    assert roles["mortar_head"] == 0 and roles["brick"] > 1000, roles
     r = engine.create(doc, _add(doc, G.LineCurve(G.Point3d(f(20), f(-36), 0), G.Point3d(0, f(-36), 0))),
                       steel, {"lod": "schematic"}, lib=lib)
     assert _roles(doc, r)["masonry"] == 1
@@ -225,14 +172,13 @@ def _run(doc, clear, real, captures):
     r = engine.create(doc, _add(doc, pl), steel, {"height": "6'"}, lib=lib)
     print("corners: {} parts in {:.2f}s {}".format(len(r.part_ids), time.time() - t0, r.warnings))
     _check(doc, "corners", r)
-    nov = overlaps(_boxes(doc, r, BRICK_ROLES + ("mortar_head", "weep")), 0.01 * s)
+    nov = overlaps(_boxes(doc, r), 0.01 * s)
     assert slivers(doc, r) == 0, "corner: mortar slivers"
     assert nov == 0, "corner: {} overlapping bricks/joints".format(nov)
     eq = brick_equivalents(doc, r)
     face = (16 + 12 + 12) * 6.0
     print("  corner wall: {:.0f} brick eq. for ~{:.0f} ft2 face = {:.2f}/ft2".format(eq, face, eq / face))
     assert 6.2 < eq / face < 7.3
-    ties_in_bed_joints(doc, r)
     results["corners"] = r
 
     # 3. arc
@@ -241,7 +187,6 @@ def _run(doc, clear, real, captures):
     r = engine.create(doc, _add(doc, arc), steel, {"height": "6'"}, lib=lib)
     print("arc: {} parts in {:.2f}s {}".format(len(r.part_ids), time.time() - t0, r.warnings))
     _check(doc, "arc", r)
-    ties_in_bed_joints(doc, r)
     results["arc"] = r
 
     # 4. closed rectangle drawn counter-clockwise, and a closed circle
@@ -250,7 +195,7 @@ def _run(doc, clear, real, captures):
     r = engine.create(doc, _add(doc, rect), steel, {"height": "4'"}, lib=lib)
     print("closed rect: {} parts in {:.2f}s {}".format(len(r.part_ids), time.time() - t0, r.warnings))
     _check(doc, "rect", r)
-    assert overlaps(_boxes(doc, r, BRICK_ROLES + ("mortar_head", "weep")), 0.01 * s) == 0, "rect corners overlap"
+    assert overlaps(_boxes(doc, r), 0.01 * s) == 0, "rect corners overlap"
     assert slivers(doc, r) == 0, "rect: mortar slivers at corners"
     eq = brick_equivalents(doc, r)
     face = 2 * (20 + 16 + 2 * 0.69) * 4.0
@@ -281,7 +226,7 @@ def _run(doc, clear, real, captures):
         print("bond {:<8} {:5d} parts {:.2f}s  {:.2f} brick eq/ft2 {}".format(
             bond, len(r.part_ids), time.time() - t0, eq / 32.0,
             dict((k, v) for k, v in roles.items() if k.startswith("brick"))))
-        assert overlaps(_boxes(doc, r, BRICK_ROLES + ("mortar_head", "weep")), 0.01 * s) == 0, bond
+        assert overlaps(_boxes(doc, r), 0.01 * s) == 0, bond
         assert slivers(doc, r) == 0, "{}: mortar slivers".format(bond)
         results["bond_" + bond] = r
 
@@ -295,7 +240,6 @@ def _run(doc, clear, real, captures):
     print("shelf angle: {} parts {} {}".format(len(r.part_ids), dict(roles), r.warnings))
     assert roles["shelf_angle"] == 2 and roles["brick_soldier"] > 0 and roles["brick_rowlock"] > 0
     assert roles["sealant"] == 1 and roles["backer_rod"] == 1
-    ties_in_bed_joints(doc, r)
     results["shelf"] = r
 
     # 8. ledge base, king brick, stack bond, rounded coursing
@@ -306,8 +250,9 @@ def _run(doc, clear, real, captures):
     _check(doc, "king", r)
     print("king/stack: {} parts {}".format(len(r.part_ids), r.warnings))
 
-    # 9. accessories as assembly extras instead of layer options (no duplicates)
-    name = _variant(lib, steel, "[extras]", veneer={"ties": False, "base": False},
+    # 9. the base as an assembly extra instead of a layer option (no duplicates); the ties of an older
+    #    assembly are read and not built
+    name = _variant(lib, steel, "[extras]", veneer={"build": "separate", "ties": True, "base": False},
                     extras=[{"name": "Ties", "component": "brick_ties", "material": "Brick Tie"},
                             {"name": "Base", "component": "veneer_base", "material": "Flashing",
                              "options": {"support": "shelf_angle"}}])
@@ -315,7 +260,7 @@ def _run(doc, clear, real, captures):
     r = engine.create(doc, _add(doc, crv), name, {"height": "4'"}, lib=lib)
     roles = _check(doc, "extras", r)
     assert roles["flashing"] == 1 and roles["shelf_angle"] == 1, roles
-    print("extras: {} ties, {} flashing".format(roles["brick_tie"], roles["flashing"]))
+    print("extras: {} flashing".format(roles["flashing"]))
 
     # 10. two-sided brick wall: per-wall stack with the gypsum replaced by air space + brick
     results["two_sided"] = two_sided(doc, lib, steel, f(-110))
@@ -345,33 +290,24 @@ def two_sided(doc, lib, assembly, y):
     t0 = time.time()
     r = engine.update_params(doc, drv, {"layers": layers}, lib=lib)
     dt = time.time() - t0
-    by_layer = {}
-    for o in _parts(doc, r):
-        key = (meta.get(o, meta.LAYER), meta.get(o, meta.ROLE))
-        by_layer.setdefault(key, []).append(o)
-    count = lambda layer, role: len(by_layer.get((layer, role), []))
+    held = dict((n, BP["roles"](doc, r.driver_id, n)) for n in ("Brick Veneer", "Brick Veneer (2)"))
+    count = lambda layer, role: held[layer][role]
     print("two-sided: {} parts in {:.2f}s {}".format(len(r.part_ids), dt, r.warnings))
     for layer in ("Brick Veneer", "Brick Veneer (2)"):
-        print("  {}: bricks {} ties {} weeps {} flashing {}".format(
-            layer, count(layer, "brick"), count(layer, "brick_tie"), count(layer, "weep"), count(layer, "flashing")))
+        print("  {}: bricks {} weeps {} flashing {}".format(
+            layer, count(layer, "brick"), count(layer, "weep"), count(layer, "flashing")))
     assert count("Brick Veneer (2)", "brick") > 500, "interior brick missing"
-    assert count("Brick Veneer (2)", "brick_tie") > 0, "interior brick has no ties"
     assert count("Brick Veneer (2)", "weep") == 0 and count("Brick Veneer (2)", "flashing") == 0
     assert count("Brick Veneer", "flashing") == 1 and count("Brick Veneer", "weep") > 0
     bb = G.BoundingBox.Empty
-    for o in by_layer[("Brick Veneer (2)", "brick")]:
-        bb.Union(o.Geometry.GetBoundingBox(True))
+    for p in BP["pieces"](doc, r.driver_id, "brick"):
+        if p.layer == "Brick Veneer (2)":
+            bb.Union(p.box)
     # core_exterior reference: framing 0..6" toward +Y, 1" air, brick 7 .. 10-5/8"
     assert abs((bb.Min.Y - y) / s - 7.0) < 0.05 and abs((bb.Max.Y - y) / s - 10.625) < 0.05, \
         "interior brick at {:.3f}..{:.3f}".format((bb.Min.Y - y) / s, (bb.Max.Y - y) / s)
-    tb = G.BoundingBox.Empty
-    for o in by_layer[("Brick Veneer (2)", "brick_tie")]:
-        tb.Union(o.Geometry.GetBoundingBox(True))
-    assert (tb.Min.Y - y) / s > 5.0 and (tb.Max.Y - y) / s < 10.625 - 0.5, \
-        "interior ties at {:.3f}..{:.3f}".format((tb.Min.Y - y) / s, (tb.Max.Y - y) / s)
-    assert overlaps(_boxes(doc, r, BRICK_ROLES + ("mortar_head", "weep")), 0.01 * s) == 0
+    assert overlaps(_boxes(doc, r), 0.01 * s) == 0
     assert slivers(doc, r) == 0, "two-sided: mortar slivers"
-    ties_in_bed_joints(doc, r)
     return r
 
 
@@ -385,10 +321,10 @@ def run_real(doc, lib=None):
         t0 = time.time()
         r = engine.create(doc, _add(doc, crv), name, {}, lib=lib)
         roles = _roles(doc, r)
-        print("REAL {}: {} parts in {:.2f}s, studs {} ties {} {}".format(
+        print("REAL {}: {} parts in {:.2f}s, studs {} {}".format(
             name, len(r.part_ids), time.time() - t0,
-            sum(v for k, v in roles.items() if "stud" in k), roles["brick_tie"], r.warnings))
-        assert roles["brick_tie"] > 0
+            sum(v for k, v in roles.items() if "stud" in k), r.warnings))
+        assert roles["brick"] > 1000
         out.append(r)
     out.append(two_sided(doc, lib, STEEL, f(-180)))
     return out
@@ -444,24 +380,19 @@ def capture_all(doc, results):
     _cap(doc, "phase2_section_shelf_top", view="Right", mode="Shaded",
          box=_box(doc, 0, -91.1, 7.0, 8, -89.2, 8.5), width=800, height=700)
     doc.Objects.Delete(cp, True)
-    # section through a tie column on the straight wall (find the first tie)
-    r = results["straight"][0]
-    tie = [o for o in _parts(doc, r) if meta.get(o, meta.ROLE) == "brick_tie"][0]
-    xt = tie.InstanceXform.M03
+    # section through the straight wall
+    xt = _ft(doc, 4.1)
     cp = _section_plane(doc, G.Point3d(xt, 0, 0), G.Vector3d(-1, 0, 0), _ft(doc, 30))
-    _cap(doc, "phase2_section_ties", view="Right", mode="Shaded",
+    _cap(doc, "phase2_section", view="Right", mode="Shaded",
          box=_box(doc, 0, -1.0, -0.4, 20, 0.6, 3.4), width=600, height=1000)
     _cap(doc, "phase2_section_base", view="Right", mode="Shaded",
          box=_box(doc, 0, -0.95, -0.3, 20, 0.6, 1.0), width=900, height=750)
     _persp(doc, (xt / s / 12 + 2.5, -3.0, 2.2), (xt / s / 12 - 0.3, 0.0, 0.6), 50)
-    _cap(doc, "phase2_ties_persp", view="Perspective", mode="Shaded", zoom_extents=False)
+    _cap(doc, "phase2_section_persp", view="Perspective", mode="Shaded", zoom_extents=False)
     doc.Objects.Delete(cp, True)
-    # two-sided brick wall, cut through an interior tie
+    # two-sided brick wall, cut
     r = results.get("two_sided")
     if r is not None:
-        ties = [o for o in _parts(doc, r) if meta.get(o, meta.ROLE) == "brick_tie"
-                and meta.get(o, meta.LAYER) == "Brick Veneer (2)"]
-        xt = ties[0].InstanceXform.M03
         cp = _section_plane(doc, G.Point3d(xt, 0, 0), G.Vector3d(-1, 0, 0), _ft(doc, 30))
         _cap(doc, "phase2_two_sided", view="Right", mode="Shaded",
              box=_box(doc, 0, -111.0, -0.3, 20, -109.0, 2.6), width=800, height=1000)

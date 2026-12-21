@@ -2,7 +2,7 @@
 
 Parametric building assemblies inside Rhino 8: draw a curve, pick an assembly, and get
 every layer of the wall, floor or roof as real geometry — sheathing, insulation, individual studs,
-joists and rafters, individual bricks with mortar joints, ties and flashing, curtain-wall mullions,
+joists and rafters, individual bricks with mortar joints and flashing, curtain-wall mullions,
 shingle courses, fascia and gutters — on material layers with section hatches, ready for detailed
 section drawings.
 
@@ -108,7 +108,7 @@ section drawings.
 | `MCStair` | Builds the current stair assembly (Concrete / Solid Mass / Open Wood Treads; `Assembly` option, inspector or palette changes it): select a curve along the LEFT or RIGHT side of the stair (or `Draw`). Open curve: click near its bottom end. **Closed curve** (a circle / rounded rectangle around an elevator): the stair winds around it; click where it starts and a point a little further the way it goes up. Then click the side the stair goes and any landing centers. Options: FloorHeight (floor to floor: sets the risers), Floors (floors climbed: a landing exactly at each floor), Laps (times around a closed curve), Width, Elevation, Side, MaxRiserInches, LandingsPerFloor (evenly spaced, also on curved flights). Treads are fitted to the curve; corners become landings, arcs smooth curved flights. No railings |
 | `MCEditStair` | FloorHeight, Floors, Laps, Width, Elevation, Side, Flip (goes up the other way, same footprint), StartPoint (closed curves), LandingsPerFloor, LandingDepth, AddLandings / ClearLandings (click centers on the curve), MaxRiserInches, Risers (0 = from the max riser), Style (Slab / Solid / Open), WaistInches |
 | `MCUpdate` | Rebuild selected assemblies (Enter = all), e.g. after editing library files |
-| `MCLightBrick` | Make the brick of walls that are already in the model light (one mesh for the bricks, one for the mortar), or `Separate` again. Enter = every brick wall. New and rebuilt walls are light by themselves: [docs/LIGHT-BRICK.md](docs/LIGHT-BRICK.md) |
+| `MCLightBrick` | For models made before the light brick: gives their brick walls one mesh for the bricks and two for the joints instead of thousands of objects, and takes the metal ties out. Enter = every wall that still has the old brick; one undo step. New and rebuilt walls are light by themselves: [docs/LIGHT-BRICK.md](docs/LIGHT-BRICK.md) |
 | `MCLive` | Toggle live update (walls, floors and roofs follow their curves while you edit them) |
 | `MCSchedule` | Material takeoff (count, ft³, linear ft, ft²), a window / door schedule (type, size, sill, count), a curtain-wall panel schedule (panels per infill type, glass / panel area), a floor / roof schedule (area, joist / rafter count, member, spacing, span, pitch, ridge and plate heights) and a joist / rafter cut list (member, length, count), optional CSV |
 | `MCPurge` | Remove orphaned parts, openings whose wall is gone, and unused member blocks |

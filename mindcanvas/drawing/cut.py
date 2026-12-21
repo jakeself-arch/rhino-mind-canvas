@@ -134,7 +134,9 @@ def cut_item(scene, it, plane, tol):
         m = scene.mesh(it.key)
         if m is None:
             return closed, opened
-        if not it.ixf.IsIdentity:
+        if it.key in scene.depths:
+            m = whole_joints(m, scene.depths[it.key], plane)
+        elif not it.ixf.IsIdentity:
             m = m.DuplicateMesh()
             m.Transform(it.ixf)
         return stitch([list(pl) for pl in Intersection.MeshPlane(m, plane) or []], tol)
@@ -157,6 +159,34 @@ def cut_item(scene, it, plane, tol):
         poly = poly3d(c, tol)
         (closed if c.IsClosed else opened).append(poly)
     return closed, opened
+
+
+def whole_joints(m, depth, plane):
+    """The head joints of a brick wall that plane goes through, as closed solids: the model only holds their
+    fronts, and each joint reaches `depth` straight back from its front."""
+    out = G.Mesh()
+    pts = [(p.X, p.Y, p.Z) for p in m.Vertices.ToPoint3dArray()]
+    o, z = plane.Origin, plane.ZAxis
+    n = (z.X, z.Y, z.Z)
+    off = o.X * n[0] + o.Y * n[1] + o.Z * n[2]
+    k = 0
+    for i in range(m.Faces.Count):
+        f = m.Faces[i]
+        a, b, c, d = pts[f.A], pts[f.B], pts[f.C], pts[f.D]
+        u, v = [b[j] - a[j] for j in (0, 1, 2)], [c[j] - a[j] for j in (0, 1, 2)]
+        w = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        t = depth / (math.sqrt(w[0] ** 2 + w[1] ** 2 + w[2] ** 2) or 1.0)
+        front = (a, b, c, d)
+        solid = front + tuple(tuple(p[j] - w[j] * t for j in (0, 1, 2)) for p in front)
+        side = [p[0] * n[0] + p[1] * n[1] + p[2] * n[2] - off for p in solid]
+        if not min(side) < 0 < max(side):
+            continue
+        for p in solid:
+            out.Vertices.Add(*p)
+        for q in ((0, 1, 2, 3), (7, 6, 5, 4), (4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3)):
+            out.Faces.AddFace(*[k + j for j in q])
+        k += 8
+    return out
 
 
 def stitch(lines, tol):

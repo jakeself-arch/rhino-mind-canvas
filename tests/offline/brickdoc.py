@@ -1,13 +1,14 @@
 """A stand-in Rhino for the light brick tests: walls, corners, joins and openings are worked out for real on
-straight and arc curves; block definitions remember the prism they hold, so the bricks of a "separate" wall
-can be laid out next to those of a "light" one; meshes are counted, copied, joined and checked like Rhino's."""
+straight and arc curves; block definitions remember the prism they hold, so the bricks of an old
+wall (tests/old_brick.py) can be laid out next to the light ones; meshes are counted, copied, joined and checked like Rhino's."""
+import contextlib
 import math
 import os
 import sys
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, "fake"), os.path.join(HERE, "..", "..")]
+sys.path[:0] = [os.path.join(HERE, "fake"), os.path.join(HERE, "..", ".."), os.path.join(HERE, "..")]
 import System
 import Rhino
 
@@ -21,6 +22,7 @@ P3.__mul__ = lambda p, k: P3(p.X * k, p.Y * k, p.Z * k)
 class Plane(object):
     def __init__(self, o, x=None, y=None):
         self.Origin, self.XAxis, self.YAxis = o, x, y
+        self.ZAxis = V3.CrossProduct(x, y) if x is not None and y is not None else None
 
 
 class Transform(object):
@@ -158,13 +160,22 @@ class _Verts(list):
         CALLS[0] += 1
         self.append((x, y, z))
 
+    def ToPoint3dArray(self):
+        return [P3(*p) for p in self]
+
+
+class _Face(tuple):
+    A, B, C = (property(lambda f, i=i: f[i]) for i in (0, 1, 2))
+    D = property(lambda f: f[-1])
+    IsQuad = property(lambda f: len(f) == 4)
+
 
 class _Faces(list):
     Count = property(len)
 
     def AddFace(self, *q):
         CALLS[0] += 1
-        self.append(q)
+        self.append(_Face(q))
 
 
 CALLS = [0]             # trips into Rhino that making meshes takes
@@ -172,8 +183,12 @@ CALLS = [0]             # trips into Rhino that making meshes takes
 
 class Mesh(object):
     append_drops = 0    # a test's "Rhino lost some faces"
+    drops_arrays_only = False
+    broken = False      # a test's "Rhino can't make a mesh at all"
 
     def __init__(self):
+        if Mesh.broken:
+            raise ValueError("no meshes today")
         self.Vertices, self.Faces = _Verts(), _Faces()
         self.Ngons = types.SimpleNamespace(AddNgon=lambda n: self.ngons.append(n))
         self.ngons = []
@@ -197,10 +212,12 @@ class Mesh(object):
 
     def Append(self, ms):
         CALLS[0] += 1
-        for m in ms if isinstance(ms, list) else [ms]:
+        many = isinstance(ms, list)
+        drops = Mesh.append_drops if many or not Mesh.drops_arrays_only else 0
+        for m in ms if many else [ms]:
             n = len(self.Vertices)
             self.Vertices.extend(m.Vertices)
-            self.Faces.extend(tuple(i + n for i in f) for f in m.Faces[Mesh.append_drops:])
+            self.Faces.extend(_Face(i + n for i in f) for f in m.Faces[drops:])
             self.Normals.Count += m.Normals.Count
 
     @property
@@ -354,7 +371,7 @@ def install():
     Rhino.RhinoApp = types.SimpleNamespace(WriteLine=lambda s: None)
     Rhino.DocObjects = types.SimpleNamespace(ObjectAttributes=Attrs, InstanceObject=Instance)
     from mindcanvas import docutil, engine, geo, library
-    from mindcanvas.components import masonry, veneer
+    from mindcanvas.components import masonry
     from mindcanvas.joins import geom as jgeom
     from mindcanvas.openings import geom as og, units as unitparts
     docutil.ensure_group = lambda d, n: 0
@@ -368,12 +385,13 @@ def install():
             NAMES.append(name)
         return NAMES.index(name)
     docutil.ensure_block = block
-    masonry.prism = lambda local, h: ("plan", local, h)
+    import old_brick
+    old_brick.prism = lambda local, h: ("plan", local, h)
     og.extrude = lambda pts, vec, tol: ("section", [(p.Y, p.Z) for p in pts], vec.X)
     og.sweep = lambda *a, **k: [Solid()]
     og.prism_x = og.prism_y = og.prism_z = lambda *a, **k: Solid()
     masonry.profile_solids = lambda *a, **k: [Solid()]
-    veneer.tie_geometry = lambda *a: [Solid("tie", 39)]        # 16 Breps, 39 faces, 25 of them curved
+    old_brick.tie_geometry = lambda *a: [Solid("tie", 39)]        # 16 Breps, 39 faces, 25 of them curved
     geo.band_solids = lambda *a, **k: [Solid("bed")]
     jgeom.band_solids = lambda *a, **k: [Solid("bed")]
     from mindcanvas.openings import core
@@ -433,20 +451,22 @@ def context(doc, lib, wall):
     return wallkind.make_context(doc, lib, wall, meta.get(wall, meta.ASSEMBLY), meta.params(wall))
 
 
-def veneer_parts(doc, lib, wall, build, **options):
-    """(ctx, Parts) of the wall's brick layer(s)."""
+def veneer_parts(doc, lib, wall, old=False, **options):
+    """(ctx, Parts) of the wall's brick layer(s), as built now or as old models hold them."""
+    import old_brick
     from mindcanvas import components
     ctx = context(doc, lib, wall)
     out = []
-    for b in ctx.bands:
-        if b.component == "masonry":
-            b.spec = dict(b.spec, options=dict(b.spec.get("options", {}), build=build, **options))
-            out += components.get("masonry").build(ctx, b)
+    with old_brick.building() if old else contextlib.nullcontext():
+        for b in ctx.bands:
+            if b.component == "masonry":
+                b.spec = dict(b.spec, options=dict(b.spec.get("options", {}), **options))
+                out += components.get("masonry").build(ctx, b)
     return ctx, out
 
 
 def unit_faces(part):
-    """Faces in place of one block instance (brick, joint, rowlock)."""
+    """Faces in place of one block instance (brick, joint, rowlock) of an old wall."""
     from mindcanvas.components import brickmesh
     kind, poly, size = BLOCKS[NAMES[part.block]][0]
     pl = part.xform

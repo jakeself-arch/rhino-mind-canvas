@@ -1,11 +1,13 @@
-"""Change the bricks of walls that are already in the model, light <-> separate, and nothing else of them.
+"""Give walls that are already in the model the light brick (MCLightBrick), and change nothing else of them.
 
-    swap(doc, lib, driver_obj, build="light") -> Swap
-    walls(doc, build)                            the wall drivers it would change
+    swap(doc, lib, driver_obj) -> Swap
+    walls(doc)                    the wall drivers whose brick is still the old kind
 
-The new bricks, joints and ties are worked out and added first. Only when every one of them is in the model
-do the old ones go; when anything fails on the way the wall keeps the bricks it had. Studs, windows, lintels
-and flashing are not touched. The caller owns the undo record (cmd/lightbrick.py: one for all walls).
+Models made before the light brick hold an object for every brick, joint and metal tie. They open and draw as
+they always did; a wall gets the new brick when it is rebuilt, or here. The new bricks are worked out and added
+first. Only when all of them are in the model do the old ones and the ties go; when anything fails on the way the
+wall keeps what it had. Studs, windows, lintels and flashing are not touched. The caller owns the undo record
+(cmd/lightbrick.py: one for all walls).
 """
 
 import time
@@ -14,10 +16,7 @@ import System
 import Rhino
 
 from . import components, docutil, engine, kinds, library, live, meta
-from .components import brickmesh
-from .components.base import LayerBand
-
-EXTRAS = ("brick_ties",)          # assembly extras that hold ties
+from .components import masonry
 
 
 class Swap(object):
@@ -34,38 +33,34 @@ def is_brick(role):
     return bool(role) and (role.startswith(("brick", "mortar")) or role == "weep")
 
 
-def _is_block(o):
-    return isinstance(o, Rhino.DocObjects.InstanceObject)
-
-
 def old_parts(doc, driver_id):
+    """The bricks, joints, weeps and ties of a wall, whichever kind they are."""
     return [o for o in meta.parts_of(doc, driver_id) if is_brick(meta.get(o, meta.ROLE))]
 
 
 def _is_light(parts):
-    return not any(_is_block(o) for o in parts)
+    return not any(isinstance(o, Rhino.DocObjects.InstanceObject) or meta.get(o, meta.ROLE) == "brick_tie"
+                   for o in parts)
 
 
-def walls(doc, build="light"):
+def walls(doc):
     out = []
     for d in meta.all_drivers(doc, "wall"):
         ps = old_parts(doc, d.Id)
-        if ps and _is_light(ps) != (build == "light"):
+        if ps and not _is_light(ps):
             out.append(d)
     return out
 
 
-def _params(params, bands, build):
-    """The wall's params with its brick layers set to `build` (an override only where it is needed)."""
+def _params(params, bands):
+    """The wall's params without what only the old brick understood."""
+    out = dict(params)
     ov = dict((k, dict(v)) for k, v in (params.get("overrides") or {}).items())
     for b in bands:
-        own = ov.setdefault(b.name, {})
-        own.pop("build", None)
-        if brickmesh.wanted(b.spec.get("options") or {}) != (build == "light"):
-            own["build"] = build
-        if not own:
+        for k in masonry.OLD_OPTIONS:
+            ov.get(b.name, {}).pop(k, None)
+        if not ov.get(b.name, True):
             del ov[b.name]
-    out = dict(params)
     if ov:
         out["overrides"] = ov
     else:
@@ -73,20 +68,20 @@ def _params(params, bands, build):
     return out
 
 
-def swap(doc, lib, driver_obj, build="light"):
+def swap(doc, lib, driver_obj):
     t0 = time.time()
     lib = lib or library.get()
     did = driver_obj.Id
     old = old_parts(doc, did)
     if not old:
         return Swap(did, problem="this wall has no bricks")
-    if _is_light(old) == (build == "light"):
-        return Swap(did, len(old), problem="its bricks are {} already".format(build))
+    if _is_light(old):
+        return Swap(did, len(old), problem="its brick is light already")
     new = []
     deleted = []
     with live.quiet():
         try:
-            params, ctx, parts = _parts(doc, lib, driver_obj, build)
+            params, ctx, parts = _parts(doc, lib, driver_obj)
             if not parts:
                 raise ValueError("no bricks came out")
             gidx = docutil.ensure_group(doc, engine._group_name("wall", did))
@@ -110,23 +105,15 @@ def swap(doc, lib, driver_obj, build="light"):
     return Swap(did, len(old), len(new), time.time() - t0)
 
 
-def _parts(doc, lib, driver_obj, build):
-    """(params, ctx, Parts) of the wall's bricks, joints, weeps and ties."""
-    name, now = meta.get(driver_obj, meta.ASSEMBLY), meta.params(driver_obj)
-    kind = kinds.get("wall")
-    ctx = kind.make_context(doc, lib, driver_obj, name, now)
-    params = _params(now, [b for b in ctx.bands if b.component == "masonry"], build)
-    ctx = kind.make_context(doc, lib, driver_obj, name, params)
+def _parts(doc, lib, driver_obj):
+    """(params, ctx, Parts) of the wall's bricks, joints and weeps."""
+    now = meta.params(driver_obj)
+    ctx = kinds.get("wall").make_context(doc, lib, driver_obj, meta.get(driver_obj, meta.ASSEMBLY), now)
     bands = [b for b in ctx.bands if b.component == "masonry"]
-    for i, spec in enumerate(ctx.assembly.get("extras", []) + (params.get("extras") or [])):
-        if spec.get("component") in EXTRAS:
-            bands.append(LayerBand(-1 - i, spec, 0.0, 0.0))
     out = []
     for b in bands:
         for p in components.get(b.component).build(ctx, b):
             if is_brick(p.role):
                 p.layer_name = p.layer_name or b.name
                 out.append(p)
-    if build == "light" and any(p.block is not None for p in out):
-        raise ValueError("; ".join(w for w in ctx.warnings if "light" in w) or "the light bricks could not be made")
-    return params, ctx, out
+    return _params(now, bands), ctx, out

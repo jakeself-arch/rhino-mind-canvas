@@ -14,10 +14,11 @@ Layer options (lengths in inches):
     mortar       mortar material (default "Mortar"), weep_material (default "Weep Vent")
     jockey       max head-joint adjustment used to bond out a run (default 1/16)
     face         auto (default: the side with no solid layer beyond the brick) | exterior | interior
-    build        light (default: one mesh per material and wall, brickmesh.py) | separate (every brick
-                 and joint its own object: block instances, solid bed joints)
-    ties, base   accessories built with the layer - see veneer.py (default: ties + ledge flashing;
+    base         flashing / shelf angle built with the layer - see veneer.py (default: ledge flashing;
                  base and weeps only for an exterior-exposed face)
+Layers saved by older versions can hold `build` (separate bricks) and `ties`; both are ignored.
+
+The bricks and joints of a wall become one mesh per material (brickmesh.py).
 
 Coursing starts at ctx.z_range(band)[0]; each course = bed joint + brick. Corners (90 deg) lap:
 alternate courses run through, the other leg stops behind them. Other angles are mitered.
@@ -35,10 +36,9 @@ optional soldier / sailor course on it, rowlock sill, flashing with end dams, we
 lintel, sealant + backer rod at the frame. Opening options live in the opening type ("masonry").
 
 `layout(ctx, band)` gives the cached Veneer (coursing + geometry), used by veneer.py
-(ties, flashing, shelf angles) to land on the same bed joints.
+(flashing, shelf angles) to land on the same bed joints.
 """
 
-import hashlib
 import math
 
 import Rhino
@@ -64,6 +64,7 @@ BONDS = ("running", "third", "quarter", "stack", "flemish", "english", "common")
 QDIV = {"running": 2, "common": 2, "stack": 1, "third": 3, "quarter": 4, "flemish": 4, "english": 4}
 ROLES = {"stretcher": "brick", "header": "brick_header", "soldier": "brick_soldier",
          "rowlock": "brick_rowlock", "sailor": "brick_sailor", "shiner": "brick_shiner"}
+OLD_OPTIONS = ("build", "ties")      # of the separate bricks older versions made; ignored, and not shown any more
 Z = G.Vector3d.ZAxis
 
 
@@ -119,19 +120,6 @@ def _clip_all(poly, planes):
             break
         poly = _clip(poly, a, b, sign)
     return poly
-
-
-def prism(local, h):
-    """Extrusion of a closed polygon (list of (x, y)) from z = 0 up to h."""
-    pts = [G.Point3d(x, y, 0) for x, y in local]
-    pts.append(pts[0])
-    pc = G.PolylineCurve(pts)
-    ext = G.Extrusion.Create(pc, h, True)
-    if ext is None:
-        return None
-    if ext.GetBoundingBox(True).Min.Z < -1e-9:
-        ext = G.Extrusion.Create(pc, -h, True)
-    return ext
 
 
 def profile_solids(ctx, poly, curve=None):
@@ -441,7 +429,6 @@ class Veneer(object):
         self.weeps = ctx.u(o.get("weeps", 24) or 0) if self.sign > 0 else 0.0   # exterior face only
         self.mortar = o.get("mortar", "Mortar")
         self.weep_material = o.get("weep_material", "Weep Vent")
-        self.light = brickmesh.wanted(o)
         self.material = band.material or "Brick - Red"
         if abs(band.thickness - self.D) > ctx.u(1.0 / 16):
             ctx.warn("Layer '{}' is {} thick but the brick is {} deep; bricks sit at the face.".format(
@@ -449,7 +436,6 @@ class Veneer(object):
         self.z0, self.z1 = ctx.z_range(band)
         self.courses = self._coursing(o)
         self._legs = None
-        self._blocks = {}
         self._mos = None
         self._span_cache = {}
 
@@ -560,10 +546,6 @@ class Veneer(object):
         for c in courses:
             c.d = self.unit(c.special or "stretcher")[2]
         return courses
-
-    def bed_joints(self):
-        """(z_bottom, z_top) of every bed joint between courses (not under course 0)."""
-        return [(c.z, c.z + c.bed) for c in self.courses[1:]]
 
     def support(self, z):
         """Top of what is left under a horizontal cut at z: a course top, or z itself when the
@@ -929,39 +911,17 @@ class Veneer(object):
                 cost += 3.0
         return cost
 
-    # -- blocks ----------------------------------------------------------
-    def _block(self, material, local, h):
-        s = self.ctx.s
-        xs = [p[0] for p in local]
-        ys = [p[1] for p in local]
-        w, d = max(xs) - min(xs), max(ys) - min(ys)
-        is_rect = len(local) == 4 and abs(_area(local) - w * d) < 1e-9 * max(1.0, w * d)
-        if is_rect:
-            name = "MC {} {:.4f}x{:.4f}x{:.4f}".format(material, w / s, d / s, h / s)
-            local = _rect(min(xs), max(xs), min(ys), max(ys))
-        else:
-            key = ";".join("{:.4f},{:.4f}".format(x / s, y / s) for x, y in local) + "|{:.4f}".format(h / s)
-            name = "MC {} P{}".format(material, hashlib.md5(key.encode("utf-8")).hexdigest()[:10])
-        idx = self._blocks.get(name)
-        if idx is None:
-            idx = self.ctx.block(name, [prism(local, h)], material)
-            self._blocks[name] = idx
-        return idx
+    # -- units (brickmesh.py) ----------------------------------------------
+    def _part_local(self, origin, X, Y, local, h, material, role, buried=False):
+        return brickmesh.Unit(brickmesh.framed(origin, X, Y, local, h), material, role,
+                              front=(Y.X, Y.Y) if buried else None)
 
-    def _part_local(self, origin, X, Y, local, h, material, role):
-        if self.light:
-            return brickmesh.Unit(brickmesh.framed(origin, X, Y, local, h), material, role)
-        idx = self._block(material, local, h)
-        plane = G.Plane(origin, X, Y)
-        return Part(material=material, role=role, block=idx,
-                    xform=G.Transform.PlaneToPlane(G.Plane.WorldXY, plane))
-
-    def _leg_part(self, leg, poly, z, h, material, role):
+    def _leg_part(self, leg, poly, z, h, material, role, buried=False):
         x0 = min(p[0] for p in poly)
         local = [(x - x0, y - self.y_face) for x, y in poly]
         o = leg.p0 + leg.t * x0 + leg.n * self.y_face
         o = G.Point3d(o.X, o.Y, z)
-        return self._part_local(o, leg.t, leg.n, local, h, material, role)
+        return self._part_local(o, leg.t, leg.n, local, h, material, role, buried)
 
     def _role(self, kind, l, w, c):
         if c.cut or kind == "cut":
@@ -974,20 +934,13 @@ class Veneer(object):
 
     # -- geometry ----------------------------------------------------------
     def parts(self):
-        out = self._parts()
-        if not self.light:
-            return out
+        out = self._pieces()
         units_ = [p for p in out if isinstance(p, brickmesh.Unit)]
-        rest = [p for p in out if not isinstance(p, brickmesh.Unit)]
-        try:
-            return (brickmesh.parts(units_, self.ctx.s) if units_ else []) + rest
-        except brickmesh.LightError as ex:
-            self.ctx.warn("The light brick of '{}' could not be made ({}); it is built from separate bricks.".format(
-                self.band.name, ex))
-            self.light = False
-            return self._parts()
+        return ((brickmesh.parts(units_, self.ctx.s, self.ctx.warn) if units_ else [])
+                + [p for p in out if not isinstance(p, brickmesh.Unit)])
 
-    def _parts(self):
+    def _pieces(self):
+        """Units (every brick, joint and weep) and the Parts of the openings (lintel, flashing, sealant)."""
         detail = self.ctx.lod == "detail"
         out = []
         for leg in self.legs:
@@ -997,7 +950,7 @@ class Veneer(object):
                 else:
                     self._curved_course(leg, c, detail, out)
         if detail:
-            out.extend(self._bed_joint_units() if self.light and self._beds_from_legs() else self._bed_joint_parts())
+            out.extend(self._bed_joint_units())
         out.extend(self._opening_parts(detail))
         return out
 
@@ -1057,14 +1010,15 @@ class Veneer(object):
                 if bb - a <= self.eps:
                     continue
                 weep = gi in weeps
-                poly = _rect(a, bb, y_b, y_f if weep else y_j)
+                poly = whole = _rect(a, bb, y_b, y_f if weep else y_j)
                 if slanted:
                     poly = _clip_all(poly, bplanes)
                 if poly:
                     if weep:
                         out.append(self._leg_part(leg, poly, zb, h, self.weep_material, "weep"))
                     else:
-                        out.append(self._leg_part(leg, poly, zb, h, self.mortar, "mortar_head"))
+                        out.append(self._leg_part(leg, poly, zb, h, self.mortar, "mortar_head",
+                                                  poly == whole and h == c.h and self._buried(leg.crv, c, a, bb)))
         ends = []
         if runs and runs[0][0] is first and b["sb"] == 0 and first[0] - b["sa"] > self.eps:
             ends.append(_rect(b["sa"], first[0], y_b, y_j))
@@ -1079,6 +1033,18 @@ class Veneer(object):
         for poly in ends:
             if poly:
                 out.append(self._leg_part(leg, poly, zb, c.h, self.mortar, "mortar_head"))
+
+    def _buried(self, crv, c, a, b):
+        """Is only the front of the head joint a..b ever seen? It has a whole brick on both sides; true when
+        the courses under and over it are whole there too."""
+        if c.index + 1 >= len(self.courses):
+            return False
+        near = self.courses[max(0, c.index - 1):c.index + 2]
+        for x0, x1, mo in self.spans(crv):
+            e = mo.bearing if mo.k_head in (c.index, c.index + 1) else 0.0      # the lintel's ends, too
+            if x0 - e < b and x1 + e > a and (e or any(mo.course_cut(n) for n in near)):
+                return False
+        return True
 
     def _chord_frame(self, ci, Li, a, b, closed, d, concave, zb):
         """(origin, X, Y, length) of a straight unit laid on the chord of ci from a to b."""
@@ -1172,37 +1138,6 @@ class Veneer(object):
                     out.append(self._part_local(ba, X, Y, loc, h, self.weep_material, "weep"))
                 else:
                     out.append(self._part_local(ba, X, Y, loc, h, self.mortar, "mortar_head"))
-
-    def _bed_joint_parts(self):
-        ctx = self.ctx
-        out = []
-        cache = {}
-        face_len = geo.offset(self.curve, self.y_face, ctx.tol).GetLength() / ctx.s
-        cutters = self._bed_cutters()
-        from ..openings import core as _openings
-        for c in self.courses:
-            if c.bed <= self.eps:
-                continue
-            key = (round(c.d, 9), round(c.bed, 9))
-            if key not in cache:
-                cache[key] = self._strip(self.y_face - self.recess, self.y_face - c.d, c.bed)
-            solids = []
-            for s in cache[key]:
-                b = s.DuplicateBrep()
-                b.Translate(G.Vector3d(0, 0, c.z))
-                solids.append(b)
-            if cutters:
-                solids = _openings.subtract(ctx, solids, cutters, "a bed joint")
-            for b in solids:
-                out.append(Part(b, self.mortar, role="mortar_bed",
-                                extra={"area": round(face_len * (c.bed + c.h) / ctx.s, 3)}))
-        return out
-
-    # light bed joints: the same strips, leg by leg, without Booleans
-    def _beds_from_legs(self):
-        """False for a joined end on a curved wall: only the solid strips follow that cut."""
-        J = getattr(self.ctx, "joins", None)
-        return all(leg.straight for leg in self.legs) or J is None or not J.ends
 
     def _bed_joint_units(self):
         ctx = self.ctx
@@ -1343,15 +1278,6 @@ class Veneer(object):
         d = 1.0 + k.nn
         return P, ((na.X + nb.X) / d, (na.Y + nb.Y) / d)
 
-    def _strip(self, y_a, y_b, h):
-        """Solids of the strip y_a..y_b (veneer offsets) from z = 0 to h, stopped at join cuts."""
-        ctx = self.ctx
-        J = getattr(ctx, "joins", None)
-        if J is not None and J.ends and not ctx.curve.IsClosed:
-            from ..joins import geom as jgeom
-            return jgeom.band_solids(ctx, self.sign * y_a, self.sign * y_b, 0.0, h, notch=False)
-        return geo.band_solids(self.curve, y_a, y_b, 0.0, h, ctx.tol)
-
     # -- openings: bed joint cutters, lintel, sill, head course, flashing -----------------
     def _bed_cuts(self):
         """[(MOpening, x0, x1, z0, z1)]: where openings, lintels and head courses interrupt the bed joints."""
@@ -1365,14 +1291,6 @@ class Veneer(object):
                 out.append((mo, -mo.hx - mo.bearing, mo.hx + mo.bearing, c.z - e, c.zb + e))
                 if mo.head and mo.n_head > 1:
                     out.append((mo, -mo.hx, mo.hx, c.zb + e, mo.head_top - e))
-        return out
-
-    def _bed_cutters(self):
-        ctx = self.ctx
-        out = []
-        for mo, xa, xb, za, zb in self._bed_cuts():
-            y0, y1 = sorted((mo.wy(self.y_face + ctx.u(1)), mo.wy(self.y_face - self.D - ctx.u(1))))
-            out.append(mo.op.cutter(ctx, xa, xb, za, zb, y0, y1))
         return out
 
     def _units_on(self, mo, crv, depth_y, kind, zb, h):
@@ -1400,26 +1318,9 @@ class Veneer(object):
                     gaps.append(g)
         return units_, gaps
 
-    def _section_block(self, name, poly_yz, w, material):
-        """Block: a (y, z) section extruded along X from 0 to w (local Y = veneer y - y_face)."""
-        from ..openings import geom as og
-        key = "MC {} {} {}".format(material, name, hashlib.md5(
-            (";".join("{:.4f},{:.4f}".format(y / self.ctx.s, z / self.ctx.s) for y, z in poly_yz)
-             + "|{:.4f}".format(w / self.ctx.s)).encode("utf-8")).hexdigest()[:10])
-        idx = self._blocks.get(key)
-        if idx is None:
-            b = og.extrude([G.Point3d(0, y, z) for y, z in poly_yz], G.Vector3d(w, 0, 0), self.ctx.tol)
-            idx = self.ctx.block(key, [b], material)
-            self._blocks[key] = idx
-        return idx
-
-    def _place_section(self, fr, poly_rel, z_ref, name, material, role):
+    def _place_section(self, fr, poly_rel, z_ref, material, role):
         o, X, Y, l = fr[:4]
-        if self.light:
-            return brickmesh.Unit(brickmesh.section(o, X, Y, z_ref, poly_rel, l), material, role)
-        idx = self._section_block(name, poly_rel, l, material)
-        plane = G.Plane(G.Point3d(o.X, o.Y, z_ref), X, Y)
-        return Part(material=material, role=role, block=idx, xform=G.Transform.PlaneToPlane(G.Plane.WorldXY, plane))
+        return brickmesh.Unit(brickmesh.section(o, X, Y, z_ref, poly_rel, l), material, role)
 
     def _opening_parts(self, detail):
         ctx = self.ctx
@@ -1476,10 +1377,10 @@ class Veneer(object):
             rel = [(y - yf, z - op.z0) for y, z in rl["poly"]]
             units_, gaps = self._units_on(mo, face, yf, "rowlock", op.z0, 0.0)
             for fr in units_:
-                out.append(self._place_section(fr, rel, op.z0, "Rowlock", self.material, "brick_rowlock"))
+                out.append(self._place_section(fr, rel, op.z0, self.material, "brick_rowlock"))
             if detail:
                 for fr in gaps:
-                    out.append(self._place_section(fr, rel, op.z0, "Rowlock Joint", self.mortar, "mortar_head"))
+                    out.append(self._place_section(fr, rel, op.z0, self.mortar, "mortar_head"))
                 y0 = max(yb, rl["y0"])
                 wedge = [(y0, mo.z_support), (yf, mo.z_support), (yf, rl["zb_at"](yf)), (y0, rl["zb_at"](y0))]
                 for s in og.sweep(ctx, op, mo.wpoly(wedge), -mo.hx, mo.hx):

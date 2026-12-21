@@ -114,14 +114,18 @@ def model_logic(lib):
         raise AssertionError("bad JSON accepted")
     except asmedit.EditError:
         pass
-    # brick: choices from the masonry component, nested ties in the advanced JSON
+    # brick: choices from the masonry component, the nested base in the advanced JSON
     b = asmedit.AssemblyModel(lib, BRICK)
     bv = _idx(b, "Brick Veneer")
     bf = dict((f.key, f) for f in b.option_fields(bv))
     assert "flemish" in bf["bond"].choices and bf["joint"].value == "3/8" and bf["brick"].value == "modular"
-    assert "ties" in json.loads(b.advanced_options(bv)) and "base" in json.loads(b.advanced_options(bv))
+    assert list(json.loads(b.advanced_options(bv))) == ["base"]
     b.set_option(bv, "bond", "flemish")
-    assert b.options(bv)["bond"] == "flemish" and "ties" in b.options(bv)
+    assert b.options(bv)["bond"] == "flemish" and "base" in b.options(bv)
+    # what only the old separate bricks understood is not offered any more
+    b.set_advanced_options(bv, json.dumps({"base": {"support": "ledge"}, "ties": {"spacing_v": 16}}))
+    b.set_option(bv, "build", "separate")
+    assert not set(f.key for f in b.option_fields(bv)) & {"build", "ties"} and "ties" not in b.advanced_options(bv)
     # settings
     sf = dict((f.key, f) for f in m.setting_fields())
     assert sf["default_reference"].value == "interior_face" and sf["default_height"].value == "10'-0\""
