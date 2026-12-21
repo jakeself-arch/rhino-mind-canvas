@@ -1,3 +1,30 @@
 {
-  "version": "0.2.0"
+  "version": "0.2.0-test.1",
+  "made": "2026-12-21",
+  "parts": [
+    {
+      "title": "New toolbar and panel",
+      "branch": "claude/rayon-ui",
+      "pull": 17,
+      "commit": "c0882f5d54"
+    },
+    {
+      "title": "One-click updates",
+      "branch": "claude/one-click-updates",
+      "pull": 19,
+      "commit": "996182cb13"
+    },
+    {
+      "title": "Cabinets",
+      "branch": "claude/cabinet-suite",
+      "pull": 16,
+      "commit": "400cb1bcf8"
+    },
+    {
+      "title": "Siding and trim",
+      "branch": "claude/trim-and-siding",
+      "pull": 18,
+      "commit": "a59b637601"
+    }
+  ]
 }

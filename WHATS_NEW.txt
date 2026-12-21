@@ -1,3 +1,14 @@
+Siding and trim
+- SD puts wood siding on a wall face you click: shiplap, lap, board and batten, shakes, slats and more.
+- TM does the same with trim: kerfed, steel, shadow reveals, flat stock and more. You can draw your own profile.
+- Both follow corners, gables, windows and doors.
+
+Cabinets
+- CB draws a run of cabinets along a wall. It divides equally and leaves windows free.
+- Eight styles to switch by picture. Edit a style once and every run follows.
+- Open shelves: floating, brackets, hanging, metal frame, cubbies and plate racks.
+- CD adds dimensions that follow every change.
+
 One-click updates
 - MCGetUpdates opens a window that shows the version you are running, gets a newer one and says what changed.
 - Go back returns to the version you had before.
