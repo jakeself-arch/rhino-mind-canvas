@@ -25,6 +25,31 @@ def _clear(doc):
             s.HiddenObjects = s.LockedObjects = s.IncludeLights = True
             for o in list(doc.Objects.GetObjectList(s)):
                 doc.Objects.Delete(o, True, True)
+    for fn in (_layouts, _names, _notes):
+        try:
+            fn(doc)
+        except Exception as ex:
+            print("MCTest, clearing the model: {}: {}".format(fn.__name__, ex))
+
+
+def _layouts(doc):
+    for v in list(doc.Views.GetPageViews()):
+        v.Close()
+
+
+def _names(doc):
+    """Named views and construction planes."""
+    for table in (doc.NamedViews, doc.NamedConstructionPlanes):
+        for i in reversed(range(table.Count)):
+            table.Delete(i)
+
+
+def _notes(doc):
+    """What the plugin keeps in the file itself: levels, the model's own styles, what the house starter made."""
+    keys = [str(doc.Strings.GetKey(i)) for i in range(doc.Strings.Count)]
+    for k in keys:
+        if k.lower().startswith(("mindcanvas", "mc.")):
+            doc.Strings.Delete(k)
 
 
 def scripts():

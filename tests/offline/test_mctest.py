@@ -54,7 +54,16 @@ class Objects(list):
             self.remove(o)
 
 
-doc = types.SimpleNamespace(Path="", Objects=Objects([1]))
+class Table(list):
+    Count = property(len)
+    def Delete(self, i): self.remove(i) if isinstance(i, str) else self.pop(i)
+    def GetKey(self, i): return self[i]
+
+
+closed = []
+notes = Table(["mindcanvas\\levels", "MindCanvas\\current.wall", "client", "mindcanvas.sheets\\settings"])
+doc = types.SimpleNamespace(Path="", Objects=Objects([1]), Strings=notes, NamedViews=Table(["Plan", "Section"]), NamedConstructionPlanes=Table(["L1"]),
+                            Views=types.SimpleNamespace(GetPageViews=lambda: [types.SimpleNamespace(Close=lambda: closed.append(1))]))
 ui.doc = lambda: doc
 assert test.run() == "cancel" and doc.Objects == [1] and "Nothing was touched" in said[-1]
 doc.Objects.pop()
@@ -63,6 +72,7 @@ assert test.run() == "cancel"
 doc.Path = ""
 Rhino.DocObjects = types.SimpleNamespace(ObjectEnumeratorSettings=types.SimpleNamespace)
 assert test.run() == "ok"
+assert closed and notes == ["client"] and not doc.NamedViews and not doc.NamedConstructionPlanes     # each script starts clean
 out = open(os.path.join(TMP, "test-report.txt")).read()
 assert out == clip.Text and "8.35" in out.split("\n")[0]
 assert "OK    tests/a.py" in out and "  fine" in out and "LOOK  tests/b.py" in out and "no such wall" in out and "OK    tests/c.py" in out
