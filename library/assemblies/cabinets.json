@@ -1,0 +1,40 @@
+{
+  "_comment": "Cabinet styles (kind 'cabinet'). A run of cabinets names its style; editing a style changes every run that uses it. front: slab | shaker | slim_shaker | raised | beaded | beadboard | louver; drawer_front: match | slab; overlay: full | traditional (the face frame shows) | inset; pull: bar | knob | cup (cups on drawers, knobs on doors) | edge | none; toe: recessed | plinth | legs | floating. Lengths in inches. Defaults: mindcanvas/cabinets/style.py.",
+
+  "Cabinet - Shaker White": {
+    "kind": "cabinet", "front": "shaker", "overlay": "full", "front_material": "Cabinet Paint - White",
+    "pull": "bar", "pull_material": "Cabinet Pull - Brushed Nickel", "counter_material": "Counter - White Quartz", "backsplash": 4
+  },
+  "Cabinet - Flat White Oak": {
+    "kind": "cabinet", "front": "slab", "drawer_front": "slab", "overlay": "full", "front_material": "Cabinet Wood - White Oak",
+    "pull": "edge", "pull_length": 5, "pull_material": "Cabinet Pull - Matte Black",
+    "counter_material": "Counter - Travertine", "counter_thickness": 0.75
+  },
+  "Cabinet - Inset Sage": {
+    "kind": "cabinet", "front": "beaded", "drawer_front": "slab", "overlay": "inset", "front_material": "Cabinet Paint - Sage",
+    "pull": "cup", "pull_length": 3.5, "pull_material": "Cabinet Pull - Brass", "counter_material": "Counter - Soapstone",
+    "toe": "plinth", "crown": 3
+  },
+  "Cabinet - Slim Shaker Walnut": {
+    "kind": "cabinet", "front": "slim_shaker", "overlay": "full", "front_material": "Cabinet Wood - Walnut",
+    "pull": "knob", "pull_material": "Cabinet Pull - Brass", "counter_material": "Counter - White Quartz", "counter_thickness": 2
+  },
+  "Cabinet - Raised Panel Cherry": {
+    "kind": "cabinet", "front": "raised", "drawer_front": "slab", "overlay": "traditional", "rail": 2.5,
+    "front_material": "Cabinet Wood - Cherry", "pull": "knob", "pull_material": "Cabinet Pull - Brushed Nickel",
+    "counter_material": "Counter - Soapstone", "backsplash": 4, "crown": 4
+  },
+  "Cabinet - Beadboard Cottage": {
+    "kind": "cabinet", "front": "beadboard", "overlay": "traditional", "front_material": "Cabinet Paint - White",
+    "pull": "knob", "pull_material": "Cabinet Pull - Matte Black", "counter_material": "Counter - Butcher Block", "toe": "legs"
+  },
+  "Cabinet - Two Tone Navy": {
+    "kind": "cabinet", "front": "shaker", "overlay": "full", "front_material": "Cabinet Paint - Navy",
+    "upper_material": "Cabinet Paint - White", "pull": "bar", "pull_length": 8, "pull_material": "Cabinet Pull - Brass",
+    "counter_material": "Counter - White Quartz"
+  },
+  "Cabinet - Flat Charcoal": {
+    "kind": "cabinet", "front": "slab", "drawer_front": "slab", "overlay": "full", "front_material": "Cabinet Paint - Charcoal",
+    "pull": "none", "counter_material": "Counter - White Quartz", "counter_thickness": 0.75, "toe": "floating"
+  }
+}

@@ -18,11 +18,15 @@ from .kinds import stair as stairkind
 from .kinds import wall as wallkind
 from .openings import core as opcore
 from .roofs import shape as rshape
+from .cabinets import catalog as cabcat
+from .cabinets import edit as cabedit
+from .cabinets import layout as cablayout
 
 LODS = ("schematic", "design", "detail")
 KIND_NAMES = {"wall": ("wall", "walls"), "curtain_wall": ("curtain wall", "curtain walls"),
               "floor": ("floor", "floors"), "roof": ("roof", "roofs"),
-              "opening": ("window / door", "windows / doors"), "stair": ("stair", "stairs")}
+              "opening": ("window / door", "windows / doors"), "stair": ("stair", "stairs"),
+              "cabinet": ("run of cabinets", "runs of cabinets")}
 DEFAULT_REFERENCE = {"wall": "center", "curtain_wall": "glass", "floor": "framing_bottom"}
 SNAP_KEYS = ("assembly", "width", "height", "sill", "head")   # opening changes that move the head
 
@@ -74,6 +78,18 @@ FIELDS = {
               Field("laps", "Laps (closed curve)", "number"),
               Field("style", "Style", "choice", stairkind.STYLES),
               Field("max_riser", "Max riser", "length")],
+    "cabinet": [_assembly("Style"), Field("run", "Run", "choice", cabcat.RUN_NAMES),
+                Field("length", "Length", "length"),
+                Field("max_width", "Widest cabinet", "length"), Field("count", "Equal cabinets (0 = auto)", "number"),
+                Field("base_height", "Base height", "length"), Field("base_depth", "Base depth", "length"),
+                Field("uppers", "Wall cabinets", "bool"), Field("upper_bottom", "Wall cabinets start at", "length"),
+                Field("upper_height", "Wall cabinet height", "length"), Field("upper_depth", "Wall cabinet depth", "length"),
+                Field("align_uppers", "Line up with the base", "bool"),
+                Field("tall_height", "Tall cabinet height", "length"),
+                Field("corner", "Inside corners", "choice", cabcat.CORNERS),
+                Field("left_end", "Left end", "choice", cabcat.ENDS), Field("right_end", "Right end", "choice", cabcat.ENDS),
+                Field("side", "Side of the line", "choice", cabcat.SIDES),
+                Field("dims", "Dimensions", "choice", cabcat.DIMS), _lod()],
 }
 GENERIC = [_assembly(), _lod()]
 
@@ -86,6 +102,8 @@ ACTIONS = {
     "roof": [("Ridge, framing...", "MCEditRoof"), ("Section cut", "MCSectionCut")],
     "opening": [("Snap / remove...", "MCEditOpening")],
     "stair": [("Stair settings...", "MCEditStair"), ("Section cut", "MCSectionCut")],
+    "cabinet": [("Cabinets...", "MCCabinets"), ("Place / change", "MCCabinetPiece"), ("Style...", "MCCabinetStyle"),
+                ("Section cut", "MCSectionCut")],
 }
 
 
@@ -170,6 +188,8 @@ def settings(lib, driver):
         s = dict(stairkind.DEFAULTS, floors=1, laps=1)
         s.update(stairkind.settings(asm, prm))
         s.update(prm)
+    elif kind == "cabinet":
+        s = dict(cablayout.settings(prm), length=cabedit.run_length(driver, driver.Document))
     else:
         s = dict(prm)
     for k, v in prm.items():
@@ -245,8 +265,10 @@ def apply(doc, lib, drivers, field, new, snap=True):
 def companions(lib, driver, key, new):
     """The change plus what it needs to build: a flat roof turned into a shed / gable gets a
     6 in 12 pitch when it has none; a stair going up the other way swaps its side too, so it stays
-    where it is (as MCEditStair's Flip)."""
+    where it is (as MCEditStair's Flip); another kind of cabinet run brings its own sizes."""
     changes = {key: new}
+    if meta.get(driver, meta.TYPE) == "cabinet" and key == "run":
+        changes.update(cabedit.preset_changes())
     if meta.get(driver, meta.TYPE) == "stair" and key == "flip":
         side = settings(lib, driver).get("side", "left")
         changes["side"] = "right" if side == "left" else "left"

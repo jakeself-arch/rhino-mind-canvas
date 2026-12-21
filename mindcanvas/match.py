@@ -18,6 +18,7 @@ OWN = {
     "roof": (),
     "opening": ("station", "ro"),
     "stair": ("landings", "start", "side", "flip"),
+    "cabinet": ("pieces", "side", "left_end", "right_end"),
 }
 MASS_OWN = ("height", "base_offset")
 

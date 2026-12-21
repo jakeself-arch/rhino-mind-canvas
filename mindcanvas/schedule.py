@@ -16,7 +16,7 @@ G = Rhino.Geometry
 
 
 def _volume(geom):
-    if geom is None:
+    if geom is None or isinstance(geom, G.AnnotationBase):
         return 0.0
     mp = G.VolumeMassProperties.Compute(geom, True, False, False, False)
     return abs(mp.Volume) if mp else 0.0

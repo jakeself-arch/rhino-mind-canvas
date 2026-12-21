@@ -34,6 +34,7 @@ section drawings.
   in the inspector; it is saved with the model.
 - **Short names** (from `tools/aliases.json`, added by `tools/install.py`): `I` inspector,
   `MT` match, `WA` wall, `CW` curtain wall, `FL` floor, `RF` roof, `ST` stair, `OP` window / door,
+  `CB` cabinets, `CP` place or change a cabinet, `CE` cabinet elevation, `CS` cabinet style, `CD` cabinet dimensions,
   `WM` wall mass, `OM` opening mass, `SC` section cut, `DR` drawing, `UP` update, `PA` palette,
   `AL` assembly layers, `DM` dress, `VH` handles. (`W` is Rhino's SelWindow, so walls are
   `WA`.) Edit the file to change them and re-run install.py; a name that already runs something
@@ -107,6 +108,11 @@ section drawings.
 | `MCEditRoof` | The same options on selected roofs |
 | `MCStair` | Builds the current stair assembly (Concrete / Solid Mass / Open Wood Treads; `Assembly` option, inspector or palette changes it): select a curve along the LEFT or RIGHT side of the stair (or `Draw`). Open curve: click near its bottom end. **Closed curve** (a circle / rounded rectangle around an elevator): the stair winds around it; click where it starts and a point a little further the way it goes up. Then click the side the stair goes and any landing centers. Options: FloorHeight (floor to floor: sets the risers), Floors (floors climbed: a landing exactly at each floor), Laps (times around a closed curve), Width, Elevation, Side, MaxRiserInches, LandingsPerFloor (evenly spaced, also on curved flights). Treads are fitted to the curve; corners become landings, arcs smooth curved flights. No railings |
 | `MCEditStair` | FloorHeight, Floors, Laps, Width, Elevation, Side, Flip (goes up the other way, same footprint), StartPoint (closed curves), LandingsPerFloor, LandingDepth, AddLandings / ClearLandings (click centers on the curve), MaxRiserInches, Risers (0 = from the max riser), Style (Slab / Solid / Open), WaistInches |
+| `MCCabinet` | Draw a run of cabinets along a wall; it divides itself equally while you draw, stands on the room side, leaves windows free and turns corners. Options: Run (Kitchen / Base / Wall / Tall / Vanity / Island / Bookcase / Bench), Style, Widest, Count, Dimensions, Flip. See [docs/CABINETS.md](docs/CABINETS.md) |
+| `MCCabinetPiece` | Click cabinets to change what they are (sink, drawers, pantry, range opening ...), type a width, hold one in place, or make the run equal again |
+| `MCCabinets` | A run of cabinets as an elevation in a window: click, type, drag; the model follows |
+| `MCCabinetStyle` | Cabinet styles by sight: switch, edit once for every run, detach, pick from other cabinets |
+| `MCCabinetDim` | Dimensions of cabinet runs in plan, elevation or both; they follow every change |
 | `MCUpdate` | Rebuild selected assemblies (Enter = all), e.g. after editing library files |
 | `MCLive` | Toggle live update (walls, floors and roofs follow their curves while you edit them) |
 | `MCSchedule` | Material takeoff (count, ft³, linear ft, ft²), a window / door schedule (type, size, sill, count), a curtain-wall panel schedule (panels per infill type, glass / panel area), a floor / roof schedule (area, joist / rafter count, member, spacing, span, pitch, ridge and plate heights) and a joist / rafter cut list (member, length, count), optional CSV |
