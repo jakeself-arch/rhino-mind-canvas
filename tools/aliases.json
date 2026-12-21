@@ -33,5 +33,7 @@
   "CS": "MCCabinetStyle",
   "CD": "MCCabinetDim",
   "DM": "MCDress",
+  "SD": "MCSiding",
+  "TM": "MCTrim",
   "VH": "MCHandles"
 }

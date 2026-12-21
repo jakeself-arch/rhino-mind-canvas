@@ -114,7 +114,8 @@ section drawings.
 | `MCSetAssembly` | Swap the assembly type of selected walls |
 | `MCJoin` | How selected walls join others: `Start` / `End` = Auto / Wrap / Miter / Butt / None, `Priority` (at an L the higher one runs through), `Report` lists every join (L, T, floors, roofs) |
 | `MCAssemblyEditor` | Edit library assemblies in a window (layers, materials, thicknesses, options, settings), save them as your own and apply them to the selected walls / floors / roofs / curtain walls |
-| `MCTrim` | Add (or remove) a swept profile on the interior / exterior face of selected walls: base, chair rail, crown, water table, or a profile you captured. Options: Profile, Face, Height (Base / Top / Custom), OffsetInches |
+| `MCSiding` | Click wall faces to give them wood siding (shiplap, lap, board and batten, shingles, slats, ...). Options: Style, Pick, Edit, Detach, Remove, Heights, Extent (see `docs/SIDING-AND-TRIM.md`) |
+| `MCTrim` | Click wall faces to give them a trim style: base, casings, crown, corners; kerfed, steel, flat stock and more. Options: Style, Pick, Edit (also your own drawn profiles), Detach, Remove, Extent, and `SingleProfile`: sweep one profile along the interior / exterior face of selected walls (Profile, Face, Height, OffsetInches) |
 | `MCProfileCapture` | Turn closed curves you drew into a library profile (base point = where it sits on the wall face) for MCTrim |
 | `MCLayers` | Edit the layer stack of selected walls: Replace, Insert, Remove, Thickness, ToExterior/ToInterior, Mirror, Reset, **SaveAs** a new assembly. Changes show immediately; Esc undoes them |
 | `MCFraming` | Switch selected walls between wood and metal framing, change stud spacing / gauge |
@@ -184,7 +185,7 @@ Drawing guide: [docs/DRAWING.md](docs/DRAWING.md).
   its options, see the comments at the top of `people.json` and `plants.json`).
 
 ## Trims and captured profiles (Phase 8)
-- `MCTrim` sweeps a profile along a wall face: `Trim - Base 3-1/2`, `Base 5-1/4`,
+- `MCTrim` > `SingleProfile` sweeps one profile along a wall face: `Trim - Base 3-1/2`, `Base 5-1/4`,
   `Chair Rail 2-1/2`, `Crown 3-5/8` (at the top), `Water Table 6` (exterior), or your own. Trims
   miter around a polyline wall's corners, stop where a joined wall's face stops, and are cut at
   doors / windows that overlap them. `MCSchedule` totals their length (material Wood Trim, role trim).
