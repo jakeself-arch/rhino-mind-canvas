@@ -75,6 +75,20 @@ expand with `lib.resolve_layer(spec)`. Consequences for components:
   name (duplicates get " (2)"); find neighbors through `ctx.bands`.
 - Assembly `extras` come from the assembly and may not match an edited stack — be defensive.
 
+## Light brick
+Masonry lays out its courses once and builds them one of two ways (layer option `build`, `Veneer.light`): `separate`
+makes a block instance per brick and joint and a solid per bed joint; `light` (default) makes a
+`components/brickmesh.Unit` (plain Python faces) for each, and `brickmesh.parts` merges them into one mesh per material,
+plus one per opening for its rowlocks and soldiers. A new kind of brick or joint made through `Veneer._part_local` or
+`_place_section` gets both for free. Bed joints of light brick come from the legs (`_bed_joint_units`), without Booleans.
+- The parts' roles are `brick`, `mortar`, `weep`, `brick_tie`; what they hold is in `mc.x.units` = {role: [count, in³, in²]},
+  which `schedule.takeoff` spreads out again.
+- When a mesh comes back incomplete `brickmesh` raises `LightError` and the wall builds separate bricks with a warning.
+- `drawing/cut.regions` splits the cut of one mesh into a region per solid (`islands`), and `tone` reads the mesh's faces.
+- `brickswap.swap` exchanges only the bricks of a wall (`MCLightBrick`), new ones first.
+- Tests: `tests/offline/test_light_brick.py` (both ways, brick by brick), `tests/test_light_brick.py` in Rhino;
+  `tests/offline/brick_sheets.py` draws both ways and prints the counts.
+
 ## Openings (windows, doors)
 `mindcanvas/openings/` (`core.py` drivers + placement + cutters, `geom.py` section sweeps and
 mitered frames, `units.py` unit geometry). An opening is a driver of the HOSTED kind

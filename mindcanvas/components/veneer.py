@@ -1,6 +1,7 @@
 """Brick veneer accessories: adjustable ties, through-wall flashing, shelf angles, soft joints.
 
 Every masonry layer builds its own accessories from its options (so per-wall layer stacks work):
+    (the layer's `build` option, light | separate, also decides how the ties are built)
     ties   true (default) | false | {spacing_v 16, spacing_h 24, first 16 (first row above the brick
            base), cover 5/8 (wire end to brick face), wire 3/16, stagger false, material "Brick Tie"}
            Rows land on the nearest bed joint; columns follow the studs (framing.stud_stations) of the
@@ -23,7 +24,7 @@ import math
 import Rhino
 
 from .. import geo, units
-from . import masonry
+from . import brickmesh, masonry
 from .base import Component, Part, register
 
 G = Rhino.Geometry
@@ -184,7 +185,9 @@ def build_ties(ctx, vb, o, material=None):
     emb_in = (st.y_face - cover - st.y_bk) / s
     screw_in = (st.y_bk - tip) / s
     name = "MC {} g{:.4f} e{:.4f} s{:.4f} w{:.4f}".format(material, gap_in, emb_in, screw_in, wire)
-    idx = ctx.block(name, tie_geometry(s, gap_in, emb_in, screw_in, wire), material)
+    light = brickmesh.wanted(o if "build" in o else ctx.options(vb))
+    solids = brickmesh.tie_solids(gap_in, emb_in, screw_in, wire) if light else None
+    idx = None if light else ctx.block(name, tie_geometry(s, gap_in, emb_in, screw_in, wire), material)
     crv = ctx.curve
     sg = st.sign
     frames = []
@@ -220,6 +223,11 @@ def build_ties(ctx, vb, o, material=None):
         if blocked(p):
             return
         plane = G.Plane(p, f.XAxis * sg, f.YAxis * sg)
+        if light:
+            faces = [f for b in solids for f in b]
+            parts.append(brickmesh.Unit(brickmesh.placed(faces, p, plane.XAxis, plane.YAxis, s), material, "brick_tie",
+                                        {"embed": round(emb_in - gap_in, 3)}))
+            return
         parts.append(Part(material=material, role="brick_tie", block=idx,
                           xform=G.Transform.PlaneToPlane(G.Plane.WorldXY, plane),
                           extra={"embed": round(emb_in - gap_in, 3)}))
@@ -231,6 +239,12 @@ def build_ties(ctx, vb, o, material=None):
         for f, mo in extra:
             if mo.z_support - ctx.u(4) < zr < mo.z_top + ctx.u(12):
                 tie(f, zr)
+    if light and parts:
+        try:
+            return brickmesh.parts(parts, s)
+        except brickmesh.LightError as ex:
+            ctx.warn("{}: the light ties could not be made ({}); they are built one by one.".format(vb.name, ex))
+            return build_ties(ctx, vb, dict(o, build="separate"), material)
     return parts
 
 

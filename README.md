@@ -136,6 +136,7 @@ section drawings.
 | `MCCabinetStyle` (`CS`) | Cabinet styles by sight: switch, edit once for every run, detach, pick from other cabinets |
 | `MCCabinetDim` (`CD`) | Dimensions of cabinet runs in plan, elevation or both; they follow every change |
 | `MCUpdate` | Rebuild selected assemblies (Enter = all), e.g. after editing library files |
+| `MCLightBrick` | Make the brick of walls that are already in the model light (one mesh for the bricks, one for the mortar), or `Separate` again. Enter = every brick wall. New and rebuilt walls are light by themselves: [docs/LIGHT-BRICK.md](docs/LIGHT-BRICK.md) |
 | `MCLive` | Toggle live update (walls, floors and roofs follow their curves while you edit them) |
 | `MCSchedule` | Material takeoff (count, ft³, linear ft, ft²), a window / door schedule (type, size, sill, count), a curtain-wall panel schedule (panels per infill type, glass / panel area), a floor / roof schedule (area, joist / rafter count, member, spacing, span, pitch, ridge and plate heights) and a joist / rafter cut list (member, length, count), optional CSV |
 | `MCPurge` | Remove orphaned parts, openings whose wall is gone, and unused member blocks |

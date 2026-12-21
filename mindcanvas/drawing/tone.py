@@ -33,6 +33,37 @@ def face_loops(face, tol):
     return polys
 
 
+def brep_faces(b, tol):
+    """(outward normal, plane, loops function) of the flat faces of a Brep."""
+    for f in b.Faces:
+        ok, fpl = f.TryGetPlane(tol * 10)
+        if not ok:
+            continue
+        n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
+        if f.OrientationIsReversed:
+            n = -n
+        n.Unitize()
+        yield n, fpl, lambda f=f: face_loops(f, tol * 10)
+
+
+def mesh_faces(scene, it):
+    """The same for the bricks and joints of a light brick mesh (components/brickmesh.py)."""
+    m = scene.mesh(it.key)
+    if m is None:
+        return
+    pts = [G.Point3d(p) for p in m.Vertices.ToPoint3dArray()]
+    if not it.ixf.IsIdentity:
+        for p in pts:
+            p.Transform(it.ixf)
+    for f in m.Faces:
+        q = [pts[f.A], pts[f.B], pts[f.C]] + ([pts[f.D]] if f.IsQuad else [])
+        n = G.Vector3d.CrossProduct(q[1] - q[0], q[2] - q[0])
+        if n.Length < 1e-12:
+            continue
+        n.Unitize()
+        yield n, G.Plane(q[0], n), lambda q=q: [q + [q[0]]]
+
+
 def scanlines(polys, o, u, p, spacing, max_lines=4000):
     """Even-odd fill: yields (k, a, b), lines parallel to u spaced along p."""
     edges = []
@@ -100,22 +131,21 @@ def generate(scene, items, style, mm_per, view, cancel=None, inch=1.0):
         factor = float(tv) if (isinstance(tv, (int, float)) and not isinstance(tv, bool)) else 1.0
         if it.size_mm < min_face * 2:
             continue
-        b = scene.world_brep(it)
-        if b is None:
-            continue
-        for f in b.Faces:
-            ok, fpl = f.TryGetPlane(tol * 10)
-            if not ok:
+        if isinstance(it.geom, G.Mesh) and str(it.role).split("_")[0] in ("brick", "mortar", "weep"):
+            faces, least = mesh_faces(scene, it), min_face * 2     # as the size test for single parts above
+        else:
+            b = scene.world_brep(it)
+            if b is None:
                 continue
-            n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
-            if f.OrientationIsReversed:
-                n = -n
-            n.Unitize()
+            faces, least = brep_faces(b, tol), min_face
+        for n, fpl, get_polys in faces:
             spacing = level(levels, n * sun)
             if spacing is None:
                 continue
             spacing *= factor
-            polys = face_loops(f, tol * 10)
+            if parallel and n * -cdir <= 0:
+                continue
+            polys = get_polys()
             if not polys:
                 continue
             p0 = polys[0][0]
@@ -124,7 +154,7 @@ def generate(scene, items, style, mm_per, view, cancel=None, inch=1.0):
                 continue
             bb = G.BoundingBox(polys[0])
             ctr = bb.Center
-            if bb.Diagonal.Length * mm_per(ctr, view.get("x", G.Vector3d.XAxis)) < min_face:
+            if bb.Diagonal.Length * mm_per(ctr, view.get("x", G.Vector3d.XAxis)) < least:
                 continue
             ud = G.Vector3d.ZAxis if abs(n.Z) < 0.7 else G.Vector3d(horiz)
             ud = ud - n * (ud * n)

@@ -28,6 +28,7 @@
   "UP": "MCUpdate",
   "GU": "MCGetUpdates",
   "PA": "MCPalette",
+  "LB": "MCLightBrick",
   "AL": "MCAssemblyLayers",
   "CB": "MCCabinet",
   "CP": "MCCabinetPiece",
