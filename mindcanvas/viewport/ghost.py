@@ -13,18 +13,20 @@
 import Rhino
 import System
 
-from .. import geo, meta, units
+from .. import geo, meta, theme, units
 from . import shapes
 
 G = Rhino.Geometry
 NEAR_PX = 14
-GHOST = (255, 120, 0)
-FILL = (255, 170, 60)
-INK = (30, 30, 30)
 
 
 def _c(rgb, a=255):
     return System.Drawing.Color.FromArgb(a, rgb[0], rgb[1], rgb[2])
+
+
+def _ink():
+    from . import overlay
+    return overlay.colors()["selected"]
 
 
 def _tag(disp, vp, lines, xy):
@@ -192,7 +194,7 @@ class OpeningPreview(object):
     def on_draw(self, sender, e):
         try:
             polys, lines = self.ghost()
-            col = _c(GHOST)
+            col = _c(_ink())
             for pl in polys:
                 e.Display.DrawPolyline(pl, col, 2)
             if lines and self.xy is not None:
@@ -278,16 +280,16 @@ class WallBand(object):
                     ext, itr = f
                     if len(ext) == len(itr):      # one quad per segment (a concave ring fills wrong)
                         for i in range(len(ext) - 1):
-                            disp.DrawPolygon([ext[i], ext[i + 1], itr[i + 1], itr[i]], _c(FILL, 70), True)
-                    disp.DrawPolyline(ext, _c(GHOST), 3)
-                    disp.DrawPolyline(itr, _c(GHOST), 1)
+                            disp.DrawPolygon([ext[i], ext[i + 1], itr[i + 1], itr[i]], _c(_ink(), int(255 * theme.num("canvas.preview.fill_alpha"))), True)
+                    disp.DrawPolyline(ext, _c(_ink()), 3)
+                    disp.DrawPolyline(itr, _c(_ink()), 1)
                     for tk in self.ticks(ext, itr):
-                        disp.DrawLine(tk[0], tk[1], _c(GHOST), 1)
+                        disp.DrawLine(tk[0], tk[1], _c(_ink()), 1)
                     up = G.Vector3d(0, 0, self.height)
                     for face in (ext, itr):
-                        disp.DrawPolyline([p + up for p in face], _c(GHOST, 140), 1)
+                        disp.DrawPolyline([p + up for p in face], _c(_ink(), 140), 1)
                     for p in (ext[0], itr[0], ext[-1], itr[-1]):
-                        disp.DrawLine(p, p + up, _c(GHOST, 140), 1)
+                        disp.DrawLine(p, p + up, _c(_ink(), 140), 1)
             if self.xy is not None:
                 _tag(disp, e.Viewport, self.label(), self.xy)
         except Exception as ex:

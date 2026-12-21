@@ -1,4 +1,4 @@
-"""The viewport overlay: drag handles on the selected assemblies and hover labels.
+"""The viewport overlay: drag handles and temporary dimensions of the selected assemblies, and hover labels.
 
 Handles: select walls, curtain walls, windows / doors, floors or roofs (their curve or any part)
 and arrows show on them (viewport/shapes.py). Drag an arrow: a ghost of the assembly follows with
@@ -10,8 +10,13 @@ it started changes nothing.
 Hover labels: rest the mouse on an assembly for a moment: it is outlined and a label shows its
 assembly and main sizes.
 
-Both are off while a Rhino command runs. enable(handles, labels) / disable() (MCHandles,
-MCSetup). The display / mouse / Idle handlers live in scriptcontext.sticky and call this module
+Dimensions: one selected wall, window or door shows its distances to the walls around it
+(viewport/dims.py); click a number to type a new one, click a lock to hold it.
+
+Right-click an assembly for its actions (eto/menu.py); a right-drag still turns the view.
+
+All are off while a Rhino command runs. enable(handles, labels, dims=) / disable() (MCHandles,
+MCTempDims, MCUI, MCSetup). The display / mouse / Idle handlers live in scriptcontext.sticky and call this module
 through sys.modules, so a dev reload takes effect without re-registering them.
 """
 
@@ -22,6 +27,8 @@ import System
 import Rhino
 import scriptcontext
 
+from .. import safe, theme
+
 G = Rhino.Geometry
 STATE_KEY = "mindcanvas.viewport"
 MODULE = "mindcanvas.viewport.overlay"
@@ -31,18 +38,26 @@ REST_S = 0.35           # the mouse rests this long before the hover pick
 MOVE_PX = 4
 MAX_SHAPES = 16         # handles for at most this many selected assemblies
 PARALLEL = 0.97         # arrows pointing (almost) at the camera are hidden
-
-HANDLE = (0, 120, 230)
-HOT = (255, 120, 0)
-GHOST = (255, 120, 0)
-HOVER = (0, 150, 255)
-TAG_FILL = (255, 255, 255)
-TAG_INK = (30, 30, 30)
-TEXT_PX = 12
+MESSAGE_S = 3.4         # how long a message stays
 
 
 def _c(rgb, a=255):
     return System.Drawing.Color.FromArgb(a, rgb[0], rgb[1], rgb[2])
+
+
+def colors(fresh=False):
+    """theme.canvas for the viewport's background: "selected" (handles, previews), "measure" (hover,
+    dimensions), "structure", "halo"."""
+    st = state()
+    if fresh or st.get("colors") is None:
+        bg = (157, 163, 170)
+        try:
+            c = Rhino.ApplicationSettings.AppearanceSettings.ViewportBackgroundColor
+            bg = (int(c.R), int(c.G), int(c.B))
+        except Exception:
+            pass
+        st["colors"] = theme.canvas(bg)
+    return st["colors"]
 
 
 def _mod():
@@ -57,6 +72,9 @@ def state():
               "hover": None, "hover_view": None, "mouse_xy": None, "mouse_view": None,
               "moved_at": 0.0, "picked_xy": None, "pending": None}
         scriptcontext.sticky[STATE_KEY] = st
+    if "dims" not in st:        # added by the new UI: a session started before a reload has none of it
+        st.update(dims=[], dims_on=True, dims_mode="faces", dim_hot=None, edit=None, preview=[],
+                  down=None, right=None, menu=True, message=None, colors=None, scale=1.0)
     return st
 
 
@@ -66,9 +84,16 @@ def is_on():
 
 
 # -- registration -------------------------------------------------------------------------------
-def enable(handles=True, labels=True, snap=None):
+def enable(handles=True, labels=True, snap=None, dims=None):
     st = state()
     st["handles"], st["labels"] = bool(handles), bool(labels)
+    if dims is not None:
+        st["dims_on"] = bool(dims)
+    for name in ("move", "down", "up", "draw", "idle", "hover"):
+        safe.reset("viewport " + name)
+    from .. import selection
+    selection.enable()
+    colors(True)
     st["off"] = False
     if snap is not None:
         st["snap"] = bool(snap)
@@ -108,7 +133,25 @@ def disable():
         st["hooks"] = None
     if st["mouse"] is not None:
         st["mouse"].Enabled = False
-    st.update(handles=False, labels=False, shapes=[], hot=None, drag=None, hover=None, off=True)
+    st.update(handles=False, labels=False, off=True)
+    clear()
+    _redraw()
+
+
+def clear():
+    """Forget everything that belongs to a model (it closes, another one opens)."""
+    st = state()
+    st.update(shapes=[], dims=[], hot=None, dim_hot=None, drag=None, hover=None, edit=None, preview=[], down=None,
+              right=None, message=None, mouse_xy=None, mouse_view=None, hover_view=None, picked_xy=None, colors=None,
+              dirty=True)
+
+
+def say(text, error=False):
+    """A short message in the view (and on the command line)."""
+    if not text:
+        return
+    Rhino.RhinoApp.WriteLine("Mind Canvas: " + text)
+    state()["message"] = (text, time.time() + MESSAGE_S, error)
     _redraw()
 
 
@@ -117,24 +160,21 @@ def _make_mouse():
         __namespace__ = "MindCanvasViewport"
 
         def OnMouseMove(self, e):
-            try:
-                _mod().on_move(e)
-            except Exception as ex:
-                print("Mind Canvas viewport (move): {}".format(ex))
+            _mod().guarded("move", e)
 
         def OnMouseDown(self, e):
-            try:
-                _mod().on_down(e)
-            except Exception as ex:
-                print("Mind Canvas viewport (down): {}".format(ex))
+            _mod().guarded("down", e)
 
         def OnMouseUp(self, e):
-            try:
-                _mod().on_up(e)
-            except Exception as ex:
-                print("Mind Canvas viewport (up): {}".format(ex))
+            _mod().guarded("up", e)
 
     return _MindCanvasViewportMouse()
+
+
+def guarded(which, e=None):
+    """A handler's work: an error in it is reported once and never reaches Rhino (safe.guard)."""
+    fn = {"move": on_move, "down": on_down, "up": on_up, "draw": _draw}[which]
+    return safe.guard("viewport " + which, fn, e)
 
 
 def _redraw():
@@ -154,25 +194,68 @@ def mark():
 
 def refresh(doc=None):
     """Rebuild the handles of the selected assemblies (called on Idle after a selection change)."""
-    from .. import library, props
-    from . import shapes
+    from .. import library, props, timing
+    from . import dims, shapes
     st = state()
     st["dirty"] = False
     doc = doc or Rhino.RhinoDoc.ActiveDoc
-    out = []
-    if doc is not None and st["handles"]:
-        lib = library.get()
-        for d in props.selected(doc)[:MAX_SHAPES]:
-            sh = shapes.shape_of(doc, lib, d)
-            if sh is not None and sh.handles:
-                out.append(sh)
-    st["shapes"] = out
-    st["hot"] = None
+    out, labels = [], []
+    if doc is not None and (st["handles"] or st["dims_on"]):
+        ds = props.selected(doc)
+        if ds:
+            with timing.span("handles and dimensions", "{} selected".format(len(ds))):
+                lib = library.get()
+                if st["handles"]:
+                    for d in ds[:MAX_SHAPES]:
+                        sh = shapes.shape_of(doc, lib, d)
+                        if sh is not None and sh.handles:
+                            out.append(sh)
+                if st["dims_on"] and len(ds) == 1 and not st.get("off"):
+                    labels = dims.build(doc, lib, ds[0], st["dims_mode"], _clicked_at(doc))
+    st["shapes"], st["dims"] = out, labels
+    st["hot"] = st["dim_hot"] = None
     return out
 
 
+def _clicked_at(doc):
+    """The last click as a plan point (inches): a wall with corners shows the dimensions of the segment that
+    was clicked."""
+    from .. import units
+    down = state()["down"]
+    if down is None:
+        return None
+    try:
+        view, xy = down
+        ray = _ray(view, xy)
+        d = props_first(doc)
+        if ray is None or d is None:
+            return None
+        z = d.Geometry.PointAtStart.Z
+        dz = ray.Direction.Z
+        if abs(dz) < 1e-9 * max(1.0, ray.Direction.Length):
+            return None
+        p = ray.PointAt((z - ray.From.Z) / dz)
+        s = units.inch_scale(doc)
+        return p.X / s, p.Y / s
+    except Exception:
+        return None
+
+
+def props_first(doc):
+    from .. import props
+    ds = props.selected(doc)
+    return ds[0] if ds else None
+
+
 def on_idle():
+    return safe.guard("viewport idle", _idle)
+
+
+def _idle():
     st = state()
+    if st["message"] is not None and time.time() > st["message"][1]:
+        st["message"] = None
+        _redraw()
     if st["drag"] is not None:
         return
     if st["dirty"] and not _busy():
@@ -182,11 +265,7 @@ def on_idle():
         if time.time() - st["moved_at"] >= REST_S and st["mouse_xy"] != st["picked_xy"]:
             st["picked_xy"] = st["mouse_xy"]
             view = st["mouse_view"]
-            try:
-                hov = hover_pick(view, st["mouse_xy"])
-            except Exception as ex:
-                hov = None
-                print("Mind Canvas hover: {}".format(ex))
+            hov = safe.guard("viewport hover", hover_pick, view, st["mouse_xy"])
             if hov is not None or st["hover"] is not None:
                 st["hover"], st["hover_view"] = hov, view
                 if view is not None:
@@ -316,6 +395,12 @@ def on_move(e):
         return
     if _busy():
         return
+    if st["dims"]:
+        from . import dims
+        hot = dims.hit(str(e.View.ActiveViewportID), xy, st["dims"])
+        if hot != st["dim_hot"]:
+            st["dim_hot"] = hot
+            e.View.Redraw()
     if st["handles"] and st["shapes"]:
         hit = handle_at(e.View.ActiveViewport, st["shapes"], xy)
         hot = hit[1] if hit else None
@@ -335,9 +420,25 @@ def on_move(e):
 
 def on_down(e):
     st = state()
-    if e.MouseButton != Rhino.UI.MouseButton.Left or _busy() or not st["handles"] or not st["shapes"]:
+    if _busy():
         return
     xy = _xy(e)
+    if e.MouseButton == Rhino.UI.MouseButton.Right:
+        st["right"] = (str(e.View.ActiveViewportID), xy, time.time())
+        return
+    if e.MouseButton != Rhino.UI.MouseButton.Left:
+        return
+    if st["dims"]:
+        from . import dims
+        hit = dims.hit(str(e.View.ActiveViewportID), xy, st["dims"])
+        if hit is not None:
+            e.Cancel = True
+            view = e.View
+            _later(lambda: _mod().press(view, hit[0], hit[1]))
+            return
+    st["down"] = (e.View, xy)
+    if not st["handles"] or not st["shapes"]:
+        return
     hit = handle_at(e.View.ActiveViewport, st["shapes"], xy)
     if hit is None:
         return
@@ -353,6 +454,9 @@ def on_down(e):
 
 def on_up(e):
     st = state()
+    if e.MouseButton == Rhino.UI.MouseButton.Right:
+        _right_up(e)
+        return
     dr = st["drag"]
     if dr is None:
         return
@@ -364,8 +468,66 @@ def on_up(e):
         changes = dict(drag.changes)
         label = dr["handle"].label
         doc = e.View.Document
-        _later(lambda: _mod().apply(doc, did, changes, label))
+        _later(lambda: _mod().apply_drag(doc, did, changes, label))
     e.View.Redraw()
+
+
+def _right_up(e):
+    """A right click (not a drag, which turns the view) on an assembly opens its actions."""
+    st = state()
+    r, st["right"] = st["right"], None
+    xy = _xy(e)
+    if r is None or _busy() or not st["menu"] or r[0] != str(e.View.ActiveViewportID) \
+            or abs(r[1][0] - xy[0]) + abs(r[1][1] - xy[1]) > MOVE_PX or time.time() - r[2] > 0.6:
+        return
+    from .. import props
+    doc = e.View.Document
+    hov = hover_pick(e.View, xy)
+    if hov is None:
+        return                      # empty space: Rhino's own right click
+    e.Cancel = True
+    did = hov.driver.Id
+    picked = any(d.Id == did for d in props.selected(doc))
+
+    def show():
+        from ..eto import menu
+        if not picked:
+            doc.Objects.UnselectAll()
+            doc.Objects.Select(did, True)
+            doc.Views.Redraw()
+        menu.popup(doc)
+    _later(show)
+
+
+def keep(doc, driver_id):
+    """The click on a number may have reached Rhino too and dropped the selection: take it back."""
+    from .. import props
+    if not any(d.Id == driver_id for d in props.selected(doc)):
+        doc.Objects.UnselectAll()
+        doc.Objects.Select(driver_id, True)
+
+
+def press(view, label, what):
+    """A click on a dimension: type a distance, or switch its lock."""
+    from .. import library
+    from . import dims
+    doc = view.Document
+    keep(doc, label.driver_id)
+    if what == "lock":
+        try:
+            say(dims.toggle_lock(doc, library.get(), label))
+        except Exception as ex:
+            say(str(ex), True)
+        state()["dirty"] = True
+        return
+    if label.locked:
+        say("That distance is locked. Click its lock to free it first.")
+        return
+    if label.stuck:
+        say(label.stuck)
+        return
+    from ..eto import dimbox
+    dimbox.open_at_mouse(doc, view, label)
 
 
 def _later(fn):
@@ -389,6 +551,28 @@ def _differs(a, b):
         return a != b
 
 
+def apply_drag(doc, driver_id, changes, label):
+    """apply() for the mouse: a failure is a message, and the assembly stays as it was."""
+    try:
+        return apply(doc, driver_id, changes, label)
+    except Exception as ex:
+        say(str(ex), True)
+        state()["dirty"] = True
+        return None
+
+
+def _stretch(doc, lib, d, changes, label):
+    """A wall dragged longer or shorter at one end."""
+    from .. import runs, wallnet
+    if abs(changes["by"]) < 1.0 / 128:
+        return None
+    rs = wallnet.apply(doc, lib, runs.stretch(wallnet.net(doc, lib), d.Id, changes["end"], changes["by"]), label)
+    doc.Objects.Select(d.Id, True)
+    state()["dirty"] = True
+    doc.Views.Redraw()
+    return rs[0] if rs else None
+
+
 def apply(doc, driver_id, changes, label="Drag", snap=None):
     """Apply a drag's changes to one driver (one undo step) and keep it selected. Returns the
     BuildResult, or None when nothing changed."""
@@ -398,6 +582,8 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
     d = doc.Objects.FindId(driver_id)
     if d is None or d.IsDeleted:
         return None
+    if "end" in changes:
+        return _stretch(doc, lib, d, changes, label)
     cur = props.settings(lib, d)
     cur.update(meta.params(d))
     todo = dict((k, v) for k, v in changes.items() if _differs(cur.get(k), v))
@@ -432,96 +618,117 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
 
 
 # -- drawing --------------------------------------------------------------------------------------
-def _polys(disp, polys, rgb, width):
-    col = _c(rgb)
+def _polys(disp, polys, rgb, width, a=255):
+    col = _c(rgb, a)
     for p in polys:
         if len(p) >= 2:
-            disp.DrawPolyline(p, col, width)
+            disp.DrawPolyline(p, col, int(round(width)))
 
 
 def _tag(disp, lines, x, y, vp=None):
-    """A white label box near screen (x, y): below right of it, kept inside the viewport."""
+    """A dark label near screen (x, y): below right of it, kept inside the viewport."""
     if not lines:
         return
-    w, h = 0, 0
-    sizes = []
-    for ln in lines:
-        try:
-            r = disp.Measure2dText(ln, G.Point2d(0, 0), False, 0.0, TEXT_PX, "Arial")
-            sz = (r.Width, max(r.Height, TEXT_PX))
-        except Exception:
-            sz = (int(len(ln) * TEXT_PX * 0.55), TEXT_PX)
-        sizes.append(sz)
-        w = max(w, sz[0])
-    pad, gap = 6, 4
-    h = sum(s[1] for s in sizes) + gap * (len(lines) - 1) + 2 * pad
-    W = w + 2 * pad
+    from . import dims
+    scale = state()["scale"]
+    px = int(round(theme.num("type.style.note.px") * scale))
+    font, strong = theme.view_font(False), theme.view_font(True)
+    widths = [dims.measure(disp, ln, px, strong if i == 0 else font) for i, ln in enumerate(lines)]
+    pad, gap = theme.num("canvas.message_label.side_padding") * scale, 5 * scale
+    W, H = max(widths) + 2 * pad, len(lines) * px + gap * (len(lines) - 1) + 1.4 * pad
     if vp is not None:
         size = vp.Size
         if x + W > size.Width - 4:
             x = max(4, x - W - 36)             # to the left of the cursor
-        if y + h > size.Height - 4:
-            y = max(4, y - h - 28)             # above it
+        if y + H > size.Height - 4:
+            y = max(4, y - H - 28)             # above it
         x, y = max(4, x), max(4, y)
-    rect = System.Drawing.Rectangle(int(x), int(y), int(W), int(h))
-    disp.Draw2dRectangle(rect, _c(TAG_INK, 160), 1, _c(TAG_FILL, 235))
-    yy = y + pad
-    for ln, sz in zip(lines, sizes):
-        disp.Draw2dText(ln, _c(TAG_INK), G.Point2d(x + pad, yy), False, TEXT_PX, "Arial")   # top-left
-        yy += sz[1] + gap
+    dims._plate(disp, (x, y, W, H), theme.num("radius.small") * scale, theme.rgb("canvas.message_label.line"), 1.0,
+                theme.rgb("canvas.message_label.fill"))
+    ink = _c(theme.rgb("canvas.message_label.text"))
+    yy = y + 0.7 * pad + 0.5 * px
+    for i, (ln, w) in enumerate(zip(lines, widths)):
+        disp.Draw2dText(ln, ink, G.Point2d(x + pad + 0.5 * w, yy), True, px, strong if i == 0 else font)
+        yy += px + gap
 
 
 def _arrow(disp, vp, h, rgb, hot):
     t = tip(vp, h)
     col = _c(rgb)
     head = 16.0 if hot else 12.0
-    disp.DrawLine(h.anchor, t, col, 3 if hot else 2)
+    width = int(theme.num("canvas.handle_arrow.hot_width" if hot else "canvas.handle_arrow.width"))
+    disp.DrawLine(h.anchor, t, col, width)
     disp.DrawArrowHead(t, h.axis, col, head, 0.0)
     if h.key == "move":          # slides both ways
         back = h.anchor - (t - h.anchor)
-        disp.DrawLine(h.anchor, back, col, 3 if hot else 2)
+        disp.DrawLine(h.anchor, back, col, width)
         disp.DrawArrowHead(back, -h.axis, col, head, 0.0)
     disp.DrawPoint(h.anchor, Rhino.Display.PointStyle.RoundSimple, 6 if hot else 4, col)
 
 
 def on_draw(e):
-    try:
-        _draw(e)
-    except Exception as ex:
-        print("Mind Canvas viewport (draw): {}".format(ex))
+    guarded("draw", e)
 
 
 def _draw(e):
     st = state()
     disp = e.Display
+    if disp.IsPrinting or disp.IsInViewCapture and not st.get("capture"):
+        return                      # screenshots, prints and MCDrawing show the model only
     vp = e.Viewport
+    scale = st["scale"] = float(disp.DpiScale or 1.0)
+    c = colors()
+    _messages(disp, vp, scale)
     dr = st["drag"]
     if dr is not None:
         if dr["view"].ActiveViewportID != vp.Id:
             return
         h = dr["handle"]
-        _arrow(disp, vp, h, HOT, True)
+        _arrow(disp, vp, h, c["selected"], True)
         drag = dr["drag"]
         if drag is not None:
-            _polys(disp, drag.ghost, GHOST, 2)
+            _polys(disp, drag.ghost, c["selected"], theme.num("canvas.preview.width"))
             x, y = dr["xy"]
             _tag(disp, [drag.text], x + 18, y + 14, vp)
         return
     if _busy():
         return
-    if st["handles"]:
+    if st["preview"]:
+        _polys(disp, st["preview"], c["selected"], theme.num("canvas.preview.width"))
+    if st["dims"]:
+        from . import dims
+        dims.draw(disp, vp, st["dims"], c, scale, st["dim_hot"], st["edit"])
+    if st["handles"] and st["edit"] is None:
         for sh in st["shapes"]:
             for h in sh.handles:
                 if visible(vp, h):
-                    hot = h is st["hot"]
-                    _arrow(disp, vp, h, HOT if hot else HANDLE, hot)
+                    _arrow(disp, vp, h, c["selected"], h is st["hot"])
         if st["hot"] is not None and st["mouse_xy"] is not None and st["mouse_view"] is not None \
                 and st["mouse_view"].ActiveViewportID == vp.Id:
             x, y = st["mouse_xy"]
             _tag(disp, [st["hot"].label + (" (click)" if st["hot"].click else " (drag)")], x + 18, y + 14, vp)
     hov = st["hover"]
-    if st["labels"] and hov is not None and st["hover_view"] is not None \
+    if st["labels"] and hov is not None and st["dim_hot"] is None and st["hover_view"] is not None \
             and st["hover_view"].ActiveViewportID == vp.Id and st["mouse_xy"] is not None:
-        _polys(disp, hov.outline, HOVER, 2)
+        _polys(disp, hov.outline, c["measure"], theme.num("canvas.hover.width"))
         x, y = st["picked_xy"] or st["mouse_xy"]
         _tag(disp, hov.lines, x + 18, y + 14, vp)
+
+
+def _messages(disp, vp, scale):
+    """In the active view: which tool is on, and what just happened."""
+    st = state()
+    from .. import launch, uicommands
+    doc = Rhino.RhinoDoc.ActiveDoc
+    tool = launch.tool()
+    if tool is None and st["message"] is None or doc is None or doc.Views.ActiveView is None \
+            or doc.Views.ActiveView.ActiveViewportID != vp.Id:
+        return
+    from . import dims
+    size, y = (vp.Size.Width, vp.Size.Height), None
+    if tool is not None:
+        c = uicommands.find(tool)
+        y = dims.message(disp, "{}{}. Esc stops.".format(c.name if c else uicommands.label(tool),
+                                                         launch.detail()), size, scale)
+    if st["message"] is not None and time.time() <= st["message"][1]:
+        dims.message(disp, st["message"][0], size, scale, y, st["message"][2])

@@ -177,10 +177,41 @@ def _wall(doc, lib, d):
         return Drag({"flip": not flip}, [], "Flip: exterior to the other side")
 
     shape.handles.append(Handle("flip", "Flip", G.Point3d(o.X, o.Y, zm), fr.YAxis, do_flip, click=True))
+    shape.handles += _ends(doc, d, info, zm, b_in, s)
     T = (info.y_ext - info.y_int) / s
     shape.lines = [meta.get(d, meta.ASSEMBLY) or "Wall",
                    "{} thick, {} high{}".format(fmt(T), fmt(h_in), ", base {}".format(fmt(b_in)) if abs(b_in) > 1e-6 else "")]
     return shape
+
+
+def _ends(doc, d, info, z, base_in, s):
+    """Handles at the two ends of a straight wall: drag to make it longer or shorter."""
+    from .. import wallmasses
+    raw = info.raw
+    ok, pl = raw.TryGetPolyline()
+    if not ok or len(list(pl)) != 2 or wallmasses.mass_of(doc, d) is not None:
+        return []
+    a, b = raw.PointAtStart, raw.PointAtEnd
+    t = b - a
+    L = t.Length
+    t = t * (1.0 / L)
+    left = G.Vector3d.CrossProduct(G.Vector3d.ZAxis, t)
+    y0, y1 = info.y_ext, info.y_int
+    if info.curve.PointAtStart.DistanceTo(a) > info.curve.PointAtStart.DistanceTo(b):
+        y0, y1 = -y0, -y1
+    mid = left * (0.5 * (y0 + y1))
+    out = []
+    for key, end, p, axis in (("start", 0, a, -t), ("end", -1, b, t)):
+        def at(tt, fine, end=end, p=p, axis=axis):
+            by = max(snap(tt / s, length_step(fine)), MIN_WALL_IN - L / s)
+            q, far = p + axis * (by * s), (b if end == 0 else a)
+            box = [[G.Point3d(far.X, far.Y, z0) + left * y, G.Point3d(q.X, q.Y, z0) + left * y]
+                   for y in (y0, y1) for z0 in (info.base_z, info.base_z + info.height)]
+            box.append([G.Point3d(q.X, q.Y, info.base_z) + left * y0, G.Point3d(q.X, q.Y, info.base_z + info.height) + left * y0,
+                        G.Point3d(q.X, q.Y, info.base_z + info.height) + left * y1, G.Point3d(q.X, q.Y, info.base_z) + left * y1])
+            return Drag({"end": end, "by": round(by, 4)}, box, "Length " + fmt(L / s + by))
+        out.append(Handle(key, "Length", G.Point3d(p.X, p.Y, z) + mid, axis, at))
+    return out
 
 
 def _curtain_wall(doc, lib, d):

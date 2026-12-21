@@ -88,7 +88,7 @@ def _find(name, convert):
                 break
             except (ThemeError, TypeError, ValueError, KeyError, AttributeError) as ex:
                 err = ex
-                if i == 0 and data:
+                if i == 0 and data and not name.endswith(".fade"):
                     _warn("Design token '{}': {}; the built-in value is used.".format(name, ex))
         else:
             raise ThemeError("Design token '{}': {}".format(name, err))
@@ -115,6 +115,23 @@ def _pen(v):
     if isinstance(v, dict):
         return float(v.get("width", 1)), tuple(float(x) for x in (v.get("pattern") or ()))
     return float(v), ()
+
+
+def fade(name):
+    """A radial fade of a control's state, ((r, g, b, a) in the middle, (r, g, b, a) at the edges), or None when
+    that state is a plain plate. Token: {"center": color, "edge": color}; without an edge it fades to nothing."""
+    try:
+        v = _find(name + ".fade", _same)
+    except ThemeError:
+        return None
+    if not v:
+        return None
+    try:
+        a = _rgba(v["center"])
+        return a, _rgba(v["edge"]) if v.get("edge") else a[:3] + (0,)
+    except (KeyError, TypeError, ValueError) as ex:
+        _warn("Design token '{}.fade': {}; a plain plate is used.".format(name, ex))
+        return None
 
 
 def get(name):
