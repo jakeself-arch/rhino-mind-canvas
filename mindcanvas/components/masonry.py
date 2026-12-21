@@ -1,4 +1,4 @@
-"""Brick veneer: individual bricks (block instances), mortar joints, bonds, special courses.
+"""Brick veneer: individual bricks, mortar joints, bonds, special courses.
 
 Layer options (lengths in inches):
     brick        modular | norman | engineer | king | utility | roman
@@ -14,6 +14,8 @@ Layer options (lengths in inches):
     mortar       mortar material (default "Mortar"), weep_material (default "Weep Vent")
     jockey       max head-joint adjustment used to bond out a run (default 1/16)
     face         auto (default: the side with no solid layer beyond the brick) | exterior | interior
+    build        light (default: one mesh per material and wall, brickmesh.py) | separate (every brick
+                 and joint its own object: block instances, solid bed joints)
     ties, base   accessories built with the layer - see veneer.py (default: ties + ledge flashing;
                  base and weeps only for an exterior-exposed face)
 
@@ -43,6 +45,7 @@ import Rhino
 
 from .. import geo, units
 from ..openings import core as openings
+from . import brickmesh
 from .base import Component, Part, register
 
 G = Rhino.Geometry
@@ -438,6 +441,7 @@ class Veneer(object):
         self.weeps = ctx.u(o.get("weeps", 24) or 0) if self.sign > 0 else 0.0   # exterior face only
         self.mortar = o.get("mortar", "Mortar")
         self.weep_material = o.get("weep_material", "Weep Vent")
+        self.light = brickmesh.wanted(o)
         self.material = band.material or "Brick - Red"
         if abs(band.thickness - self.D) > ctx.u(1.0 / 16):
             ctx.warn("Layer '{}' is {} thick but the brick is {} deep; bricks sit at the face.".format(
@@ -590,25 +594,11 @@ class Veneer(object):
         if key in self._span_cache:
             return self._span_cache[key][1]
         out = []
-        tol = self.ctx.tol
-        z = crv.PointAtStart.Z
-        t0 = crv.Domain.T0
         L = crv.GetLength()
         for mo in self.mos:
             op = mo.op
-            ls = []
-            for x in (-mo.hx, mo.hx):
-                hits = G.Intersect.Intersection.CurvePlane(crv, op.jamb_plane(x), tol)
-                p0 = op.pt(x, 0, z)
-                best = None
-                for ev in hits or []:
-                    d = ev.PointA.DistanceTo(p0)
-                    if best is None or d < best[0]:
-                        best = (d, ev.ParameterA)
-                if best is None or best[0] > abs(self.y_face) + self.D + op.sag + self.ctx.u(24):
-                    break
-                ls.append(crv.GetLength(G.Interval(t0, best[1])) if best[1] - t0 > 1e-12 else 0.0)
-            if len(ls) < 2:
+            ls = [self._length_at(crv, op, x) for x in (-mo.hx, mo.hx)]
+            if None in ls:
                 continue
             a, b = sorted(ls)
             if b - a > 2 * mo.hx + op.sag + self.ctx.u(12) or (crv.IsClosed and b - a > 0.5 * L):
@@ -616,6 +606,19 @@ class Veneer(object):
             out.append((a, b, mo))
         self._span_cache[key] = (crv, out)   # keep crv alive so its id stays unique
         return out
+
+    def _length_at(self, crv, op, x):
+        """Length along crv where it crosses the opening's plane at x (None: it does not, near there)."""
+        t0 = crv.Domain.T0
+        p0 = op.pt(x, 0, crv.PointAtStart.Z)
+        best = None
+        for ev in G.Intersect.Intersection.CurvePlane(crv, op.jamb_plane(x), self.ctx.tol) or []:
+            d = ev.PointA.DistanceTo(p0)
+            if best is None or d < best[0]:
+                best = (d, ev.ParameterA)
+        if best is None or best[0] > abs(self.y_face) + self.D + op.sag + self.ctx.u(24):
+            return None
+        return crv.GetLength(G.Interval(t0, best[1])) if best[1] - t0 > 1e-12 else 0.0
 
     def _remove(self, run, a, b, j):
         """Split a run of pieces around [a, b]; jamb-end pieces shorter than min_piece are
@@ -946,6 +949,8 @@ class Veneer(object):
         return idx
 
     def _part_local(self, origin, X, Y, local, h, material, role):
+        if self.light:
+            return brickmesh.Unit(brickmesh.framed(origin, X, Y, local, h), material, role)
         idx = self._block(material, local, h)
         plane = G.Plane(origin, X, Y)
         return Part(material=material, role=role, block=idx,
@@ -969,6 +974,20 @@ class Veneer(object):
 
     # -- geometry ----------------------------------------------------------
     def parts(self):
+        out = self._parts()
+        if not self.light:
+            return out
+        units_ = [p for p in out if isinstance(p, brickmesh.Unit)]
+        rest = [p for p in out if not isinstance(p, brickmesh.Unit)]
+        try:
+            return (brickmesh.parts(units_, self.ctx.s) if units_ else []) + rest
+        except brickmesh.LightError as ex:
+            self.ctx.warn("The light brick of '{}' could not be made ({}); it is built from separate bricks.".format(
+                self.band.name, ex))
+            self.light = False
+            return self._parts()
+
+    def _parts(self):
         detail = self.ctx.lod == "detail"
         out = []
         for leg in self.legs:
@@ -978,7 +997,7 @@ class Veneer(object):
                 else:
                     self._curved_course(leg, c, detail, out)
         if detail:
-            out.extend(self._bed_joint_parts())
+            out.extend(self._bed_joint_units() if self.light and self._beds_from_legs() else self._bed_joint_parts())
         out.extend(self._opening_parts(detail))
         return out
 
@@ -1179,6 +1198,151 @@ class Veneer(object):
                                 extra={"area": round(face_len * (c.bed + c.h) / ctx.s, 3)}))
         return out
 
+    # light bed joints: the same strips, leg by leg, without Booleans
+    def _beds_from_legs(self):
+        """False for a joined end on a curved wall: only the solid strips follow that cut."""
+        J = getattr(self.ctx, "joins", None)
+        return all(leg.straight for leg in self.legs) or J is None or not J.ends
+
+    def _bed_joint_units(self):
+        ctx = self.ctx
+        face_len = geo.offset(self.curve, self.y_face, ctx.tol).GetLength()
+        cuts = self._bed_cuts()
+        out = []
+        for c in self.courses:
+            if c.bed <= self.eps:
+                continue
+            z = c.z + 0.5 * c.bed
+            here = [q for q in cuts if q[3] < z < q[4]]
+            y_f, y_b = self.y_face - self.recess, self.y_face - c.d
+            found = []
+            for leg in self.legs:
+                found += self._bed_on_leg(leg, c, here, y_f, y_b)
+            for f in found:
+                out.append(brickmesh.Unit(f, self.mortar, "mortar_bed",
+                                          area=face_len * (c.bed + c.h) / len(found)))
+        return out
+
+    def _leg_ends(self, leg):
+        """(a, b), (a, b): the lines x = a + b*y a straight leg's bed joints stop on (free end, miter, join)."""
+        ends = []
+        for k, at_start in ((leg.start, True), (leg.end, False)):
+            if k is None:
+                ends.append((0.0 if at_start else leg.length, 0.0))
+            elif isinstance(k, JoinEnd):
+                ends.append(k.ab)
+            elif at_start:
+                ends.append((0.0, (1.0 - k.nn) / k.tb_na))
+            else:
+                ends.append((leg.length, (1.0 - k.nn) / k.ta_nb))
+        return ends
+
+    @staticmethod
+    def _gaps(lo, hi, taken, eps):
+        """What is left of lo..hi."""
+        out, x = [], lo
+        for a, b in sorted(taken):
+            if a > x + eps:
+                out.append((x, min(a, hi)))
+            x = max(x, b)
+        if hi > x + eps:
+            out.append((x, hi))
+        return [q for q in out if q[1] - q[0] > eps]
+
+    def _bed_on_leg(self, leg, c, cuts, y_f, y_b):
+        """Faces of a course's bed joint on one leg, a solid per stretch between openings."""
+        taken = []
+        crv = leg.crv if leg.straight else leg.inner(y_f)
+        L = crv.GetLength()
+        for mo, x0, x1, _, _ in cuts:              # x0 = -x1: jambs or lintel ends
+            for a, b, m in self.spans(crv):
+                if m is not mo:
+                    continue
+                e = x1 - mo.hx
+                lo, hi = a - e, b + e              # on a curve: where it really meets those planes
+                if not leg.straight and e > self.eps:
+                    lo, hi = [self._nearest(crv, mo.op, x1, v, leg.closed) for v in (lo, hi)]
+                taken.append((lo, hi))
+                if leg.closed and lo < 0:
+                    taken.append((lo + L, L))
+                if leg.closed and hi > L:
+                    taken.append((0.0, hi - L))
+        if leg.straight:
+            (sa, sb), (ea, eb) = self._leg_ends(leg)
+            lo = min(sa + sb * y_f, sa + sb * y_b)
+            hi = max(ea + eb * y_f, ea + eb * y_b)
+            out = []
+            for a, b in self._gaps(lo, hi, taken, self.eps):
+                poly = _clip_all(_rect(a, b, y_b, y_f), [(sa, sb, 1), (ea, eb, -1)])
+                if poly:
+                    o = leg.p0
+                    out.append(brickmesh.framed(G.Point3d(o.X, o.Y, c.z), leg.t, leg.n, poly, c.bed))
+            return out
+        return self._curved_bed(leg, crv, c, taken, y_b)
+
+    def _nearest(self, crv, op, x, guess, closed):
+        """Length along crv at the opening's plane x or -x, whichever is near `guess` (else the guess)."""
+        L = crv.GetLength()
+        cand = [v + k * L for v in (self._length_at(crv, op, x), self._length_at(crv, op, -x)) if v is not None
+                for k in ((-1, 0, 1) if closed else (0,))]
+        best = min(cand, key=lambda v: abs(v - guess)) if cand else guess
+        return best if abs(best - guess) < self.ctx.u(12) else guess
+
+    def _curved_bed(self, leg, front, c, taken, y_b):
+        """Short straight pieces along a curved leg, half a brick long."""
+        back = leg.inner(y_b)
+        L = front.GetLength()
+        step = 0.5 * (self.L + self.j0)
+        ends = [None if k is None else self._miter(k) for k in (leg.start, leg.end)]
+
+        jambs = [(self._length_at(front, m.op, x), m.op, x) for _, _, m in self.spans(front)
+                 for x in (-m.hx - m.bearing, -m.hx, m.hx, m.hx + m.bearing)]
+
+        def ring(x, end=False):
+            p = front.PointAtLength(min(max(x, 0.0), L))
+            ok, t = back.ClosestPoint(G.Point3d(p.X, p.Y, back.PointAtStart.Z))
+            q = back.PointAt(t)
+            for at, op, xj in jambs if end else ():   # a jamb is square to the opening, not to the curve
+                n = self._length_at(back, op, xj) if at is not None and abs(at - x) < self.eps else None
+                if n is not None:
+                    q = back.PointAtLength(min(max(n, 0.0), back.GetLength()))
+            return p, q
+
+        def lift(p, q):
+            z0, z1 = c.z, c.z + c.bed
+            return [(p.X, p.Y, z0), (q.X, q.Y, z0), (q.X, q.Y, z1), (p.X, p.Y, z1)]
+
+        if leg.closed and not taken:
+            n = max(12, int(math.ceil(L / step)))
+            return [brickmesh.tube([lift(*ring(L * i / n)) for i in range(n)], closed=True)]
+        out = []
+        for a, b in self._gaps(0.0, L, taken, self.eps):
+            n = max(1, int(math.ceil((b - a) / step)))
+            pts = [ring(a + (b - a) * i / n, i in (0, n)) for i in range(n + 1)]
+            for at, m, i in ((a <= self.eps, ends[0], 0), (b >= L - self.eps, ends[1], -1)):
+                if at and m is not None:       # a corner: end on its miter, drop the stations beyond it
+                    P, v = m
+                    y0, y1 = self.y_face - self.recess, y_b
+                    e = (G.Point3d(P.X + v[0] * y0, P.Y + v[1] * y0, 0), G.Point3d(P.X + v[0] * y1, P.Y + v[1] * y1, 0))
+                    mid = pts[len(pts) // 2][0]
+                    side = lambda r: (r.X - P.X) * v[1] - (r.Y - P.Y) * v[0]
+                    keep = [r for r in (pts[1:] if i == 0 else pts[:-1])
+                            if side(r[0]) * side(mid) > 0 and side(r[1]) * side(mid) > 0]
+                    pts = [e] + keep if i == 0 else keep + [e]
+            if len(pts) > 1:
+                out.append(brickmesh.tube([lift(*r) for r in pts]))
+        return out
+
+    @staticmethod
+    def _miter(k):
+        """(corner point, plan vector v): offset y of both legs meets at the point + v*y."""
+        if isinstance(k, JoinEnd):
+            return None
+        P = k.b.crv.PointAtStart
+        na, nb = G.Vector3d.CrossProduct(Z, k.a.t_end), G.Vector3d.CrossProduct(Z, k.b.t_start)
+        d = 1.0 + k.nn
+        return P, ((na.X + nb.X) / d, (na.Y + nb.Y) / d)
+
     def _strip(self, y_a, y_b, h):
         """Solids of the strip y_a..y_b (veneer offsets) from z = 0 to h, stopped at join cuts."""
         ctx = self.ctx
@@ -1189,20 +1353,26 @@ class Veneer(object):
         return geo.band_solids(self.curve, y_a, y_b, 0.0, h, ctx.tol)
 
     # -- openings: bed joint cutters, lintel, sill, head course, flashing -----------------
-    def _bed_cutters(self):
-        ctx = self.ctx
-        e = ctx.u(1.0 / 64)
+    def _bed_cuts(self):
+        """[(MOpening, x0, x1, z0, z1)]: where openings, lintels and head courses interrupt the bed joints."""
+        e = self.ctx.u(1.0 / 64)
         out = []
         for mo in self.mos:
-            op = mo.op
-            y0, y1 = sorted((mo.wy(self.y_face + ctx.u(1)), mo.wy(self.y_face - self.D - ctx.u(1))))
             if mo.z_top - e > mo.z_support - e:
-                out.append(op.cutter(ctx, -mo.hx, mo.hx, mo.z_support - e, mo.z_top - e, y0, y1))
+                out.append((mo, -mo.hx, mo.hx, mo.z_support - e, mo.z_top - e))
             if mo.k_head is not None:
                 c = self.courses[mo.k_head]
-                out.append(op.cutter(ctx, -mo.hx - mo.bearing, mo.hx + mo.bearing, c.z - e, c.zb + e, y0, y1))
+                out.append((mo, -mo.hx - mo.bearing, mo.hx + mo.bearing, c.z - e, c.zb + e))
                 if mo.head and mo.n_head > 1:
-                    out.append(op.cutter(ctx, -mo.hx, mo.hx, c.zb + e, mo.head_top - e, y0, y1))
+                    out.append((mo, -mo.hx, mo.hx, c.zb + e, mo.head_top - e))
+        return out
+
+    def _bed_cutters(self):
+        ctx = self.ctx
+        out = []
+        for mo, xa, xb, za, zb in self._bed_cuts():
+            y0, y1 = sorted((mo.wy(self.y_face + ctx.u(1)), mo.wy(self.y_face - self.D - ctx.u(1))))
+            out.append(mo.op.cutter(ctx, xa, xb, za, zb, y0, y1))
         return out
 
     def _units_on(self, mo, crv, depth_y, kind, zb, h):
@@ -1245,6 +1415,8 @@ class Veneer(object):
 
     def _place_section(self, fr, poly_rel, z_ref, name, material, role):
         o, X, Y, l = fr[:4]
+        if self.light:
+            return brickmesh.Unit(brickmesh.section(o, X, Y, z_ref, poly_rel, l), material, role)
         idx = self._section_block(name, poly_rel, l, material)
         plane = G.Plane(G.Point3d(o.X, o.Y, z_ref), X, Y)
         return Part(material=material, role=role, block=idx, xform=G.Transform.PlaneToPlane(G.Plane.WorldXY, plane))

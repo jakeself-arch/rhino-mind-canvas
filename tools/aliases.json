@@ -13,6 +13,7 @@
   "SC": "MCSectionCut",
   "DR": "MCDrawing",
   "UP": "MCUpdate",
+  "LB": "MCLightBrick",
   "PA": "MCPalette",
   "AL": "MCAssemblyLayers",
   "DM": "MCDress",

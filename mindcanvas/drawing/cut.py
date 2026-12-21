@@ -137,10 +137,7 @@ def cut_item(scene, it, plane, tol):
         if not it.ixf.IsIdentity:
             m = m.DuplicateMesh()
             m.Transform(it.ixf)
-        for pl in Intersection.MeshPlane(m, plane) or []:
-            pts = list(pl)
-            (closed if pl.IsClosed else opened).append(pts)
-        return closed, opened
+        return stitch([list(pl) for pl in Intersection.MeshPlane(m, plane) or []], tol)
     b = scene.brep(it.key)
     if b is None:
         return closed, opened
@@ -160,6 +157,81 @@ def cut_item(scene, it, plane, tol):
         poly = poly3d(c, tol)
         (closed if c.IsClosed else opened).append(poly)
     return closed, opened
+
+
+def stitch(lines, tol):
+    """(closed loops, open lines) of a mesh cut: pieces that meet end to end are joined first (a cut
+    along the open seams of a mesh can come back in pieces)."""
+    closed, opened = [], []
+    ends = {}
+    q = lambda p: (int(round(p.X / tol)), int(round(p.Y / tol)), int(round(p.Z / tol)))
+
+    def near(p):
+        x, y, z = q(p)
+        for i in (0, -1, 1):
+            for j in (0, -1, 1):
+                for k in (0, -1, 1):
+                    for l in ends.get((x + i, y + j, z + k), ()):
+                        return l
+        return None
+
+    def forget(l):
+        for p in (l[0], l[-1]):
+            k = q(p)
+            ends[k] = [m for m in ends.get(k, []) if m is not l]
+
+    for pts in lines:
+        while True:
+            if len(pts) > 2 and pts[0].DistanceTo(pts[-1]) <= tol:
+                closed.append(pts)
+                break
+            l = near(pts[-1])
+            if l is not None:
+                forget(l)
+                pts = pts + (l[1:] if l[0].DistanceTo(pts[-1]) <= l[-1].DistanceTo(pts[-1]) else l[::-1][1:])
+                continue
+            l = near(pts[0])
+            if l is not None:
+                forget(l)
+                pts = (l[:-1] if l[-1].DistanceTo(pts[0]) <= l[0].DistanceTo(pts[0]) else l[::-1][:-1]) + pts
+                continue
+            for p in (pts[0], pts[-1]):
+                ends.setdefault(q(p), []).append(pts)
+            break
+    seen = set()
+    for ls in ends.values():
+        for l in ls:
+            if id(l) not in seen:
+                seen.add(id(l))
+                opened.append(l)
+    return closed, opened
+
+
+def _inner_point(loop):
+    """A point just inside a closed 2D loop."""
+    pts = loop[:-1] if loop[0] == loop[-1] else loop
+    s = 1.0 if shoelace(loop) > 0 else -1.0
+    k = max(range(len(pts)), key=lambda i: math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    a, b = pts[k - 1], pts[k]
+    L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    e = 1e-4 * L
+    return (0.5 * (a[0] + b[0]) - s * (b[1] - a[1]) / L * e, 0.5 * (a[1] + b[1]) + s * (b[0] - a[0]) / L * e)
+
+
+def islands(loops):
+    """Loops (largest first) -> [[outer, holes...]], one list per solid cut."""
+    boxes = [(min(p[0] for p in l), min(p[1] for p in l), max(p[0] for p in l), max(p[1] for p in l)) for l in loops]
+    out, outer = [], {}
+    for i, lp in enumerate(loops):
+        p = _inner_point(lp)
+        around = [j for j in range(i) if boxes[j][0] <= p[0] <= boxes[j][2] and boxes[j][1] <= p[1] <= boxes[j][3]
+                  and stipple.pip(p, loops[j])]
+        if len(around) % 2 and around[-1] in outer:
+            outer[around[-1]].append(lp)
+        else:
+            outer[i] = [lp]
+            out.append(outer[i])
+    return out
 
 
 def regions(scene, items, plane, others, tol, project, style, cancel=None):
@@ -184,7 +256,9 @@ def regions(scene, items, plane, others, tol, project, style, cancel=None):
         if loops:
             loops.sort(key=lambda lp: -abs(shoelace(lp)))
             spec = style.material(it.material)
-            out.append(Region(loops, it.material, spec, it.index, it.ground or spec.get("ground", False)))
+            # one mesh can hold many solids (light brick): every one of them is a region of its own
+            for group in (islands(loops) if isinstance(it.geom, G.Mesh) else [loops]):
+                out.append(Region(group, it.material, spec, it.index, it.ground or spec.get("ground", False)))
         for pts in opened:
             for o in others:
                 pts = clip_plane3d(pts, o, closed=False)

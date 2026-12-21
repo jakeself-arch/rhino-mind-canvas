@@ -166,6 +166,17 @@ def _section_plane(doc, origin, normal, size):
 
 
 def run(doc, clear=True, real=False, captures=True):
+    """These checks count and measure single bricks, so the walls are built from separate ones
+    (tests/test_light_brick.py covers the light brick)."""
+    from mindcanvas.components import brickmesh
+    was, brickmesh.DEFAULT_BUILD = brickmesh.DEFAULT_BUILD, "separate"
+    try:
+        return _run(doc, clear, real, captures)
+    finally:
+        brickmesh.DEFAULT_BUILD = was
+
+
+def _run(doc, clear, real, captures):
     if clear:
         for o in list(doc.Objects):
             doc.Objects.Delete(o, True)

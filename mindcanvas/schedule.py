@@ -42,10 +42,22 @@ def takeoff(doc, driver_ids=None):
 
     block_volume = {}
     rows = {}
+
+    def row_of(material, role):
+        return rows.setdefault((material, role), {"material": material, "role": role, "count": 0,
+                                                  "volume_ft3": 0.0, "length_ft": 0.0, "area_ft2": 0.0})
+
     for o in parts:
-        key = (meta.get(o, meta.MATERIAL, "?"), meta.get(o, meta.ROLE, "?"))
-        row = rows.setdefault(key, {"material": key[0], "role": key[1], "count": 0,
-                                    "volume_ft3": 0.0, "length_ft": 0.0, "area_ft2": 0.0})
+        material = meta.get(o, meta.MATERIAL, "?")
+        units_ = meta.get(o, meta.EXTRA_PREFIX + "units")
+        if units_:      # light brick: one mesh that knows how many bricks and joints it holds
+            for role, (n, volume, area) in json.loads(units_).items():
+                row = row_of(material, role)
+                row["count"] += n
+                row["volume_ft3"] += volume / 1728.0
+                row["area_ft2"] += area / 144.0
+            continue
+        row = row_of(material, meta.get(o, meta.ROLE, "?"))
         row["count"] += 1
         if isinstance(o, Rhino.DocObjects.InstanceObject):
             idx = o.InstanceDefinition.Index
