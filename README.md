@@ -276,8 +276,8 @@ Drawing guide: [docs/DRAWING.md](docs/DRAWING.md).
   - `Divide bay into` n, `Equalize run` (spread the grid lines between two corners evenly),
     Undo / Redo (Ctrl+Z / Ctrl+Y), Revert, Snap (1/16" .. 1', off; Alt = no snapping).
   - **Auto apply** (on) rebuilds the wall after every edit (about 0.1 s for a 30' wall at
-    detail); **3D preview** draws the edited grid in orange on the wall in the viewports, the
-    selection in blue. The window stays open while you work in Rhino.
+    detail); **3D preview** draws the edited grid in cyan on the wall in the viewports, the
+    selection in magenta. The window stays open while you work in Rhino.
   - **Curved walls** (arcs, circles, splines, lines + arcs): the elevation is unfolded along the
     curve, but every bay is a **flat panel** on the chord between its grid lines. The widths
     under the bays are the panel widths, with how far each panel strays from the curve
