@@ -1,7 +1,7 @@
-"""The drawing set in the toolbar, search box and right-click menu (mindcanvas/uicommands.py, when the plugin has it),
-and following the model from the start of a session. One call from the UI's start-up:
+"""The drawing set in the new UI: its commands in the search box and right-click menu (mindcanvas/uicommands.py), and
+the notes on sheets that are out of date from the start of a session.
 
-    from .sheets import uihook; uihook.start()
+mindcanvas/shell.py calls register() when "mindcanvas.sheets" is in the list of its add_modules().
 """
 
 COMMANDS = [
@@ -18,6 +18,8 @@ COMMANDS = [
 
 def register():
     """Returns the number of commands added, 0 without the new UI."""
+    from . import watch
+    watch.enable()
     try:
         from .. import uicommands
     except ImportError:
@@ -25,9 +27,3 @@ def register():
     for name, key, command, about, words in COMMANDS:
         uicommands.register(uicommands.Command(name, key, command, about, words=words))
     return len(COMMANDS)
-
-
-def start():
-    register()
-    from . import watch
-    watch.enable()

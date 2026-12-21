@@ -352,7 +352,7 @@ def finishes(doc, lib, levels):
             if what is None:
                 continue
             style = opt.get("style") or opt.get("profile") or e.get("name") or ""
-            face = opt.get("face") or ("exterior" if what == "Siding" else "interior")
+            face = opt.get("face") or ("interior" if e.get("component") == "sweep" else "exterior")
             if e.get("component") == "sweep":
                 z = opt.get("z", "base")
                 style += {"base": ", base", "top": ", top"}.get(z, "")

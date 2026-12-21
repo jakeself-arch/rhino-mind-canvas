@@ -149,7 +149,7 @@ sd.Rhino.UI.Dialogs = types.SimpleNamespace(ShowListBox=lambda title, msg, items
 
 from mindcanvas.cmd import adddrawing, editdrawing, mark, printcheck, refreshdrawings, renumber, sheets  # noqa: E402
 from mindcanvas.cmd import ui  # noqa: E402
-from mindcanvas.sheets import store, uihook, watch  # noqa: E402
+from mindcanvas.sheets import panel, store, watch  # noqa: E402
 
 ui.Result = Result
 
@@ -283,9 +283,9 @@ def test_renumber():
 
 
 def test_hook():
-    assert uihook.register() in (0, len(uihook.COMMANDS))
+    assert panel.register() in (0, len(panel.COMMANDS))
     from mindcanvas import boot
-    for _, _, c, _, _ in uihook.COMMANDS:
+    for _, _, c, _, _ in panel.COMMANDS:
         src = open(os.path.join(sd.ROOT, "commands", c + ".py")).read()
         name = re.search(r'boot.run\("(\w+)"\)', src).group(1)
         assert os.path.exists(os.path.join(sd.ROOT, "mindcanvas", "cmd", name + ".py")), name
