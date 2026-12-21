@@ -94,6 +94,11 @@ def _by_type(things, scheme, known, prefix):
         if t.id in out:
             continue
         m = by_sig.get(t.sig)
+        if m is None:                                # the letter this type had before, when nothing else has it now
+            m = next((k for k in sorted(known, key=_order) if known[k] == t.sig and k not in sig_of and k not in out.values()
+                      and _plain(k, scheme, prefix)), None)
+            if m:
+                by_sig[t.sig] = m
         if m is None:
             i = 0
             while True:
@@ -109,6 +114,12 @@ def _by_type(things, scheme, known, prefix):
     for i, m in out.items():
         table[m] = sigs[i]
     return out, table
+
+
+def _plain(mark, scheme, prefix):
+    """The numbering could have given this mark itself."""
+    rest = mark[len(prefix):] if mark.startswith(prefix) else ""
+    return rest.isdigit() if scheme == "number" else bool(rest) and all(c in LETTERS for c in rest)
 
 
 def _order(mark):

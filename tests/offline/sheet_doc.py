@@ -210,6 +210,7 @@ class BoundingBox(object):
         self.Min, self.Max = a, b
 
     IsValid = property(lambda s: s.Min is not None)
+    Center = property(lambda s: Point3d(0.5 * (s.Min.X + s.Max.X), 0.5 * (s.Min.Y + s.Max.Y), 0.5 * (s.Min.Z + s.Max.Z)))
 
     @staticmethod
     def of(pts):
@@ -634,6 +635,9 @@ class Layer(object):
 
     def SetPerViewportVisible(self, i, on):
         self.hidden_in = [x for x in self.hidden_in if x != i] + ([] if on else [i])
+
+    def PerViewportIsVisible(self, i):
+        return i not in self.hidden_in
 
     @property
     def FullPath(self):
