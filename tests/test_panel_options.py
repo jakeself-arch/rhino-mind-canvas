@@ -186,7 +186,7 @@ COMMANDS = [("drawwall", ""), ("drawcurtain", ""), ("drawfloor", ""), ("drawroof
             ("wall", ""), ("curtainwall", ""), ("floor", ""), ("roof", ""), ("stair", ""), ("wallmass", ""), ("openingmass", ""), ("dress", ""),
             ("siding", ""), ("trim", ""), ("entourage", ""), ("house", ""), ("sheets", ""), ("sectioncut", ""), ("drawing", ""), ("drawingtag", ""),
             ("displaysetup", ""), ("handles", ""), ("timing", ""), ("assemblylayers", ""), ("match", "wall"), ("paintassembly", ""), ("profilecapture", ""),
-            ("edit", "wall"), ("join", "wall"), ("framing", "wall"), ("assembly", "wall"), ("layers", "wall"), ("zones", "wall"),
+            ("edit", "wall"), ("join", "wall"), ("framing", "wall"), ("assembly", "wall"), ("layers", "wall"), ("zones", ""),
             ("editopening", "opening"), ("editfloor", "floor"), ("editcurtainwall", "curtain_wall")]
 
 

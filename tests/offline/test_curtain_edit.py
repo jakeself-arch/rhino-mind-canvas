@@ -21,6 +21,7 @@ from mindcanvas.viewport import curtain, shapes
 
 G = Rhino.Geometry
 CAP = "CW - Captured, Aluminum 2-1/2 x 6"
+pd_curve = lambda pts: G.PolylineCurve([G.Point3d(x, y, 0) for x, y in pts])
 near = lambda a, b, e=1e-3: abs(a - b) <= e
 again = lambda d: doc.Objects.FindId(d.Id)
 sh = lambda d: shapes.shape_of(doc, lib, again(d))
@@ -120,6 +121,85 @@ engine.update_params(doc, again(w), sh(w).handle("line1").at(25 / 12.0, False).c
 assert bay() == 1 and near(station(), 0.5 * (85 + 120)), station()
 engine.update_params(doc, again(w), sh(w).handle("start").at(24 / 12.0, False).changes, lib)
 assert bay() == 1 and near(station(), 102.5 + 24)
+
+# the dots do what the arrows do: the edited lines, a transom of one bay and the door stay where they are in the model
+from mindcanvas import moved, selection, wallnet
+from mindcanvas.viewport import press
+
+
+def ray(x, y):
+    """Straight down, as a mouse in the Top view points."""
+    return type("Ray", (), {"From": G.Point3d(x, y, 100), "Direction": G.Vector3d(0, 0, -200)})()
+
+
+def dot(d, k, dx, dy=0.0):
+    """Drag point k of its line by feet."""
+    selection.touch_model()
+    q = [x for x in sh(d).dots if x.k == k][0].point
+    body = press.dot(doc, lib, again(d), k, ray(q.X, q.Y))
+    got = body.move(ray(q.X + dx, q.Y + dy), False, 0.01)
+    assert got is not None and got.changes, got and got.text
+    wallnet.apply(doc, lib, got.changes["move"], "Move end of wall")
+
+
+def spots(d):
+    """Where its interior lines are in plan."""
+    return sorted((round(v.P.X, 3), round(v.P.Y, 3)) for v in ctx_of(d).grid.vertices[1:-1])
+
+
+def edited(line, **prm):
+    d = wall(line, grid="custom", **prm)
+    o = core.create(doc, d, meta.get(doc.Objects.FindId(door.Id), meta.ASSEMBLY), {"station": prm["verticals"][0] + 30.0}, lib=lib)
+    engine.build(doc, d.Id, lib)
+    return d, o
+
+
+for flip in (False, True):
+    d, o = edited([(0, 0), (20, 0)], verticals=[50, 110, 200], transoms=[{"z": 40, "at": [80]}], flip=flip,
+                  infill={"rows": ["vision"], "cells": {"1,0": "spandrel"}})
+    was_at, was_bay = spots(d), ctx_of(d).grid.cell_at(ctx_of(d).openings[0].plane.Origin)[0]
+    assert was_at == [(round(50 / 12.0, 3), 0), (round(110 / 12.0, 3), 0), (round(200 / 12.0, 3), 0)]
+    dot(d, 0, -2)
+    assert near(again(d).Geometry.GetLength(), 22) and spots(d) == was_at, (spots(d), was_at)
+    assert meta.params(again(d))["verticals"] == [74, 134, 224] and meta.params(again(d))["transoms"] == [{"z": 40, "at": [104]}]
+    assert ctx_of(d).grid.cell_at(ctx_of(d).openings[0].plane.Origin)[0] == was_bay, "the door is in its bay"
+    assert near(meta.params(doc.Objects.FindId(o.Id))["station"], 80 + 24)
+    dot(d, 1, 3)
+    assert near(again(d).Geometry.GetLength(), 25) and spots(d) == was_at
+    core.update(doc, doc.Objects.FindId(o.Id), {"station": 190.0})
+    # the arrow and the dot agree, also when a line falls off the start: the bays keep their glass
+    def panel(d):
+        """Which stretch of the wall has the spandrel (feet along X)."""
+        c = ctx_of(d)
+        (i,) = [int(k.split(",")[0]) for k, v in c.cw["infill"]["cells"].items() if v == "spandrel"]
+        xs = sorted((c.grid.bays[i].world(0, 0, 0).X, c.grid.bays[i].world(c.grid.bays[i].c, 0, 0).X))
+        return tuple(round(x, 2) for x in xs)
+    want = panel(d)
+    x0 = again(d).Geometry.PointAtStart.X
+    dot(d, 0, 5.0 - x0) if not flip else engine.update_params(doc, again(d), {"reach": [0, -(5.0 - x0) * 12]}, lib)
+    assert spots(d) == was_at[1:], spots(d)
+    assert panel(d)[1] == want[1], (panel(d), want)
+
+# a corner turned: the lines on both legs keep their distance to the ends that stay
+d = wall([(0, 0), (20, 0), (20, 15)], grid="custom", verticals=[50, 110, 300, 360])
+dot(d, 1, 3)
+L1, L2 = 23 * 12.0, 12 * (15 ** 2 + 3 ** 2) ** 0.5
+v = meta.params(again(d))["verticals"]
+assert v[:2] == [50, 110] and near(v[2], L1 + L2 - (420 - 300), 0.01) and near(v[3], L1 + L2 - 60, 0.01), v
+
+# mirrored: the special panes are mirrored too
+d = wall([(0, 0), (20, 0)], grid="custom", verticals=[50, 110, 200], infill={"rows": ["vision"], "cells": {"1,0": "spandrel"}})
+want = panel(d)
+
+
+class Mirror(object):
+    M00, M11, M22, M01, M10, M20, M21, M02, M12 = -1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+
+
+doc.Objects.Replace(d.Id, pd_curve([(0, 0), (-20, 0)]))
+moved.settle(doc, lib, again(d), Mirror)
+engine.build(doc, d.Id, lib)
+assert meta.params(again(d))["flip"] is True and panel(d) == (-want[1], -want[0]), (panel(d), want)
 
 # a change that can't be built changes nothing, the door included
 was = lambda: (meta.params(again(w)), glass(w), again(w).Geometry.GetLength(), station())

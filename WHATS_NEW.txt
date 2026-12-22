@@ -1,3 +1,23 @@
+Split by height, made simpler
+- Select a wall and press Add a base in the panel. The wall stands on 2' of stone. It works in every view, plan too, and on several walls at once.
+- The panel then shows a small drawing of the wall. Drag its lines, type a height, change the style of a part, or add a step or another part.
+- WZ does the same for walls you click, anywhere on the wall. When something can't be done, the view says why.
+
+Walls with curve tools
+- W has ten tools at the top of the panel: lines, arc, circle, ellipse, rectangle, polygon, smooth curve, control points, a curve you pick, and Rhino's other curve commands.
+- One click changes the tool, also in the middle of a wall. The wall shows under the mouse while you draw it.
+- Drag a curved wall, or bend it by its dots. Walls joined to it follow, and new walls snap to it all the way round.
+- A bend that is too tight for the wall turns black and says what the wall needs there. A window that is too wide for a bend is refused, with the width that fits.
+
+Finding a command
+- CL opens with a search box. Type what you want to do, like stairs, stone base or cut a section. A typo is fine, and Enter starts the first result.
+- Below it are six groups that fold. What fits your selection comes first, then the commands you keep on top and the last ones you used. Press + on a command to keep it.
+- Ctrl+K gives the same results from anywhere.
+
+Fixes to walls and curtain walls
+- Dragging the end dot of a curtain wall leaves its grid lines, special panes and doors where they are.
+- A wall that you copied in an older version becomes a real wall when the model opens here. Copies have every window.
+
 Floors, roofs, stairs and curtain walls
 - The real thing shows under the mouse before you click: a roof's planes, every tread of a stair, every pane of a curtain wall.
 - Drag them when they are done: the sides of a floor or roof, the ends, legs and landings of a stair, the grid lines and ends of a curtain wall.
@@ -27,7 +47,6 @@ Windows and doors on their own
 - Move, the gumball and Delete work on it too. Models you already have get this when you open them.
 
 Wall types by height
-- WZ puts several wall types in one wall by height, like a stone base under siding. Click the height or type it.
 - The line between them can step. Drag it, or a step in it, when the wall is selected.
 - Windows, corners and siding follow. Save a pair as one style to draw the next walls with it.
 

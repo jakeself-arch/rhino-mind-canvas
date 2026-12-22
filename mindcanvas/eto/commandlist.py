@@ -1,8 +1,38 @@
-"""The Commands tab: every Rhino Mind command with its short key and what it does, in groups. A click starts it;
-typing in the box on top narrows the list. It reads uicommands, like the search and the toolbar."""
+"""The Commands tab: find a command by what it does. A search box that stays on top, what fits the selection, the commands you
+keep and the last ones used, and all others in groups that open one at a time. findcommand.py decides what shows, for this list
+and for Ctrl+K."""
 
-from .. import launch, theme, uicommands
+import os
+
+import Eto.Forms as forms
+import Rhino
+
+from .. import findcommand, launch, library, props, selection, shortlist, theme, uicommands
 from . import kit
+
+HINT = "Find a command"
+PIN = 26.0                      # the + of a row
+
+
+def installed():
+    folder = os.path.join(library.ROOT, "commands")
+    try:
+        return [f[:-3] for f in os.listdir(folder) if f.startswith("MC") and f.endswith(".py")]
+    except OSError:
+        return []
+
+
+def finder():
+    return findcommand.Finder(uicommands.grouped(installed()))
+
+
+def show(find, text):
+    """Lay a finder out with what is selected, kept and used last."""
+    doc = Rhino.RhinoDoc.ActiveDoc
+    groups = props.by_kind(selection.drivers(doc)) if doc is not None else []
+    kind, n = (groups[0][0], len(groups[0][1])) if groups else (None, 0)
+    title = "For {} {}".format("this" if n == 1 else "these", props.kind_name(kind, n)) if kind else None
+    find.show(text, launch.recent(), shortlist.kept(), kind, title)
 
 
 def lines(g, s, style, w):
@@ -18,83 +48,167 @@ def lines(g, s, style, w):
     return out + [now] if now else out
 
 
-class CommandRows(kit.Drawn):
+def key_width(g, c):
+    return g.MeasureString(kit.font("key"), c.key).Width + 12 if c.key else 0.0
+
+
+class Rows(kit.Drawn):
     """The list, in one control. Its height follows from what is in it."""
 
-    def __init__(self, tab):
-        super(CommandRows, self).__init__(None, 200)
-        self.tab, self.groups = tab, []
-        self.places, self.laid = [], None       # (top, height, command or None, text, lines, key width)
+    keyboard = False                            # the keys belong to the search box
 
-    def set(self, groups):
-        if groups != self.groups:
-            self.groups, self.laid = groups, None
-            self.redraw()
+    def __init__(self, tab):
+        super(Rows, self).__init__(None, 200)
+        self.tab, self.places, self.laid = tab, [], None        # places: (top, height, lines of the description, key width)
+
+    def set(self):
+        self.laid = None
+        self.redraw()
 
     def layout(self, g, w):
-        y, out = 0.0, []
-        for title, cmds in self.groups:
-            out.append((y, 28.0, None, title, [], 0.0))
-            y += 28.0
-            for c in cmds:
-                kw = g.MeasureString(kit.font("key"), c.key).Width + 12 if c.key else 0.0
-                ls = lines(g, c.about, "note", w - 18)
-                h = 26.0 + 17.0 * len(ls) + 6.0
-                out.append((y, h, c, c.name, ls, kw))
-                y += h
-            y += 8.0
+        y, out, f = 0.0, [], self.tab.find
+        group = False                           # inside an open group, or a result: with what it does
+        for what, v in f.rows:
+            ls, kw = [], 0.0
+            if what == "head":
+                y += 8.0 if out else 0.0
+                h = 26.0
+            elif what == "fold":
+                h, group = theme.num("size.menu_row"), True
+            elif what == "note":
+                ls = lines(g, v, "note", w - 10)
+                h = 17.0 * len(ls) + 16.0
+            elif f.text or group:
+                kw, ls = key_width(g, v), lines(g, v.about, "note", w - 18)
+                h = 32.0 + 17.0 * len(ls)
+            else:
+                kw, h = key_width(g, v), 32.0
+            out.append((y, h, ls, kw))
+            y += h
         self.places, self.laid = out, w
         if abs(self.control.Height - y) > 1:
             self.control.Height = int(max(40.0, y))
 
     def where(self, x, y):
+        """(row, True on its +)."""
         for i, p in enumerate(self.places):
             if p[0] <= y < p[0] + p[1]:
-                return i
-        return -1
+                right = self.control.Width - 8 - (p[3] + 4 if p[3] else 0)
+                return i, i < len(self.tab.find.rows) and self.tab.find.rows[i][0] == "command" and right - PIN <= x < right and y < p[0] + 32
+        return -1, False
+
+    def _move(self, s, e):
+        old = self.where(*self.at)
+        super(Rows, self)._move(s, e)
+        i, pin = self.where(*self.at)
+        if (i, pin) == old and self.hover:
+            return
+        f = self.tab.find
+        if f.usable(i) and i != f.at:
+            f.at = i
+            self.redraw()
+        tip = ""
+        if f.usable(i) and f.rows[i][0] == "command":
+            c = f.rows[i][1]
+            tip = c.about if not pin else "Let it go from the top" if c.command in shortlist.kept() else "Keep on top"
+        if (self.control.ToolTip or "") != tip:
+            self.control.ToolTip = tip
 
     def paint(self, g, w, h):
         if self.laid != w:
             self.layout(g, w)
-        if not self.groups:
-            kit.text(g, "No command matches that.", "body", theme.rgba("color.text.muted"), 0, 0, w, 30)
-            return
-        over, on = self.where(*self.at) if self.hover else -1, launch.tool()
-        for i, (y, rh, c, name, ls, kw) in enumerate(self.places):
-            if c is None:
-                f = theme.font("section")
-                kit.text(g, name.upper() if f.capitals else name, "section", theme.rgba("color.text.muted"), 0, y + 4, w, 24)
+        f, on, kept = self.tab.find, launch.tool(), shortlist.kept()
+        ink, muted = theme.rgba("color.text.primary"), theme.rgba("color.text.muted")
+        over = self.where(*self.at) if self.hover else (-1, False)
+        for i, ((what, v), (y, rh, ls, kw)) in enumerate(zip(f.rows, self.places)):
+            if what == "head":
+                kit.text(g, v.upper() if theme.font("section").capitals else v, "section", muted, 0, y + 2, w, 22)
                 continue
-            if i == over or c.command == on:
+            if what == "note":
+                for k, s in enumerate(ls):
+                    kit.text(g, s, "note", muted, 9, y + 8 + 17 * k, w - 9, 17)
+                continue
+            if i == f.at or what == "command" and v.command == on:
                 kit.rounded(g, 0, y, w, rh - 2, theme.num("radius.control"), theme.rgba("color.surface.hover"))
-            kit.text(g, name, "body_strong", theme.rgba("color.text.primary"), 9, y + 4, w - kw - 26, 20)
+            if what == "fold":
+                s = theme.num("icon.size.small")
+                kit.text(g, v[0], "body_strong", ink, 9, y, w - 70, rh - 2)
+                kit.text(g, str(v[1]), "note", muted, w - 60, y, 30, rh - 2, "right")
+                kit.icon(g, "shut" if v[2] else "open", w - s - 8, y + 0.5 * (rh - 2 - s), s, muted)
+                continue
+            kit.text(g, v.name, "body_strong" if ls else "body", ink, 9, y + (4 if ls else 5), w - kw - 26 - PIN, 20)
             if kw:
                 kh = theme.num("size.key_hint")
-                kit.rounded(g, w - 8 - kw, y + 5, kw, kh, theme.num("radius.small") * 0.8, None, theme.rgba("color.line.key_hint"))
-                kit.text(g, c.key, "key", theme.rgba("color.text.secondary"), w - 8 - kw, y + 5, kw, kh, "center")
+                kit.rounded(g, w - 8 - kw, y + 6, kw, kh, theme.num("radius.small") * 0.8, None, theme.rgba("color.line.key_hint"))
+                kit.text(g, v.key, "key", theme.rgba("color.text.secondary"), w - 8 - kw, y + 6, kw, kh, "center")
+            if i == over[0]:
+                s = theme.num("icon.size.small")
+                kit.icon(g, "close" if v.command in kept else "add", w - 12 - (kw + 4 if kw else 0) - 0.5 * (PIN + s) + 4, y + 15 - 0.5 * s, s,
+                         ink if over[1] else muted)
             for k, s in enumerate(ls):
-                kit.text(g, s, "note", theme.rgba("color.text.muted"), 9, y + 24 + 17 * k, w - 14, 17)
+                kit.text(g, s, "note", muted, 9, y + 24 + 17 * k, w - 14, 17)
 
     def click(self, x, y):
-        i = self.where(x, y)
-        if i >= 0 and self.places[i][2] is not None:
-            launch.command(self.places[i][2].command)
+        i, pin = self.where(x, y)
+        if pin:
+            shortlist.toggle(self.tab.find.rows[i][1].command)
+            self.tab.refresh()
+        else:
+            self.tab.use(i)
 
 
 class CommandsTab(object):
     def __init__(self, panel):
-        from . import search
-        self.panel, self.installed = panel, search.installed()
-        self.box = kit.Field(lambda: "", lambda t: None, width=0, hint="Type to narrow the list", align="left", on_text=lambda t: self.refresh())
-        self.box.on_enter = self.first
-        self.rows = CommandRows(self)
-        self.control = kit.stack(self.box.control, self.rows.control)
+        self.panel, self.find = panel, finder()
+        self.box = kit.SearchField(HINT, "Ctrl K", self.typed, self.key)
+        self.rows = Rows(self)
+        self.top, self.control = self.box.control, self.rows.control
 
     def refresh(self):
-        self.rows.set(uicommands.grouped(self.installed, self.box.box.Text or ""))
+        show(self.find, self.box.text())
+        self.rows.set()
 
-    def first(self):
-        """Enter starts the first one left in the list."""
-        found = uicommands.search(self.box.box.Text or "", self.installed) if (self.box.box.Text or "").strip() else []
-        if found:
-            launch.command(found[0].command)
+    def typed(self, t):
+        self.refresh()
+        self.panel.scroll_to(0, 0)
+
+    def ready(self):
+        """The cursor in the box, so the next letter is a search."""
+        self.box.focus()
+
+    def key(self, k):
+        """A key the box passes on. True when it did something."""
+        K = forms.Keys
+        if k in (K.Down, K.Up, K.PageDown, K.PageUp):
+            self.find.step({K.Down: 1, K.Up: -1, K.PageDown: 6, K.PageUp: -6}[k])
+            self.rows.redraw()
+            self.follow()
+        elif k == K.Enter:
+            self.use(self.find.at)
+        elif k == K.Escape:
+            if self.box.text():
+                self.box.clear()
+            else:
+                launch.focus()
+        else:
+            return False
+        return True
+
+    def follow(self):
+        """The marked row stays in view."""
+        i = self.find.at
+        if 0 <= i < len(self.rows.places):
+            y, h = self.rows.places[i][:2]
+            self.panel.scroll_to(0 if i <= 1 else y, y + h)
+
+    def use(self, i):
+        if not self.find.usable(i):
+            return
+        what, v = self.find.rows[i]
+        if what == "fold":
+            self.find.fold(v[0])
+            self.refresh()
+            self.find.at = next((k for k, r in enumerate(self.find.rows) if r[0] == "fold" and r[1][0] == v[0]), -1)
+            return
+        self.box.clear()                        # the next search starts afresh
+        launch.command(v.command)

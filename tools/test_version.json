@@ -65,7 +65,6 @@
       "pull": 24,
       "test": "tests/test_zones.py",
       "news": [
-        "WZ puts several wall types in one wall by height, like a stone base under siding. Click the height or type it.",
         "The line between them can step. Drag it, or a step in it, when the wall is selected.",
         "Windows, corners and siding follow. Save a pair as one style to draw the next walls with it."
       ]
@@ -117,6 +116,52 @@
         "Drag them when they are done: the sides of a floor or roof, the ends, legs and landings of a stair, the grid lines and ends of a curtain wall.",
         "They look the same and are made of half the objects or fewer. In a model you already have, that comes when one is rebuilt: UP, Enter rebuilds everything.",
         "ST draws a stair in place. A change that can't be built says why and leaves things as they were."
+      ]
+    },
+    {
+      "title": "Fixes to walls and curtain walls",
+      "branch": "claude/direct-edit-fixes",
+      "at": "352983ead6337c36cf40a695876d1ae0cd0f0962",
+      "pull": 30,
+      "news": [
+        "Dragging the end dot of a curtain wall leaves its grid lines, special panes and doors where they are.",
+        "A wall that you copied in an older version becomes a real wall when the model opens here. Copies have every window."
+      ]
+    },
+    {
+      "title": "Finding a command",
+      "branch": "claude/find-commands",
+      "at": "ef7eb252f48771c0958e0556ec0c69feb18d043c",
+      "pull": 31,
+      "test": "tests/test_command_list.py",
+      "news": [
+        "CL opens with a search box. Type what you want to do, like stairs, stone base or cut a section. A typo is fine, and Enter starts the first result.",
+        "Below it are six groups that fold. What fits your selection comes first, then the commands you keep on top and the last ones you used. Press + on a command to keep it.",
+        "Ctrl+K gives the same results from anywhere."
+      ]
+    },
+    {
+      "title": "Walls with curve tools",
+      "branch": "claude/wall-curves",
+      "at": "afe300dc0f0d815571b307bd45cda520bc4280e1",
+      "pull": 33,
+      "test": "tests/test_wall_curves.py",
+      "news": [
+        "W has ten tools at the top of the panel: lines, arc, circle, ellipse, rectangle, polygon, smooth curve, control points, a curve you pick, and Rhino's other curve commands.",
+        "One click changes the tool, also in the middle of a wall. The wall shows under the mouse while you draw it.",
+        "Drag a curved wall, or bend it by its dots. Walls joined to it follow, and new walls snap to it all the way round.",
+        "A bend that is too tight for the wall turns black and says what the wall needs there. A window that is too wide for a bend is refused, with the width that fits."
+      ]
+    },
+    {
+      "title": "Split by height, made simpler",
+      "branch": "claude/wall-parts",
+      "at": "d14072b6ea898255ada915758aa1d4437657705e",
+      "pull": 32,
+      "news": [
+        "Select a wall and press Add a base in the panel. The wall stands on 2' of stone. It works in every view, plan too, and on several walls at once.",
+        "The panel then shows a small drawing of the wall. Drag its lines, type a height, change the style of a part, or add a step or another part.",
+        "WZ does the same for walls you click, anywhere on the wall. When something can't be done, the view says why."
       ]
     },
     {

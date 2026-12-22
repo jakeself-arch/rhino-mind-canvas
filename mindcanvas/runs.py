@@ -82,7 +82,9 @@ class Wall(object):
     """pts: vertices as drawn (a closed wall repeats the first); lo / hi: the body's faces as offsets to
     the LEFT of the drawing direction; z0 / z1: its height range; fixed: why its line cannot be edited
     (a wall mass drives it, it is curved) or None; curved: pts only approximate it, so nothing is
-    measured to it."""
+    measured to it; fine: closer points of a curved line, for what has to touch it."""
+
+    fine = None
 
     def __init__(self, id_, pts, lo, hi, z0=0.0, z1=120.0, fixed=None, name="", curved=False):
         self.id = str(id_)
@@ -110,6 +112,11 @@ class Wall(object):
     def runs(self):
         return [Run(self, i) for i in range(self.count())
                 if length(sub(self.pts[i + 1], self.pts[i])) > TOL]
+
+    @property
+    def follows(self):
+        """A curved wall that nothing else drives: its ends go along with the walls they sit on."""
+        return self.curved and self.fine is not None
 
     def overlaps_z(self, other):
         return min(self.z1, other.z1) - max(self.z0, other.z0) > 1.0
@@ -249,11 +256,18 @@ def opening_dims(walls, run, s, half):
 # -- moving -------------------------------------------------------------------------------------------
 class Move(object):
     """The result: pts {wall id: new vertices}, moved {run key: shift to its left} and notes. carried: walls that moved as a
-    whole, their windows with them; pivot {wall id: the point of its line that moved} (pushing.py)."""
+    whole, their windows with them; pivot {wall id: the point of its line that moved} (pushing.py). For curved walls: ends
+    {wall id: {0 or -1: where that end goes}}, slid {wall id: vector} for one that moves as it is, curves {wall id: its new
+    curve, in the model}."""
 
     def __init__(self):
         self.pts, self.moved, self.notes = {}, {}, []
         self.carried, self.pivot = set(), {}
+        self.ends, self.slid, self.curves = {}, {}, {}
+
+    def end(self, w, e, p):
+        """An end of a curved wall goes to p; the wall keeps its shape."""
+        self.ends.setdefault(w.id, {})[e] = p
 
 
 def _touch(end, u, body, run):
@@ -358,6 +372,9 @@ def _shift(walls, w, i, d, cur, out):
         if i == n - 1:
             pts[0] = pts[-1]
     for o, e in ends_on(walls, run):
+        if o.follows:
+            out.end(o, e, add(o.pts[e], v))
+            continue
         if o.fixed:
             out.notes.append("A wall that ends on this one did not follow: " + o.fixed)
             continue

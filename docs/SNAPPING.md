@@ -40,7 +40,7 @@ p = snap.point(gp)                          # instead of gp.Point()
 - A tool must not call `gp.Constrain(plane)` itself. With a constraint of its own Rhino drops its built-in ones, and a new
   `GetPoint` knows nothing of the points before it unless it is told. That is what was missing.
 - When something in it fails, it says so once and Rhino's own point counts.
-- Curved walls only offer their ends. Windows and doors offer nothing yet.
+- Curved walls offer their faces all the way round, their ends and middle, and the center of an arc or circle. Windows and doors offer nothing yet.
 - Tests: `tests/offline/test_snaps.py`, `tests/offline/test_snapping.py` (a scripted mouse), `tests/test_snapping.py` (in Rhino, part of `MCTest`).
 
 ## Try it with the mouse

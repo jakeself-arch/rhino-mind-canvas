@@ -9,4 +9,6 @@ tests/test_snapping.py
 tests/test_panel_options.py
 tests/test_direct.py
 tests/test_older_tools.py
+tests/test_command_list.py
+tests/test_wall_curves.py
 tests/test_sheets.py

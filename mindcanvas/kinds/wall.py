@@ -123,6 +123,10 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     if zones.of(params, assembly):
         from ..zones import build as zonebuild
         zonebuild.attach(ctx, own)               # ctx.zoned: several wall types in this wall
+    if not curve.TryGetPolyline()[0]:
+        from .. import curves
+        faces = ctx.zoned.extent if ctx.zoned is not None else ctx.bands
+        curves.check(curve, min(b.d_int for b in faces), max(b.d_ext for b in faces), tol, s_scale)      # before anything is replaced
     ctx.openings = openings.resolve(ctx, driver_obj, place_opening)
     finishes.fit_openings(ctx)
     ctx.joins = None

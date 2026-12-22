@@ -71,6 +71,18 @@ class Arc(object):
     def IsLinear(self, tol):
         return False
 
+    def TryGetPolyline(self):
+        return False, None
+
+    def TryGetArc(self, tol=None):
+        return (True, types.SimpleNamespace(Radius=self.r)) if not self.IsClosed else (False, None)
+
+    def TryGetCircle(self, tol=None):
+        return (True, types.SimpleNamespace(Radius=self.r)) if self.IsClosed else (False, None)
+
+    def DuplicateSegments(self):
+        return [self]
+
     def LengthParameter(self, s):
         return True, s
 

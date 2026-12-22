@@ -81,7 +81,9 @@ expand with `lib.resolve_layer(spec)`. Consequences for components:
 `{"style", "line": [[station, height], ...], "align", "shift", "joint", "gap"}`, inches, stations along the line as drawn. An empty list
 switches off the zones of the assembly.
 
-- `model.py` is plain numbers: parsing, the strips a wall falls into, and every edit. `edit.py` is the one place that changes a wall.
+- `model.py` is plain numbers: parsing, the strips a wall falls into, and every edit. `edit.py` is the one place that changes a wall
+  (`commit_all` for several as one step). `sketch.py` is the small drawing of a wall as numbers; `eto/zonerows.py` paints it and has the panel's
+  controls, `cmd/zones.py` gives bases by clicks. From above a click is matched to the wall's footprint, since a wall's own line is hidden.
 - `build.py` makes a copy of the `BuildContext` for every part, with its own bands and a `region` (strips in model units). A component that
   reads `ctx.region` builds to it (masonry, framing, veneer); what doesn't is cut to it afterwards (`build.cutters`). `ctx.region is None`
   means a plain wall, and then nothing of this runs.
@@ -90,6 +92,7 @@ switches off the zones of the assembly.
   which nothing changes, and each slice is an ordinary corner.
 - Openings: every part gets a copy clipped to it (`zone_z`, `open_top`, `open_bottom`). Ask those before you add a head, a sill or a lining.
 - Every part of the model carries `zone` (its style) in its extras, so schedules can tell them apart.
+- `tests/offline/fakeeto.py` stands in for Eto: a part of the panel runs, takes clicks and can be drawn (`test_wall_parts_panel.py <folder>`).
 - Tests: `tests/offline/soliddoc.py` gives solids that answer "is this point inside?". `test_zones_build.py` asks that all over
   a wall. `zone_sheets.py` draws pictures from the same solids: look at them after a change, they have found faults the points missed.
 
@@ -170,9 +173,16 @@ How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its u
   `wallnet.apply` writes it, like a typed dimension. `Move.carried` = moved whole, `Move.pivot` = the point that moved, so windows keep
   their distance to the other end. `viewport/press.py` turns the mouse into inches. `shapes.Dot` = a point that can be dragged.
 - **Groups are never deleted while working** (Undo must find them): `grouping.tidy` removes the empty ones when a model opens.
-- Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild.
+- Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild. It also
+  corrects `mc.openings`, which an older version doesn't keep up. `moved.adopt` first makes walls of what was copied in an older version (a
+  line with another wall's id, parts that name that wall).
+- A curtain wall keeps places along its line in its settings (`verticals`, a transom's `at`, `infill.cells`). Whatever changes the line
+  runs them through `curtainwall/edit.carried`: the arrow (`_reach`) and the dots (`wallnet._move_grid`) alike.
 - Tests: `tests/offline/livedoc.py` is a Rhino that raises the events of Move, Copy, Delete, Undo; `test_direct_walls.py`,
   `test_direct_drag.py`, `test_pushing.py` use it. In Rhino: `tests/test_direct.py`.
+
+## Walls on curves
+The tools, the limits and where the code is: `docs/CURVED-WALLS.md`.
 
 ## Curtain walls
 Kind `curtain_wall` (`kinds/curtainwall.py`), code in `mindcanvas/curtainwall/`. It has no layer

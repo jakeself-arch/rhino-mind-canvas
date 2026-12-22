@@ -142,10 +142,14 @@ def run():
         if meta.is_driver(c) and meta.get(c, meta.TYPE) != "wall":
             ui.say("Skipped a {} line (edit it with MCEditOpening).".format(meta.get(c, meta.TYPE)))
             continue
-        if meta.is_driver(c):
-            r = engine.set_assembly(doc, c, name)
-        else:
-            r = engine.create(doc, c, name, params)
+        was = c.Attributes.Duplicate()
+        try:
+            r = engine.set_assembly(doc, c, name) if meta.is_driver(c) else engine.create(doc, c, name, params)
+        except Exception as ex:                             # this one stays what it was; the others go on
+            doc.Objects.ModifyAttributes(c.Id, was, True)
+            from . import drawwall
+            drawwall.no("One curve could not be a wall: {}".format(ex))
+            continue
         ui.report(r, "Wall:")
     doc.Objects.UnselectAll()
     doc.Views.Redraw()

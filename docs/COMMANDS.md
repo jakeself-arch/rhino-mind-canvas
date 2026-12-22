@@ -1,8 +1,22 @@
 # Every command, and where its settings are
 
 A command shows its settings in the panel while it runs, and each change counts at once. Rhino's command line keeps the prompt and lists
-no options. `CL` opens this list in Rhino, as the **Commands** tab of the panel: click a row to start it.
+no options. `CL` opens this list in Rhino, as the **Commands** tab of the panel.
 
+## Finding a command
+Type what you want to do: `stairs`, `brick wall`, `cut a section`, `make the wall taller`. You don't need the command's name, and a typo is fine.
+Enter starts the first result, the arrow keys mark another one, Esc empties the box. `Ctrl+K` opens the same search over the view, with the same results
+in the same order.
+
+Before you type, the tab shows:
+- **For this wall** (or window, roof, stair): what fits the selection.
+- **Kept on top**: point at any command and press **+**. The cross lets it go again. They stay between sessions and versions.
+- **Last used**: the last five, however you started them.
+- **All commands**: six groups. A click opens one and closes the one before.
+
+What else each command is called is in `mindcanvas/findcommand.py` (`WORDS`). When a search doesn't find what you meant, that is the line to add your word to.
+
+## Settings
 - A box takes what you type with Enter, and the keyboard goes back to the view. A value it can't use stays there with the reason.
 - **Done** does what Enter does, **Undo** what Ctrl+Z does while the command runs. Esc works as before.
 - Quick typing still works: type the first letters of a setting in the command line and Enter, and the cursor is in its box. `Height=9'` sets it.
@@ -15,7 +29,7 @@ length or name to type, *button* a button.
 ## Draw
 | Command | Key | Settings in the panel |
 | --- | --- | --- |
-| MCDrawWall | W | Style styles, Height box, Location line list, [ ] Finish on the other side, *Arc next*, *Close the loop* |
+| MCDrawWall | W | Draw with Lines \| Arc \| Circle \| Ellipse \| Rectangle \| Polygon \| Smooth \| Control \| Pick \| Rhino, Drawn by choice, the boxes of the tool (Radius, Corner radius, Sides, Degree), Style styles, Height box, Location line list, [ ] Finish on the other side, *Arc next*, *Close the loop* (see CURVED-WALLS.md) |
 | MCDrawCurtain | CW | Style styles, Height box, Spacing box, [ ] Flip, *Arc next*, *Close the loop* |
 | MCOpening | OP | Type styles, Width, Height and Sill boxes, Swing In \| Out, Hinge Left \| Right, Head course None \| Soldier \| Sailor, [ ] Snap heads to the brick coursing |
 | MCDrawFloor | FL | Style styles, Area Room \| Building, *Pick corners*, *From curves* |
@@ -40,7 +54,7 @@ Each change shows in the model at once. Undo takes the last one back while the c
 | MCFlip | FP | none |
 | MCJoin | JN | At its start and At its end lists, Priority at a corner box, *List the joins* |
 | MCSplit | SP | none |
-| MCZones | WZ | Style below the line styles, Split at box, New lines end in a list, a *button* for each thing a line can do (step, move, ledge, gap, take out), the ledge or gap as a list and a box |
+| MCZones | WZ | Up to as a box, Style as styles. Walls selected first get their base without a prompt. The parts themselves are in the wall's properties under Split by height |
 | MCMatch | MT | Copy list |
 | MCEdit | | Style styles, Height and Base offset boxes, Location line list, [ ] Flip side, Detail level choice |
 | MCLayers | | the layers in view, Thickness box, Material list, Save as a new style box, *Swap it*, *Add outside it*, *Add at the end*, *Remove it*, *Move it out*, *Move it in*, *Turn around*, *Reset to style* |
@@ -90,7 +104,7 @@ Each change shows in the model at once. Undo takes the last one back while the c
 | MCDrawingTag | | In drawings it is list, Put this mark on \| take it off |
 | MCDisplaySetup | | Scale list, *Set the display mode up again* |
 
-## Rhino Mind itself
+## Setup and updates
 | Command | Key | Settings in the panel |
 | --- | --- | --- |
 | MCCommands, MCSearch, MCActions | CL | the lists themselves |
@@ -107,7 +121,9 @@ Each change shows in the model at once. Undo takes the last one back while the c
 ## Try it with the mouse
 In a new, empty model run `MCTest` first (`tests/test_panel_options.py` plays a user at every command). Then, in a new model:
 
-1. `CL` Enter. Scroll the list, type `roof` in its search box, click **Roof**. Click in the view, then Esc.
+1. `CL` Enter. The cursor is in the search box: type `stone base` without clicking first. **Split by height** is on top. Clear it with the cross, type `roof`, Enter. Click in the view, then Esc.
+   Select a wall: **For this wall** shows at the top. Point at **Siding** in **Styles and finishes**, press **+**, restart Rhino: it is still on top.
+   `Ctrl+K`, type `stone base` again: the same results.
 2. `W` Enter. The panel shows the wall's settings and the command line lists none. Click a start point. Click another style: the wall under
    the mouse changes. Type `12'` in **Height** and Enter, then click the next point without clicking anywhere else first.
 3. Still in `W`: type `he` Enter. The cursor is in **Height**. Type `9'` Enter. Then press **Arc next** and click twice. **Undo**, **Done**.

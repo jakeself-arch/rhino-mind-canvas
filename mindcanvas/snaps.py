@@ -19,7 +19,7 @@ SAME = 1e-3                     # inches: the same place
 STEEP = math.sin(math.radians(8))       # lines closer to parallel than this don't cross usefully
 FARTHEST = 240.0                # zoomed far out, a few pixels are a whole house: only look this far around the mouse
 MOST = 8                        # lines near the mouse that are crossed with each other
-BIAS = {"picked": -3.0, "corner": 0.0, "end": 0.0, "cross": 1.0, "square": 2.0, "mid": 2.0}
+BIAS = {"picked": -3.0, "corner": 0.0, "end": 0.0, "center": 0.5, "cross": 1.0, "square": 2.0, "mid": 2.0}
 
 
 class Spot(object):
@@ -36,6 +36,58 @@ class Edge(object):
         self.a, self.b, self.label, self.wall = a, b, label, wall
         self.L = length(sub(b, a))
         self.u = mul(sub(b, a), 1.0 / self.L)
+
+
+class Bow(object):
+    """A curved line of a wall in plan: a face, or the line it was drawn on. rows: close places on the wall's line with its
+    direction there (curves.Row), one list; the face lies d to the left. Between the rows it is worked out exactly enough
+    (cubic) that a click lands on the curve and not on a chord of it."""
+
+    def __init__(self, rows, d, label, wall):
+        self.label, self.wall = label, wall
+        self.face = -1 if d == wall.lo else 1       # which side of the wall's body it is on
+        self.p = [r.off(d) for r in rows]
+        self.t = [(r.u, r.v) for r in rows]
+
+    def at(self, i, f):
+        """(place, direction) a part f of the way from row i to the next."""
+        a, b, s, t = self.p[i], self.p[i + 1], self.t[i], self.t[i + 1]
+        h = length(sub(b, a))
+        h0, h1, g0, g1 = 2 * f ** 3 - 3 * f * f + 1, 3 * f * f - 2 * f ** 3, f ** 3 - 2 * f * f + f, f ** 3 - f * f
+        q = tuple(h0 * a[k] + h1 * b[k] + h * (g0 * s[k] + g1 * t[k]) for k in (0, 1))
+        return q, unit(add(mul(s, 1 - f), mul(t, f)))
+
+    def foot(self, x):
+        """(place, direction) nearest to x."""
+        best = None
+        for i, (a, b) in enumerate(zip(self.p, self.p[1:])):
+            v = sub(b, a)
+            L2 = dot(v, v)
+            f = min(1.0, max(0.0, dot(sub(x, a), v) / L2)) if L2 > 1e-12 else 0.0
+            d = length(sub(add(a, mul(v, f)), x))
+            if best is None or d < best[0]:
+                best = (d, i, f)
+        _, i, f = best
+        for _ in range(3):                      # square onto the curve from there
+            q, u = self.at(i, f)
+            h = length(sub(self.p[i + 1], self.p[i]))
+            if h < 1e-9:
+                break
+            f += dot(sub(x, q), u) / h
+            if f < 0.0 and i > 0:
+                i, f = i - 1, 1.0
+            elif f > 1.0 and i < len(self.p) - 2:
+                i, f = i + 1, 0.0
+            f = min(1.0, max(0.0, f))
+        return self.at(i, f)
+
+    def middle(self):
+        half = 0.5 * sum(length(sub(b, a)) for a, b in zip(self.p, self.p[1:]))
+        for i, (a, b) in enumerate(zip(self.p, self.p[1:])):
+            L = length(sub(b, a))
+            if half <= L or i == len(self.p) - 2:
+                return self.at(i, min(1.0, half / L) if L else 0.0)
+            half -= L
 
 
 class Track(object):
@@ -106,7 +158,7 @@ class _Grid(object):
 
 class Index(object):
     def __init__(self, walls=()):
-        self.spots, self.edges, self.runs = _Grid(), _Grid(), _Grid()
+        self.spots, self.edges, self.runs, self.bows = _Grid(), _Grid(), _Grid(), _Grid()
         self.walls = 0
         ends = []
         for w in walls:
@@ -135,8 +187,15 @@ class Index(object):
         if w.curved:                                    # its points only come close to the curve, so only its ends count
             if not w.closed:
                 for r, p in ((first, w.pts[0]), (last, w.pts[-1])):
+                    if w.follows:               # the first and last piece only come close to its direction
+                        q = w.rows[0][0] if r is first else w.rows[-1][-1]
+                        u, m = (q.u, q.v), (-q.v, q.u)
+                    else:
+                        u, m = r.u, r.n
                     for d in sorted(set((w.lo, w.hi, 0.0))):
-                        self._spot(add(p, mul(r.n, d)), "end", "End", (r.u, r.n))
+                        self._spot(add(p, mul(m, d)), "end", "End", (u, m))
+            if w.follows:
+                self._bows(w, [d for (_, label), d in zip(lines, (w.lo, w.hi, 0.0))], lines)
             return []
         for pts, label in lines:
             n = len(pts) - 1
@@ -159,6 +218,26 @@ class Index(object):
                 self.edges.put(_cells(a, b), Edge(a, b, "Wall end", w))
         return [(w, w.pts[0], first), (w, w.pts[-1], last)]
 
+    def _bows(self, w, ds, lines):
+        for d, (_, label) in zip(ds, lines):
+            for rows in w.rows:
+                b = Bow(rows, d, label, w)
+                cells = set()
+                for p, q in zip(b.p, b.p[1:]):
+                    cells |= _cells(p, q)
+                self.bows.put(cells, b)
+                if label == "Wall face":
+                    p, u = b.middle()
+                    self._spot(p, "mid", "Middle", (u, (-u[1], u[0])))
+        inner = [r[0] for r in w.rows[1:]]                      # corners between the pieces
+        for r, q in zip(inner, [r[-1] for r in w.rows]):
+            for d in ds:
+                x = meet(q.off(d), (q.u, q.v), r.off(d), (r.u, r.v))
+                if x is not None:
+                    self._spot(x, "corner", "Corner", ((q.u, q.v), (r.u, r.v)))
+        if w.center is not None:
+            self._spot(w.center, "center", "Center")
+
     def _joint(self, w, p, r):
         """Where this end meets other walls, their faces cross at places neither wall has by itself."""
         for h in self.runs.near(p, 2 * CELL):
@@ -178,6 +257,14 @@ class Index(object):
         for r in self.runs.near(p, 2 * CELL):
             if r.lo - more <= r.off(p) <= r.hi + more and -r.wall.thickness - more <= r.along(p) <= r.L + r.wall.thickness + more:
                 return True
+        for b in self.bows.near(p, CELL):
+            if b.label != "Wall line":
+                q, u = b.foot(p)
+                off = dot(sub(p, q), (-u[1], u[0]))
+                T = b.wall.thickness
+                # d is lo or hi of the wall: the body lies to the other side of this face
+                if abs(dot(sub(p, q), u)) <= T + more and (-more <= off <= T + more if b.face < 0 else -T - more <= off <= more):
+                    return True
         return False
 
 
@@ -185,8 +272,9 @@ class Index(object):
 class _Line(object):
     """A line near the mouse. seg: length of an edge that ends, or None."""
 
-    def __init__(self, p, u, label, px, foot, seg=None, source=None):
+    def __init__(self, p, u, label, px, foot, seg=None, source=None, bow=None):
         self.p, self.u, self.label, self.px, self.foot, self.seg, self.source = p, u, label, px, foot, seg, source
+        self.bow = bow              # a curved one: p and u are where it is nearest to the mouse
 
 
 def _edges(index, view):
@@ -197,6 +285,11 @@ def _edges(index, view):
         d = view.px(q)
         if d <= view.reach:
             out.append(_Line(e.a, e.u, e.label, d, q, e.L))
+    for b in index.bows.near(view.at, view.inches):
+        q, u = b.foot(view.at)
+        d = view.px(q)
+        if d <= view.reach:
+            out.append(_Line(q, u, b.label, d, q, None, None, b))
     return sorted(out, key=lambda ln: ln.px)[:MOST]
 
 
@@ -216,6 +309,22 @@ def _tracks(tracks, view):
         if k not in one or length(sub(ln.p, ln.foot)) < length(sub(one[k].p, one[k].foot)):
             one[k] = ln
     return sorted(one.values(), key=lambda ln: ln.px)[:MOST]
+
+
+def _cross(a, b):
+    """Where two lines cross, near the mouse; a curved one is followed round."""
+    q = meet(a.p, a.u, b.p, b.u)
+    if q is None or a.bow is None and b.bow is None:
+        return q
+    for _ in range(12):
+        ends = [ln.bow.foot(q) if ln.bow is not None else (ln.p, ln.u) for ln in (a, b)]
+        x = meet(ends[0][0], ends[0][1], ends[1][0], ends[1][1])
+        if x is None:
+            return None
+        if length(sub(x, q)) < 1e-6:
+            break
+        q = x
+    return q if all(length(sub(ln.bow.foot(q)[0], q)) < SAME for ln in (a, b) if ln.bow is not None) else None
 
 
 def _guides(lines, p):
@@ -253,7 +362,7 @@ def solve(index, view, picked=(), tracks=(), base=None, along=None, held=None, m
                 sharp.append(Snap(s.p, s.kind, s.label, d, (), s))
     lines = (_edges(index, view) if walls else []) + _tracks(tracks, view)
     if along is not None:
-        lines = [ln for ln in lines if abs(cross(ln.u, along)) >= STEEP]
+        lines = [ln for ln in lines if ln.bow is not None or abs(cross(ln.u, along)) >= STEEP]
         own = _Line(base, along, "", 0.0, view.at)
         for p, label in [(s.p, s.label) for s in spots] + list(picked):     # level with a corner, without leaving the line
             q = add(base, mul(along, dot(sub(p, base), along)))
@@ -265,9 +374,9 @@ def solve(index, view, picked=(), tracks=(), base=None, along=None, held=None, m
     else:
         pairs = [(a, b) for i, a in enumerate(lines) for b in lines[i + 1:]]
     for a, b in pairs:
-        if abs(cross(a.u, b.u)) < STEEP:
+        if a.bow is None and b.bow is None and abs(cross(a.u, b.u)) < STEEP:
             continue
-        q = meet(a.p, a.u, b.p, b.u)
+        q = _cross(a, b)
         if q is None or (base is not None and length(sub(q, base)) <= SAME):
             continue
         d = view.px(q)
@@ -276,6 +385,11 @@ def solve(index, view, picked=(), tracks=(), base=None, along=None, held=None, m
         sharp.append(Snap(q, "cross", b.label if along is not None else _cross_label(a, b), d, _guides((a, b), q)))
     if square and base is not None and along is None:
         for ln in lines:
+            if ln.bow is not None:
+                q, u = ln.bow.foot(base)
+                if view.px(q) <= view.reach and length(sub(q, base)) > SAME and abs(dot(unit(sub(q, base)), u)) < 1e-3:
+                    sharp.append(Snap(q, "square", "Square to the wall", view.px(q)))
+                continue
             s = dot(sub(base, ln.p), ln.u)
             if ln.seg is None or not 0.0 <= s <= ln.seg:
                 continue

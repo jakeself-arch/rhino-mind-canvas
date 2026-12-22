@@ -370,6 +370,16 @@ def walls(m):
     check(str(c) in set(str(o.Id) for o in got) and pathlines.is_hidden(c), "a curtain wall has its line with it, unseen")
     m.move(0, -2)
     check(near(ends(m, c), [0, -22, 20, -22]) and own(c), "and moves as one")
+    engine.update_params(doc, m.get(c), {"grid": "custom", "verticals": [50, 110, 200]}, m.lib)
+    v = show(doc, "Top", G.BoundingBox(G.Point3d(-6 * f, -28 * f, 0), G.Point3d(24 * f, -16 * f, 0)))
+    m.click(own(c)[0])
+    overlay.refresh(doc)
+    dots = [q for sh in overlay.state()["shapes"] for q in sh.dots]
+    if check(len(dots) == 2, "it has a dot at each end"):
+        Mouse(v).drag(dots[0].point, dots[0].point + G.Vector3d(-2 * f, 0, 0))
+        by = -12.0 * ends(m, c)[0]
+        got = meta.params(m.get(c))["verticals"]
+        check(by > 12 and near(got, [50 + by, 110 + by, 200 + by], 0.05), "its start dragged by {:.0f} in, its grid lines stay where they are: {}".format(by, got))
 
 
 PARTS = [("Windows and doors", openings), ("Walls", walls)]

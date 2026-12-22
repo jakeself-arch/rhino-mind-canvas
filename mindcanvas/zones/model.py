@@ -244,8 +244,11 @@ def step(raw, i, st0, st1, h, length, height):
         keep.append((b, ln.at(b)))
     out = [copy.deepcopy(z) for z in raw]
     out[i] = _set(out[i], Line([[s, TOP if v >= TALL else v] for s, v in keep]))
-    if len(Line(out[i]["line"]).steps) == 1 and Line(out[i]["line"]).steps[0][1] <= 0:
+    left = Line(out[i]["line"]).steps
+    if len(left) == 1 and left[0][1] <= 0:
         return remove(out, i)[0]
+    if all(v >= TALL for s, v in left if s < length - 1e-6):
+        raise ZoneError("The line has to be below the top of the wall ({}).".format(units.format_inches(height)))
     return out
 
 

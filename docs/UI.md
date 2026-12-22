@@ -16,7 +16,9 @@ table, and what it changes goes through the same engine calls as the MC commands
 | `rooms.py` | Rooms and building outlines from the walls, for floors and roofs |
 | `ask.py`, `eto/toolcard.py` | What a running command asks for: its settings show in the panel, the command line lists none ([COMMANDS.md](COMMANDS.md)) |
 | `cmd/liveedit.py` | The loop of the commands that change what is selected: each change shows at once |
-| `eto/commandlist.py` | The Commands tab: every command, its key and what it does |
+| `findcommand.py` | Finding a command by plain words, for the Commands tab and Ctrl+K: `WORDS` holds what else each one is called |
+| `eto/commandlist.py` | The Commands tab: search, what fits the selection, kept and last used, groups that fold |
+| `shortlist.py` | The commands used last and the ones kept on top, between sessions |
 | `launch.py`, `shell.py` | Starting and stopping tools; turning the UI on and off, models opening and closing |
 | `cmd/chain.py`, `cmd/drawarea.py` | Drawing lines and areas in tools that stay on |
 | `snaps.py`, `cmd/snapping.py` | Where a click goes: walls, points before, in line ([SNAPPING.md](SNAPPING.md)) |
@@ -70,7 +72,7 @@ i = ask.pick("Which view", names)                                  # a list with
 ```
 
 - Never `Rhino.Input` options, `ShowListBox` or `GetString` in `cmd/`: `tests/offline/test_ask.py` looks for them.
-- A new command goes into `uicommands.COMMANDS`, one of its `GROUPS`, and [COMMANDS.md](COMMANDS.md).
+- A new command goes into `uicommands.COMMANDS`, one of its `GROUPS`, `findcommand.WORDS` and [COMMANDS.md](COMMANDS.md). The offline tests say which is missing.
 - Labels are short: a panel is 300 wide. `tests/offline/fakepanel.py` refuses longer ones.
 
 ## Rules

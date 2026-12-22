@@ -1,26 +1,15 @@
 """The command search (Ctrl+K, MCSearch): type a few letters, Enter runs the top match, arrows choose another,
-Esc closes. Everything it finds comes from uicommands."""
-
-import os
+Esc closes. The Commands tab gives the same results in the same order: both ask findcommand.Finder."""
 
 import Eto.Drawing as drawing
 import Eto.Forms as forms
-import Rhino
 
-from .. import enums, launch, library, theme, uicommands
-from . import kit
+from .. import enums, launch, theme
+from . import commandlist, kit
 from . import widgets as w
 
 ROWS = 8
 _open = {"box": None}
-
-
-def installed():
-    folder = os.path.join(library.ROOT, "commands")
-    try:
-        return [f[:-3] for f in os.listdir(folder) if f.startswith("MC") and f.endswith(".py")]
-    except OSError:
-        return []
 
 
 class Results(kit.Drawn):
@@ -39,7 +28,7 @@ class Results(kit.Drawn):
     def paint(self, g, w, h):
         o = self.owner
         if not o.found:
-            kit.text(g, "No command matches that.", "body", theme.rgba("color.text.muted"), 16, 0, w - 32, self.rh)
+            kit.text(g, "Nothing fits that. Try another word for it.", "body", theme.rgba("color.text.muted"), 16, 0, w - 32, self.rh)
             return
         for i, c in enumerate(o.found[o.top:o.top + ROWS]):
             y, on = i * self.rh, o.top + i == o.index
@@ -67,14 +56,14 @@ class Results(kit.Drawn):
 
 class Search(object):
     def __init__(self):
-        self.commands = installed()
+        self.find = commandlist.finder()
         self.found, self.index, self.top, self.done = [], 0, 0, False
         self.results = Results(self)
         b = self.box = forms.TextBox()
         b.ShowBorder = False
         b.Font = kit.font("search")
         b.BackgroundColor, b.TextColor = kit.tok("color.surface.panel"), kit.tok("color.text.primary")
-        b.PlaceholderText = "Search walls, openings, dimensions..."
+        b.PlaceholderText = commandlist.HINT
         b.TextChanged += lambda s, e: self.refresh()
         b.KeyDown += self._key
         head = forms.Panel()
@@ -98,7 +87,8 @@ class Search(object):
         self.refresh()
 
     def refresh(self):
-        self.found = uicommands.search(self.box.Text or "", self.commands, launch.recent())
+        commandlist.show(self.find, self.box.Text or "")
+        self.found = self.find.found
         self.index = self.top = 0
         self.results.redraw()
 

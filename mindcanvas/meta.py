@@ -106,14 +106,15 @@ def joined_ids(obj):
 
 def write_built(doc, obj, joined, openings=None, group=None):
     """What a driver remembers from its build: the joined assemblies (rebuilt when it changes or is deleted), its own
-    id, its windows and doors. group: the Rhino group its line belongs to. Nothing is written when all is as it was."""
+    id, its windows and doors. group: the Rhino group its line belongs to. Nothing is written when all is as it was.
+    Returns whether something was."""
     text = {JOINED: ",".join(sorted(joined)), SELF: str(obj.Id)}
     if openings is not None:
         text[OPENINGS] = json.dumps(openings, sort_keys=True) if openings else ""
     todo = dict((k, v) for k, v in text.items() if (get(obj, k) or "") != v)
     lone = group is not None and group not in (obj.Attributes.GetGroupList() or [])
     if not todo and not lone:
-        return
+        return False
     attrs = obj.Attributes.Duplicate()
     for k, v in todo.items():
         if v or k == JOINED:
@@ -123,3 +124,4 @@ def write_built(doc, obj, joined, openings=None, group=None):
     if lone:
         attrs.AddToGroup(group)
     doc.Objects.ModifyAttributes(obj, attrs, True)
+    return True

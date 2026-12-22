@@ -25,7 +25,7 @@ def clean(what):
         assert meta.get(d, meta.SELF) == str(d.Id) or grouping.core.is_opening(d) and not meta.get(d, meta.SELF), what
         if meta.get(d, meta.TYPE) == "wall":
             g = set(tuple(o.Attributes.GetGroupList()) for o in own(d))
-            assert g == set([tuple(d.Attributes.GetGroupList())]) and len(own(d)) == len(set(l for l in map(lambda o: o.Id, own(d)))), what
+            assert g == set([(d.Attributes.GetGroupList()[-1],)]) and len(own(d)) == len(set(l for l in map(lambda o: o.Id, own(d)))), what
             assert len(own(d)) == LAYERS[meta.get(d, meta.ASSEMBLY)], (what, len(own(d)))
 
 
@@ -366,6 +366,83 @@ L.click(own(a)[0])
 L.copy(0, 60)
 assert len(fresh()) == 1 and len(grouping.core.hosted(doc, fresh()[0].Id)) == 2
 clean("a copy in it")
+
+# -- the model was in an older version for a while and comes back -------------------------------------------------------------------------------
+def reopen(events=False):
+    """Everything is in the model already when the UI looks at it; with events: Rhino also tells about every object it reads."""
+    if events:
+        for o in alive():
+            ld.Rhino.RhinoDoc.AddRhinoObject(None, ld.types.SimpleNamespace(TheObject=o, ObjectId=o.Id))
+        L.idle()
+    shell.regroup()
+    L.idle()
+
+
+def stale(w, text):
+    q = L.fresh(w).Attributes.Duplicate()
+    q.SetUserString(meta.OPENINGS, text)
+    doc.Objects.ModifyAttributes(L.fresh(w), q, True)
+
+
+far = L.wall(W, (0, 200), (20, 200))
+L.window(far, 60)
+kept = L.fresh(far).Attributes.GetUserString(meta.OPENINGS)
+new = L.window(far, 160)                    # the older version builds it and doesn't note it
+stale(far, kept)
+reopen()
+before = set(str(w.Id) for w in L.walls())
+L.click(own(far)[0])
+L.copy(0, 20)
+assert len(grouping.core.hosted(doc, fresh()[0].Id)) == 2, "the copy has the window from the older version too"
+clean("a window from an older version")
+L.undo()
+grouping.core.hosted(doc, far.Id)
+for events in (False, True):
+    # a wall copied there: a line, and parts that name the first wall
+    before = set(str(w.Id) for w in L.walls())
+    L.live.disable()
+    L.click(own(far)[0])
+    L.click(grouping.opening_parts(doc, L.fresh(new))[0], add=True)
+    L.copy(0, 30)
+    L.live.enable()
+    ids = set(str(p.Id) for p in own(far) if L.group(p)[0:] and str(far.Id) in set(str(x.Id) for x in L.group(p)))
+    assert len(own(far)) == 2 * len(ids), "the fault: the first wall has everything twice"
+    reopen(events)
+    (c1,) = fresh()
+    assert L.ends(c1) == [(0, 230), (20, 230)] and len(grouping.core.hosted(doc, c1.Id)) == 2 and len(grouping.core.hosted(doc, far.Id)) == 2
+    assert set(str(p.Id) for p in own(far)) == ids, "the first wall's own parts were not touched"
+    clean("a wall copied in an older version")
+    # and there the first wall was rebuilt, which took the copied parts away: only the line is left
+    before.add(str(c1.Id))
+    L.live.disable()
+    L.click(own(far)[0])
+    L.copy(0, 60)
+    engine.build(doc, far.Id, L.lib)
+    L.live.enable()
+    assert not own(fresh()[0])
+    reopen(events)
+    (c2,) = fresh()
+    assert L.ends(c2) == [(0, 260), (20, 260)] and own(c2) and len(grouping.core.hosted(doc, c2.Id)) == 2
+    clean("only its line was left")
+    for x in (c1, c2):
+        L.click(own(x)[0])
+        L.delete()
+# a copy that was built there is a wall already: nothing is built again
+before = set(str(w.Id) for w in L.walls())
+L.live.disable()
+L.click(own(far)[0])
+L.copy(0, 30)
+engine.build(doc, far.Id, L.lib)
+(c1,) = fresh()
+engine.build(doc, c1.Id, L.lib)
+q = L.fresh(c1).Attributes.Duplicate()
+q.SetUserString(meta.SELF, str(far.Id))
+doc.Objects.ModifyAttributes(L.fresh(c1), q, True)
+L.live.enable()
+builds = dict(engine.BUILDS)
+reopen(True)
+assert engine.BUILDS == builds and meta.get(L.fresh(c1), meta.SELF) == str(c1.Id)
+clean("built in an older version")
 
 # -- opening a file adds everything; nothing is a copy then -------------------------------------------------------------------------------------------------
 builds, n = dict(engine.BUILDS), len(L.undos)
