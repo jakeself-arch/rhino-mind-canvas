@@ -7,7 +7,7 @@
 
 `name` must say everything that shapes the piece (its block goes by it), so a piece the model already has costs a
 lookup: make() -> Brep(s) only runs for a new one. A piece that can't be built is left out and the assembly says which.
-A grouped object carries mc.x.count, the lengths and areas added up, and mc.x.members = [[member, inches, how many]]
+A grouped object carries what its pieces have in common, mc.x.count, the lengths and areas added up, and mc.x.members = [[member, inches, how many]]
 for the cut list (schedule.py)."""
 
 import hashlib
@@ -38,6 +38,7 @@ class Kit(object):
         self._ready = []            # Parts, and the groups at the place of their first piece
         self._groups = {}
         self._blocks = {}
+        self._solids = {}
         self._failed = {}
 
     # -- one block --------------------------------------------------------------------------------------------------
@@ -119,12 +120,12 @@ class Kit(object):
         if idx is None:
             idx = self.find(name)
         if idx is None:
-            solids, whole, good = {}, True, []
+            whole, good = True, []
             for n, make, at, e in rel:
-                if n not in solids:
-                    solids[n] = self.make(n, make, role)
-                    whole = whole and bool(solids[n])
-                for b in solids[n]:
+                if n not in self._solids:                       # another group may have it already
+                    self._solids[n] = self.make(n, make, role)
+                whole = whole and bool(self._solids[n])
+                for b in self._solids[n]:
                     b = b.DuplicateBrep()
                     b.Translate(G.Vector3d(*at))
                     good.append(b)
@@ -137,10 +138,12 @@ class Kit(object):
 
 
 def _sum(extras):
-    out = {"count": len(extras)}
+    out = dict((k, v) for k, v in extras[0].items() if all(e.get(k) == v for e in extras))      # what they have in common
+    out["count"] = len(extras)
     for k in ("length", "area"):
         if any(k in e for e in extras):
             out[k] = round(sum(e.get(k, 0) for e in extras), 4)
+    out.pop("member", None)
     named = [e for e in extras if e.get("member")]
     if named:
         rows = {}

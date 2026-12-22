@@ -15,7 +15,7 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
     wall           Height (top, up), Base (bottom, down; the top stays), Flip (click the arrow out
                    of the exterior face); walls of several wall types: every stretch of a line
                    between them (up, down) and every step in it (along the wall)
-    curtain wall   Height, Base
+    curtain wall   Height, Base, Flip (click), both ends, every grid line and transom (viewport/curtain.py)
     window / door  left / right edges (width; the other edge stays), head (height), sill (windows;
                    the head stays), center (slides along the wall)
     floor          Elevation (up / down), every edge of its outline (viewport/outlines.py)
@@ -119,7 +119,7 @@ class Shape(object):
         return None
 
 
-# -- walls / curtain walls ----------------------------------------------------------------------
+# -- walls -------------------------------------------------------------------------------------
 def _box(faces, z0, z1, closed_curve):
     """Outline of a vertical assembly: each face polyline at z0 and z1, plus the end faces."""
     out = []
@@ -136,7 +136,7 @@ def _box(faces, z0, z1, closed_curve):
 
 
 def _vertical(shape, doc, curve, faces, z0, height_in, base_in, mid_offset):
-    """Height and Base handles of a wall / curtain wall (z0 = base elevation, model units)."""
+    """Height and Base handles of a wall (z0 = base elevation, model units)."""
     s = units.inch_scale(doc)
     z1 = z0 + height_in * s
     cl = curve.IsClosed
@@ -266,23 +266,6 @@ def _ends(doc, d, info, z, base_in, s):
     return out
 
 
-def _curtain_wall(doc, lib, d):
-    s = units.inch_scale(doc)
-    st = props.settings(lib, d)
-    crv = geo.orient_driver(d.Geometry)
-    if st.get("flip"):
-        crv.Reverse()
-    h_in = units.parse_length(st.get("height", 120))
-    b_in = units.parse_length(st.get("base_offset", 0))
-    z0 = crv.PointAtStart.Z + b_in * s
-    shape = Shape("curtain_wall", d)
-    _vertical(shape, doc, crv, [pts(crv)], z0, h_in, b_in, 0.0)
-    shape.lines = [meta.get(d, meta.ASSEMBLY) or "Curtain wall",
-                   "{}, {} high, grid {}".format(props.label(st.get("style", "")), fmt(h_in),
-                                                 fmt(units.parse_length(st.get("spacing", 60))))]
-    return shape
-
-
 # -- windows / doors ----------------------------------------------------------------------------
 class OpeningFrame(object):
     """Where an opening sits in its wall (model units): origin O on the oriented wall curve at the
@@ -393,7 +376,7 @@ def _opening(doc, lib, d):
     return shape
 
 
-# -- floors / roofs, stairs, cabinets: their own modules -----------------------------------------------
+# -- curtain walls, floors / roofs, stairs, cabinets: their own modules -----------------------------------------------
 def _floor(doc, lib, d):
     from . import outlines
     return outlines.floor(doc, lib, d)
@@ -402,6 +385,11 @@ def _floor(doc, lib, d):
 def _roof(doc, lib, d):
     from . import outlines
     return outlines.roof(doc, lib, d)
+
+
+def _curtain_wall(doc, lib, d):
+    from . import curtain
+    return curtain.shape(doc, lib, d)
 
 
 def _stair(doc, lib, d):

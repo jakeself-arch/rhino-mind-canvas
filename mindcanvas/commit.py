@@ -12,8 +12,9 @@ class Refused(ValueError):
     """A change that can't be made, in words for the person who asked for it."""
 
 
-def commit(doc, lib, driver, params, name=None, curve=None):
-    """Give a driver new params (and assembly, and line). Raises with a message, the assembly as it was, when the result
+def commit(doc, lib, driver, params, name=None, curve=None, also=None):
+    """Give a driver new params (and assembly, and line). also: (do, undo), for what belongs to it, like the doors of a
+    curtain wall. Raises with a message, the assembly as it was, when the result
     can't be built. Returns the BuildResult."""
     did = driver.Id
     driver = doc.Objects.FindId(did)
@@ -33,11 +34,15 @@ def commit(doc, lib, driver, params, name=None, curve=None):
         try:
             if curve is not None:
                 check()
+            if also is not None:
+                also[0]()
             meta.write_driver(doc, doc.Objects.FindId(did), kind, name or old_name, params)
             return engine.build(doc, did, lib)
         except Exception:
             if curve is not None:
                 doc.Objects.Replace(did, old_curve)
+            if also is not None:
+                also[1]()
             meta.write_driver(doc, doc.Objects.FindId(did), kind, old_name, old)
             try:
                 if set(str(o.Id) for o in meta.parts_of(doc, did)) != parts:       # else it never got to them

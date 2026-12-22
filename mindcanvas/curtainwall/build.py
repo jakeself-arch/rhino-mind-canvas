@@ -4,6 +4,9 @@ Every member is a block instance. Block names read "MC CW <role> <dims> #<hash>"
 taken over every number that shapes the geometry (section loops, length, end cuts), so
 identical members share one definition and any change makes a new one.
 
+Glass, tubes and panels are objects of their own; the lites of a cell share one, and so do the small pieces of a bay or a
+grid line (gaskets, spacers, plates, caps, blocks, seals): mindcanvas/pieces.py.
+
 Frames: verticals are placed in the mullion frame (X = mullion axis, Y = exterior, Z up) at
 their bottom; horizontals and infill in the bay frame (X along the chord, Y exterior) at the
 bay's first grid point. Section (a, q) inches -> local: vertical (u = a, y = yG - q),
@@ -16,11 +19,15 @@ import math
 import Rhino
 
 from .. import units
-from ..components.base import Part
+from ..pieces import Kit
 from . import sections as secs
 from .settings import INFILLS
 
 G = Rhino.Geometry
+# a click selects one of these; everything else shares an object with its like in the same bay / on the same grid line
+OWN = ("mullion", "mullion_male", "mullion_female", "corner_mullion", "transom", "sill", "head", "stack_male", "stack_female",
+       "starter_sill", "head_receptor", "panel", "glass_fin")
+PANES = ("glass", "spandrel_glass")
 
 
 def _r(x):
@@ -124,7 +131,7 @@ class Builder(object):
         self.tol = ctx.tol
         self.lod = ctx.lod
         self.yG = ctx.yG
-        self.parts = []
+        self.kit = Kit(ctx, "MC CW", "the curtain wall")
         self.vsec = dict((k, secs.vertical(S, k, self.lod)) for k in ("inline", "start", "end"))
         self.hsec = dict((k, secs.horizontal(S, k, self.lod)) for k in ("sill", "transom", "stack", "head"))
         self.wv = S.mp["w"] * self.s
@@ -143,27 +150,18 @@ class Builder(object):
         self.ctx.warn(msg)
 
     # -- parts -----------------------------------------------------------------------
-    def emit(self, desc, key, make, plane, material, role, extra=None):
+    def emit(self, desc, key, make, base, at, material, role, extra=None):
+        """base: (origin, X axis) of the bay or grid line, at height 0; at: where the piece goes along X and up."""
         name = "MC CW {} {} #{}".format(role, desc, _hash((role, material) + tuple(key)))
-        doc = self.ctx.doc
-        idef = doc.InstanceDefinitions.Find(name)
-        if idef is None or idef.IsDeleted:
-            try:
-                geom = make()
-            except Exception as ex:
-                self.warn("Curtain wall: a '{}' failed ({}).".format(role, ex))
-                return None
-            if geom is None:
-                self.warn("Curtain wall: a '{}' could not be built.".format(role))
-                return None
-            idx = self.ctx.block(name, [geom], material)
-        else:
-            idx = idef.Index
-        xf = G.Transform.PlaneToPlane(G.Plane.WorldXY, plane)
-        p = Part(material=material, role=role, block=idx, xform=xf, extra=dict(extra or {}))
-        p.layer_name = "Curtain Wall"
-        self.parts.append(p)
-        return p
+        origin, X = base
+        group = None
+        if role in PANES:
+            group = (extra or {}).get("cell")
+        elif role not in OWN:
+            group = tuple(_r(v) for v in (origin.X, origin.Y, X.X, X.Y))
+        plane = G.Plane(G.Point3d(origin.X, origin.Y, 0), X, G.Vector3d.CrossProduct(G.Vector3d.ZAxis, X))
+        self.kit.add(name, make, G.Transform.PlaneToPlane(G.Plane.WorldXY, plane), (at[0], 0.0, at[1]), material, role,
+                     extra, "Curtain Wall", group)
 
     def vprism(self, loops_uy, z0, z1, plane_origin, X, material, role, extra=None, desc=""):
         """Plan loops (local u, y; model units) extruded from z0 to z1 in a frame at
@@ -172,17 +170,13 @@ class Builder(object):
         if L <= self.tol:
             return None
         key = (tuple(tuple((_r(u), _r(y)) for u, y in lp) for lp in loops_uy), _r(L))
-        org = G.Point3d(plane_origin.X, plane_origin.Y, z0)
-        plane = G.Plane(org, X, G.Vector3d.CrossProduct(G.Vector3d.ZAxis, X))
         tol = self.tol
 
         def make():
             loops3 = [[G.Point3d(u, y, 0) for u, y in lp] for lp in loops_uy]
             return prism(loops3, G.Vector3d(0, 0, L), tol)
-        if extra is None:
-            extra = {}
-        return self.emit(desc or "L{}".format(units.format_inches(L / self.s)), key, make, plane, material,
-                         role, extra)
+        self.emit(desc or "L{}".format(units.format_inches(L / self.s)), key, make, (plane_origin, X), (0.0, z0), material,
+                  role, extra)
 
     def hprism(self, bay, loops_yz, zc, endL, endR, material, role, extra=None, desc=""):
         """Section loops (local y, z rel. zc) swept along a bay between two end lines."""
@@ -193,7 +187,6 @@ class Builder(object):
         if min(r - l for l, r in zip(uL, uR)) <= tol:
             return None
         key = (tuple(tuple((_r(y), _r(z)) for y, z in lp) for lp in loops_yz), endL.key(), endR.key())
-        plane = bay.frame(0.0, zc)
         length = 0.5 * ((max(uR) + min(uR)) - (max(uL) + min(uL)))
 
         def make():
@@ -219,8 +212,8 @@ class Builder(object):
         if role in ("transom", "sill", "head", "stack_male", "stack_female", "starter_sill",
                     "head_receptor", "cap", "pressure_plate"):
             ex.setdefault("length", round(length / self.s, 3))
-        return self.emit(desc or "L{}".format(units.format_inches(length / self.s)), key, make, plane,
-                         material, role, ex)
+        self.emit(desc or "L{}".format(units.format_inches(length / self.s)), key, make, (bay.P0, bay.X), (0.0, zc),
+                  material, role, ex)
 
     def box(self, bay, u0, u1, y0, y1, z0, z1, material, role, extra=None):
         """Box in a bay frame (block at the box's own corner, so equal boxes share a block)."""
@@ -229,12 +222,11 @@ class Builder(object):
         ya, yb = min(y0, y1), max(y0, y1)
         W, D, H = u1 - u0, yb - ya, z1 - z0
         key = (_r(W), _r(D), _r(H), _r(ya))
-        plane = bay.frame(u0, z0)
 
         def make():
             return G.Box(G.Plane.WorldXY, G.Interval(0, W), G.Interval(ya, yb), G.Interval(0, H)).ToBrep()
-        return self.emit("{}x{}".format(units.format_inches(W / self.s), units.format_inches(H / self.s)),
-                         key, make, plane, material, role, extra)
+        self.emit("{}x{}".format(units.format_inches(W / self.s), units.format_inches(H / self.s)),
+                  key, make, (bay.P0, bay.X), (u0, z0), material, role, extra)
 
     # -- section helpers ---------------------------------------------------------------------
     def loops_v(self, member, ca=0.0):
@@ -497,14 +489,19 @@ class Builder(object):
         self.vprism([poly], z0, z1, org, Xw, S.sealant, "corner_seal")
 
     # -- build ----------------------------------------------------------------------------------
-    def run(self):
-        g, S = self.grid, self.S
-        segs = self.vertical_segments()
+    def plan(self):
+        """The ends of every bay, and the bays that hold an opening. Nothing is made."""
+        g = self.grid
         self.ends = {}
         for b in g.bays:
             self.ends[(b.index, 0)] = self.bay_end(b, b.va, True)
             self.ends[(b.index, 1)] = self.bay_end(b, b.vb, False)
         self._openings()
+
+    def run(self):
+        g = self.grid
+        self.plan()
+        segs = self.vertical_segments()
         for v in g.vertices:
             for z0, z1 in segs:
                 if v.kind == "corner":
@@ -520,8 +517,8 @@ class Builder(object):
             from ..openings import units as opening_units
             for p in opening_units.build(self.ctx, op):
                 p.layer_name = "Opening"
-                self.parts.append(p)
-        return self.parts
+                self.kit.put(p)
+        return self.kit.parts()
 
     def build_vertical(self, v, z0, z1):
         P, X, sec = self.center(v)

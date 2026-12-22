@@ -65,7 +65,10 @@ def _add(doc, crv):
 
 
 def _roles(doc, drv_id):
-    return Counter(meta.get(o, meta.ROLE) for o in meta.parts_of(doc, drv_id))
+    out = Counter()
+    for o in meta.parts_of(doc, drv_id):
+        out[meta.get(o, meta.ROLE)] += int(meta.get(o, "mc.x.count") or 1)         # one object can hold many pieces
+    return out
 
 
 def _ctx(doc, lib, drv_id):
