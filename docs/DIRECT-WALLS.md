@@ -45,5 +45,5 @@ a typed dimension (`wallnet.apply`). Locks between walls hold after every kind o
 Every edit goes through `safe.edit` or `live.Follow`: parts are computed before anything is replaced, and an edit that can't be built is put back.
 
 ## Left as it is
-Floors, roofs, stairs and cabinets keep their line. Clicking and moving one of them now carries its line along, but its outline is still edited on
-that line.
+Cabinets keep their line. So do floors and roofs with a curved outline and stairs on a curve, because that line is what changes their shape.
+With straight sides their handles do that, so their line is unseen like a wall's (`grouping.unseen`).

@@ -6,7 +6,7 @@ built and feel. The list is in the order the work should be done: what you would
 Checked at 0.2.0-test.12. The times are real Rhino times from the test runs in October and December. Nothing here
 changes a model that is already drawn: every rebuild has to give the same assembly, and a test holds it to that.
 
-**Where it stands**: 1 to 4 are done. The 99 recorded assemblies are made of the same solids as before. The list
+**Where it stands**: 1 to 4 are done. The 100 recorded assemblies are made of the same solids as before. The list
 below is the review as it was written. What came of it:
 
 | | Before | Now |
@@ -27,6 +27,15 @@ commands (`commit.py`). In Rhino: `tests/test_older_tools.py`, part of `MCTest`.
 Of 6, the option loops went to the panel and a block is looked up in one place (`docutil.find_block`). The three ways to
 cut a polygon stay: brick and curtain walls name their blocks after the points they get, so sharing one would give every
 block in an existing model a new name and change nothing you can see. 5 is on hold and 7 is for later, as written below.
+
+**First run in Rhino** (0.2.0-test.19): roofs, stairs, curtain walls and 27 of 28 floors matched their records. What it found:
+
+- A metal deck on an outline without right angles was trimmed with a Boolean, which failed there, so it became plain slabs. Decks
+  are now built from their faces on any outline.
+- **One change to what is built**: a metal deck on an outline that isn't a rectangle got 1" of its 2-1/2" concrete topping, since
+  October. The record had that mistake in it. It gets all of its topping now, in an existing model at its next rebuild.
+- The outlines of floors and roofs showed in orange at door sills. Those lines and the lines of stairs are hidden now, like a
+  wall's, and go when it is deleted. A curved one still shows, because it is what changes the shape (`grouping.unseen`).
 
 ## What makes the cabinets feel good
 

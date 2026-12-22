@@ -212,7 +212,7 @@ Drawing guide: [docs/DRAWING.md](docs/DRAWING.md). Drawing sets: [docs/SHEETS.md
 - **The wall is the thing you edit**: click it, drag it, drag its ends and corners, or use Rhino's Move, Copy, Rotate, Mirror, Scale, gumball
   and Delete on it. The line it was drawn on is kept in the model but not shown. See [docs/DIRECT.md](docs/DIRECT.md).
 - **Delete** a wall or curtain wall and it is gone, with its windows and doors; the walls joined to it close up. A wall made from a wall
-  mass gives back the plain solid. A floor, roof or stair leaves the curve it was drawn on, as a plain curve on the layer you drew it on.
+  mass gives back the plain solid. A floor, roof or stair with straight sides goes with its line too. One on a curved line leaves that line, as a plain curve on the layer you drew it on.
   `Ctrl+Z` once brings it back. Needs live update on (`MCSetup` / `MCLive`); deleting only a few parts (Ctrl+Shift picks) changes nothing.
 - Editing a wall's parts directly is overwritten on the next rebuild.
 - **Exterior side**: on an open curve the exterior is on the **left** of the drawing direction;

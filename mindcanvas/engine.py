@@ -168,15 +168,18 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     _follow_masses(doc, ctx)
     if kind == "wall":
         _follow_wall_mass(doc, ctx, driver_id)
+    unseen = grouping.unseen(doc.Objects.FindId(driver_id))
     now = set(getattr(ctx, "join_partners", None) or ())
     now.discard(str(driver_id))
     partners = now | meta.joined_ids(obj)
     with _quiet():
         ops = getattr(ctx, "openings", None)
         meta.write_built(doc, doc.Objects.FindId(driver_id), now, grouping.records(doc, driver_id) if ops is not None else None,
-                         gidx if kind in grouping.UNSEEN else None)
-        if kind in grouping.UNSEEN:
+                         gidx if unseen else None)
+        if unseen:
             pathlines.hide(doc, [driver_id] + [op.id for op in ops or []])
+        else:
+            pathlines.show([driver_id])
     warnings = list(ctx.warnings) + list(lib.warnings)
     if not tolerance_ok(doc):
         warnings.insert(0, "Model tolerance is coarser than 1/256\"; thin layers may be "
@@ -413,9 +416,9 @@ def home_layer(doc, obj):
 
 
 def release(doc, driver_id, lib=None):
-    """An assembly whose parts were all deleted while its line stayed. A wall or curtain wall is gone, line and all. A floor,
-    roof, stair or run of cabinets leaves its line: it loses its Mind Canvas user text, drives nothing and goes back to its
-    layer (home_layer). A wall driven by a wall mass gives back the SOLID (the neighbors re-derive). A
+    """An assembly whose parts were all deleted while its line stayed. When nobody sees that line (grouping.unseen) it is gone
+    too. A line that shows (cabinets, a curved floor) stays: it loses its Mind Canvas user text, drives nothing and goes back to
+    its layer (home_layer). A wall driven by a wall mass gives back the SOLID (the neighbors re-derive). A
     wall's windows / doors are deleted. The assemblies joined to it rebuild. Returns
     (kept object or None, BuildResults)."""
     from . import wallmasses
@@ -435,7 +438,7 @@ def release(doc, driver_id, lib=None):
             doc.Objects.Delete(obj, True)
             out.extend(wallmasses.release(doc, obj.Id, lib, keep=True))
             kept = doc.Objects.FindId(mass.Id)
-        elif kind in grouping.UNSEEN:
+        elif grouping.unseen(obj):
             doc.Objects.Delete(obj, True)
             kept = None
         else:

@@ -9,8 +9,8 @@ act on all of it. Then, on the next Idle:
     can't be built like this  it goes back to where it was, and the command line says why
 
 One Rhino command is followed in one undo record, and that record is undone and redone together with the user's own step
-(onestep.py). Deleting only some of an assembly's parts changes nothing (the next rebuild brings them back). A floor, roof, stair
-or run of cabinets whose parts were all deleted leaves its line behind as a plain curve (engine.release).
+(onestep.py). Deleting only some of an assembly's parts changes nothing (the next rebuild brings them back). A run of
+cabinets, or a floor, roof or stair on a curved line, whose parts were all deleted leaves that line as a plain curve (engine.release).
 
 Events only queue work; the rebuild happens on the next Idle so Rhino has finished the user's command. Nothing is queued while
 Undo / Redo is running, because undo restores the old parts itself.

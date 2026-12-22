@@ -1,4 +1,5 @@
-"""The lines nobody needs to see: a wall's or curtain wall's path, the line of a window or door.
+"""The lines nobody needs to see: a wall's or curtain wall's path, the line of a window or door, the outline of a floor or
+roof and the line of a stair as long as their handles can change it (grouping.unseen).
 
 They are in the model (joins, rooms and dimensions are measured from them) and in the group of their parts, so whatever Rhino does
 to a wall it does to its path. They are just not drawn: a display conduit skips them. Rhino asks it about these objects only
@@ -6,6 +7,7 @@ to a wall it does to its path. They are just not drawn: a display conduit skips 
 
     enable() / disable()         with live mode and the UI
     hide(doc, ids)               new ones, right away (engine.build)
+    show(ids)                    these have to be seen after all
     refresh(doc)                 look again at the whole model (a model opened, undo)
     is_hidden(id)
     skip(go, but)                a command that asks for a curve doesn't take one nobody can see
@@ -20,7 +22,6 @@ from . import meta
 
 KEY = "mindcanvas.pathlines"
 MODULE = "mindcanvas.pathlines"
-KINDS = ("wall", "curtain_wall", "opening")
 
 
 def _mod():
@@ -109,13 +110,21 @@ def hide(doc, ids):
         _apply(st)
 
 
+def show(ids):
+    st = _state()
+    gone = [st["ids"].pop(str(i)) for i in ids if str(i) in st["ids"]]
+    if gone and st["on"]:
+        _apply(st)
+
+
 def refresh(doc=None):
+    from . import grouping
     doc = doc or Rhino.RhinoDoc.ActiveDoc
     st = _state()
     ids = {}
     if doc is not None:
         for d in meta.all_drivers(doc):
-            if not d.IsDeleted and meta.get(d, meta.TYPE, "wall") in KINDS:
+            if not d.IsDeleted and grouping.unseen(d):
                 ids[str(d.Id)] = d.Id
     if set(ids) != set(st["ids"]):
         st["ids"] = ids

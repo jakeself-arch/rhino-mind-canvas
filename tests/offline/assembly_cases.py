@@ -6,6 +6,7 @@ Arc = collections.namedtuple("Arc", "cx cy r start sweep turn")         # degree
 BOX = [(0, 0), (30, 0), (30, 20), (0, 20)]
 ELL = [(0, 0), (30, 0), (30, 12), (18, 12), (18, 26), (0, 26)]
 SKEW = [(0, 0), (28, 3), (26, 21), (-2, 18)]                     # no right angles
+NOTCH = [(0, 0), (12, 0), (15, 6), (18, 0), (31, 2), (27, 19), (16, 16), (15, 9), (13, 17), (-3, 14)]        # corners that point in
 TURNED = [(0, 0), (24, 7), (18.75, 25), (-5.25, 18)]              # square, not along x and y
 
 SHINGLE, CATH, SHED, LOW = ("Roof - Asphalt Shingle / 2x8 Rafters, Vented Attic", "Roof - Asphalt Shingle / 2x10 Rafters, Cathedral",
@@ -39,6 +40,7 @@ def floors():
                    ("truss", 'Floor - 18" Open Web Truss, OSB'), ("slab", 'Floor - Slab on Grade, 4"')):
         for what, line in (("box", BOX), ("L", ELL), ("turned", TURNED), ("skew", SKEW)):
             out["{}, {}".format(tag, what)] = (n, line, {})
+    out["deck, notched"] = ('Floor - Concrete on Metal Deck / 10" Metal Joists', NOTCH, {})
     out["2x10, plain"] = ("Floor - 2x10 Wood Joists, Plywood", BOX, {"lod": "schematic"})
     out["2x10, design"] = ("Floor - 2x10 Wood Joists, Plywood", BOX, {"lod": "design"})
     out["2x10, the long way, top at the line"] = ("Floor - 2x10 Wood Joists, Plywood", BOX, {"span": "long", "reference": "top"})
