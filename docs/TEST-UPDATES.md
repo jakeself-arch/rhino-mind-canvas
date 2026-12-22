@@ -1,6 +1,6 @@
 # Testing updates in Rhino
 
-This ran on Dec 21 and passed. The next run, from test.11 on, is [TEST-LAPTOP.md](TEST-LAPTOP.md).
+This ran on Dec 21 and passed. The next run is [TEST-LAPTOP.md](TEST-LAPTOP.md).
 
 From 0.2.0-test.8 to 0.2.0-test.10 with the install file, from there to the newest version with `GU`, back, and forward again. About 15 minutes.
 Do it in a Rhino of its own, with no model open that matters. "Restart" means close that Rhino and open it again.
