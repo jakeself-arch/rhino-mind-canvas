@@ -10,25 +10,29 @@ wall. It stays one wall. It moves, joins, takes windows and gets rebuilt as one.
 Drawn from the parts the plugin builds, outside Rhino (`tests/offline/zone_sheets.py`). The window frames are simplified in these pictures.
 
 ## Use
-**`MCZones`** (`WZ`, or **Split by height** in the panel and the right-click menu): move over a wall and the line follows the mouse. Click
-where the lower wall type should stop, or type the height: `2'`, `2'-6"` or `30"`. A plain number means feet.
+![Add a base, change it, add a step](zones/flow.png)
 
-| Option | What it does |
-| --- | --- |
-| LowerStyle | The style the next click puts below the line |
-| Step | Click where a step starts and where it ends, then the height: that stretch of the line goes up or down |
-| Level | Makes a stepped line level again |
-| PartStyle | Another style for the part you click |
-| Joint | What finishes the line: **Ledge** (a thin metal cap), **ShadowGap** (3/4" open), or None |
-| Shift | Moves a part out or in, in inches |
-| WindowIn | A window that crosses the line lines up with the part above or below it. It starts with the part above |
-| Remove | Takes a line away |
-| SaveStyle | Saves the parts as one wall style, for the next walls. Level lines only |
-| Undo | Takes back the last change |
+**In the panel.** Select a wall in any view, plan too. Under its styles is **Split by height** with one button, **Add a base**. One click and
+the wall stands on stone, 2' high (or on whatever you used last). Then:
 
-A click on a line that is there moves it. Select the wall and every line has handles: drag a stretch up or down, or drag a step along
-the wall. Both catch on window sills, heads and jambs, and on the courses of brick or stone. The panel lists each line with its height,
-style and joint.
+- **The drawing** is the wall seen from outside. Click a part to pick it. Drag a line up or down, or a step along the wall. Shift is finer.
+- **Style** and **Up to** belong to the part you picked. A plain number means feet. One that would be past the top of the wall means inches, so
+  `2`, `2'` and `24` are the same height.
+- **Add a step** lifts the last third of the line by a foot. Every stretch then has its own height, listed from left to right. `top` runs a
+  stretch all the way up. The x takes a step out.
+- **Add a part** puts another wall type above the top line. **Remove** takes the picked part away, and the one above it reaches down.
+- **More** has the joint on top (**Ledge** is a thin metal cap, **Gap** is a 3/4" shadow gap), moving a part out or in, making the line level
+  again, which part a window on the line lines up with, and saving the parts as one wall style.
+
+With several walls selected, all of them get the base in one step, and they change together as long as their parts are the same. Steps belong to
+one wall.
+
+**With `WZ`** (Split by height). With walls selected they get their base at once. With nothing selected, click walls in any view, anywhere on the
+wall, one after the other. The panel has the style and the height that the next click uses. A wall that has a base gets the new style and height
+and keeps its steps. Enter finishes, and the walls stay selected so the panel shows their parts. What went wrong is said in the view.
+
+**In the view.** A selected wall has handles on its lines: drag a stretch up or down, or a step along the wall. Everything you drag catches on
+window sills, heads and jambs, and on the courses of brick or stone.
 
 ## What you can count on
 - **Studs.** When both wall types have the same studs, they run through and only the outside changes. Above a concrete or earth base the framing gets its own bottom plate.
@@ -43,7 +47,7 @@ Two wall styles came with this: **Ext - Concrete, 10"** and **Ext - Limestone Ve
 
 ## Limits
 - The line is level or steps. Slopes aren't in here.
-- The part above the top line is the wall's own style. To swap the two, use PartStyle on each.
+- The part above the top line is the wall's own style. To swap the two, pick each one in the panel and change its style.
 - When you stretch a wall from its start with the gumball, the steps keep their distance from that start. Changing its length with a dimension keeps them in place.
 - `SnapHead` puts a window head on the courses of the wall's own style, and does not look at brick in the base.
 - A brick or stone base cuts its top course when the height isn't a whole number of courses. The command says so. The heights it catches on avoid it.
@@ -51,16 +55,18 @@ Two wall styles came with this: **Ext - Concrete, 10"** and **Ext - Limestone Ve
 ## Test it in Rhino
 Nothing here has run in Rhino yet. `MCTest` runs the automatic part (`tests/test_zones.py`), in a new, empty model. Then by hand, about ten minutes:
 
-1. Draw a wall of **Ext - 2x6 Wood, Fiber Cement**, about 24' long, and type `WZ`. The line should follow the mouse with a height beside it.
-2. Type `2'`. The bottom should turn to stone with a thin metal cap on top.
-3. Click **Step**, two places along the wall, then type `4'`. The line should step up between them.
-4. Add a window across the line. Both parts should be cut, with one frame and nothing inside it.
-5. Press Esc and select the wall. Drag the line up, then drag a step along the wall. Press `Ctrl+Z`: each drag should go back in one step.
-6. Draw a second wall that makes a corner, and give it a base of another height. Look at the corner from outside and from above.
-7. `WZ`, **Joint**, **ShadowGap**, and click the line. Look at it close up.
-8. In the panel, change the lower style to **Ext - Rammed Earth, 18" Solid**. The studs should now stand on the earth.
-9. `AD` for a section through the wall. The step should show.
-10. Move the window and the wall with the gumball. Watch how fast it answers.
+1. In the Top view, draw a wall of **Ext - 2x6 Wood, Fiber Cement**, about 24' long. Select it. **Split by height** should stand under its styles.
+2. Press **Add a base**. The bottom turns to stone with a thin metal cap, and the small drawing shows it.
+3. Type `3` in **Up to**, then `30`. The line goes to 3', then to 2'-6".
+4. In the small drawing, drag the line up and let go. Then let go outside the drawing once: either the line moved or nothing did.
+5. Press **Add a step**. Type a height in one of its two boxes, then drag the step sideways in the drawing.
+6. Add a window across the line. Both parts should be cut, with one frame and nothing inside it. It shows in the drawing too.
+7. In a 3D view, drag the line with its handle. `Ctrl+Z`: every change so far goes back in one step each.
+8. Press Esc, type `WZ` in the Top view and click two other walls away from their middle. Each gets the base. Click next to a wall: the view says so.
+9. Select three walls and press **Add a base**. All three get it, and one `Ctrl+Z` takes it back.
+10. Two walls that make a corner, with bases of different heights: look at the corner from outside and from above.
+11. **More**, **Gap**. Look at the line close up. Then set the base to **Ext - Rammed Earth, 18" Solid**: the studs now stand on the earth.
+12. `AD` for a section through the wall. The step should show.
 
 ## How it works
 `docs/DEVELOPING.md`, "Wall types by height".

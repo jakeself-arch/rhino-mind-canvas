@@ -180,6 +180,51 @@ def edits(doc, lib):
     check(doc, lib, wid, "one style again", 300)
 
 
+def views(doc):
+    return [v for v in doc.Views.GetStandardRhinoViews()]
+
+
+def picking(doc, lib):
+    """What a click of MCZones finds in the views that are open: from above anywhere on a wall, else on its face. Then a
+    base for two walls as one step."""
+    from mindcanvas.cmd import zones
+    a, _ = wall(doc, lib, ((0, 0), (24, 0)), None, ())
+    b, _ = wall(doc, lib, ((0, 20), (24, 20)), None, ())
+    s = units.inch_scale(doc)
+    walls = zones.Walls(doc, lib)
+    if walls.bad or len(walls.rows) != 2:
+        bad("MCZones reads {} of 2 walls".format(len(walls.rows)))
+    seen = 0
+    for v in views(doc):
+        vp = v.ActiveViewport
+        if vp.Name not in ("Top", "Perspective"):
+            continue
+        vp.ZoomExtents()
+        v.Redraw()
+        seen += 1
+        for wid in (a, b):
+            w = edit.Wall(doc, lib, doc.Objects.FindId(wid))
+            for st in (12, 0.5 * w.length, w.length - 12):
+                ok, t = w.info.curve.LengthParameter(st * s)
+                p, d = w.info.curve.PointAt(t), w.info.curve.TangentAt(t)
+                mid = 0.5 * (w.info.y_int + w.info.y_ext)
+                up = 0.0 if vp.Name == "Top" else w.info.height - 6 * s
+                xy = vp.WorldToClient(G.Point3d(p.X - d.Y * mid, p.Y + d.X * mid, w.base + up))
+                got = walls.under(vp, (xy.X, xy.Y))
+                if got is None or got.id != str(wid):
+                    bad("{} view: a click on a wall finds {}".format(vp.Name, "nothing" if got is None else "another one"))
+        far = vp.WorldToClient(G.Point3d(12 * 12 * s, 10 * 12 * s, 0))
+        if vp.Name == "Top" and walls.under(vp, (far.X, far.Y)) is not None:
+            bad("Top view: a click beside the walls finds one")
+    say("Clicks on walls tried in {} view(s)".format(seen))
+    both = [edit.Wall(doc, lib, doc.Objects.FindId(i)) for i in (a, b)]
+    edit.commit_all(both, lambda w: edit.based(w, STONE, 24.0), "wall base")
+    for i in (a, b):
+        if [round(v) for v in edit.Wall(doc, lib, doc.Objects.FindId(i)).heights(10)] != [24]:
+            bad("a base for two walls at once: one has none")
+    check(doc, lib, a, "a base for two walls", 300)
+
+
 def clear(doc):
     from mindcanvas import live
     with live.quiet():
@@ -228,6 +273,8 @@ def run(doc, log=None):
     clear(doc)
 
     edits(doc, lib)
+    clear(doc)
+    picking(doc, lib)
     clear(doc)
 
     # two to look at

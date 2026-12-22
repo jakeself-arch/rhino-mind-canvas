@@ -268,6 +268,9 @@ def set_dims(mode=None, on=None):
 class WallSection(Section):
     def build(self):
         self.style_part()
+        from . import zonerows
+        self.zones = zonerows.ZoneRows(self, _section("Split by height"))
+        self.add(self.zones.control)
         self.add(kit.divider(), _section("This wall"))
         self.length = kit.Field(self.read_length, self.write_length)
         self.length_row = kit.stack(kit.named("Length", self.length.control), self.length.note, spacing=2)
@@ -277,9 +280,6 @@ class WallSection(Section):
         self.loc_all = kit.Choice([(r, props.label(r)) for r in props.wallkind.REFERENCES], "center", self.set_location)
         self.add(kit.label("Location line"), self.loc.control, self.loc_all.control)
         self.add(kit.Button("Flip wall", lambda: launch.command("MCFlip"), tip="Swap the finish side (FP)").control)
-        from . import zonerows
-        self.zones = zonerows.ZoneRows(self, _section("Wall types by height"))
-        self.add(self.zones.control)
         self.actions()
 
     def set_location(self, v):

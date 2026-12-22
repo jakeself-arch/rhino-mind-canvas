@@ -54,7 +54,7 @@ Each change shows in the model at once. Undo takes the last one back while the c
 | MCFlip | FP | none |
 | MCJoin | JN | At its start and At its end lists, Priority at a corner box, *List the joins* |
 | MCSplit | SP | none |
-| MCZones | WZ | Style below the line styles, Split at box, New lines end in a list, a *button* for each thing a line can do (step, move, ledge, gap, take out), the ledge or gap as a list and a box |
+| MCZones | WZ | Up to as a box, Style as styles. Walls selected first get their base without a prompt. The parts themselves are in the wall's properties under Split by height |
 | MCMatch | MT | Copy list |
 | MCEdit | | Style styles, Height and Base offset boxes, Location line list, [ ] Flip side, Detail level choice |
 | MCLayers | | the layers in view, Thickness box, Material list, Save as a new style box, *Swap it*, *Add outside it*, *Add at the end*, *Remove it*, *Move it out*, *Move it in*, *Turn around*, *Reset to style* |

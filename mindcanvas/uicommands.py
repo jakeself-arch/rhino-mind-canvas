@@ -50,8 +50,8 @@ COMMANDS = TOOLBAR[1:] + [
     Command("Flip", "FP", "MCFlip", "Swap the finish side of the selected walls, or the way a door swings.",
             kinds=("wall", "curtain_wall", "opening"), words="swing side exterior mirror"),
     Command("Split a wall", "SP", "MCSplit", "Cut a wall in two at a point. Its windows and doors stay where they are.", kinds=WALLS, words="cut break divide"),
-    Command("Split by height", "WZ", "MCZones", "Several wall types in one wall: a base of stone under siding, with a line that can step.",
-            kinds=WALLS, words="zones anchor wall plinth base stack step ledge types"),
+    Command("Split by height", "WZ", "MCZones", "Give walls a base of stone, brick or any other wall type, in any view. Then change the parts in the panel.",
+            kinds=WALLS, words="zones add a base anchor wall plinth stone wainscot stack step ledge types parts"),
     Command("Temporary dimensions on or off", "TD", "MCTempDims", "Show or hide the distances around the selected wall.", words="hide show numbers"),
     Command("Measure to faces or centers", "TC", "MCMeasureTo", "Switch what temporary dimensions measure to.", words="centerline"),
     Command("Styles", "WS", "MCStyles", "Open the Styles tab: thickness, layers and the active style.", words="wall assembly layers thickness type"),
@@ -213,10 +213,10 @@ def menu_for(kind, state=None):
                 Item("Edit this wall's style", "WS", action="edit_style"),
                 Item("Detach from style", "", action="detach"),
                 Item("Add a window or door", "OP", "MCOpening"),
-                Item("Join walls", "JN", "MCJoin")]
+                Item("Join walls", "JN", "MCJoin"),
+                Item("Split by height", "WZ", "MCZones")]
         if s["count"] == 1:
             out.append(Item("Split at a point", "SP", "MCSplit"))
-            out.append(Item("Split by height", "WZ", "MCZones"))
     elif kind == "opening":
         out += [Item("Flip swing", "FP", "MCFlip")] if s.get("door") else []
         out += [Item("Change type", "", action="change_type"), Item("Snap or remove", "", "MCEditOpening")]

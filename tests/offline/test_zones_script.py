@@ -33,6 +33,7 @@ def solids(doc_, wid):
     return out
 
 
+T.views = lambda d: []                  # clicks in a view: test_wall_parts.py
 T.solids, T.closed, T.holds = solids, lambda g: True, lambda g, p, tol: g.has(p.X, p.Y, p.Z)
 G.BoundingBox.Contains = lambda b, p: all(getattr(b.Min, k) <= getattr(p, k) <= getattr(b.Max, k) for k in "XYZ")
 T.library.get = lambda force_reload=False: lib

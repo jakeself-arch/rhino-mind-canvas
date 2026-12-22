@@ -118,7 +118,7 @@ section drawings.
 | `MCSetAssembly` | Swap the assembly type of selected walls |
 | `MCJoin` | How selected walls join others: `Start` / `End` = Auto / Wrap / Miter / Butt / None, `Priority` (at an L the higher one runs through), `Report` lists every join (L, T, floors, roofs) |
 | `MCAssemblyEditor` | Edit library assemblies in a window (layers, materials, thicknesses, options, settings), save them as your own and apply them to the selected walls / floors / roofs / curtain walls |
-| `MCZones` (`WZ`) | Several wall types in one wall by height, such as a stone base under siding, with a line that can step. Click the wall or type the height. Options: LowerStyle, Step, Level, PartStyle, Joint, Shift, WindowIn, Remove, SaveStyle (see `docs/WALL-ZONES.md`) |
+| `MCZones` (`WZ`) | Gives walls a base of another wall type, such as stone under siding: the selected walls at once, or the ones you click in any view. Its style, height, steps and more parts are in the panel under Split by height (see `docs/WALL-ZONES.md`) |
 | `MCSiding` | Click wall faces to give them wood siding (shiplap, lap, board and batten, shingles, slats, ...). Options: Style, Pick, Edit, Detach, Remove, Heights, Extent (see `docs/SIDING-AND-TRIM.md`) |
 | `MCTrim` | Click wall faces to give them a trim style: base, casings, crown, corners; kerfed, steel, flat stock and more. Options: Style, Pick, Edit (also your own drawn profiles), Detach, Remove, Extent, and `SingleProfile`: sweep one profile along the interior / exterior face of selected walls (Profile, Face, Height, OffsetInches) |
 | `MCProfileCapture` | Turn closed curves you drew into a library profile (base point = where it sits on the wall face) for MCTrim |
