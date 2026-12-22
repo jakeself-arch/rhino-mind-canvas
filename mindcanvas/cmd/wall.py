@@ -3,7 +3,7 @@
 import scriptcontext
 import Rhino
 
-from .. import ask, docutil, engine, house, library, meta, units
+from .. import ask, docutil, engine, house, library, meta, pathlines, units
 from ..kinds import wall as wallkind
 from . import snapping, ui
 
@@ -94,6 +94,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go, "wall")
     go.EnablePreSelect(True, True)
     curves = []
     while True:

@@ -187,7 +187,9 @@ fi.script(("pick", a, b), ("Height", 120.0), ("Flip", True), ("Reference", "cent
 assert edit.run() == OK
 assert [c.was["Height"] for c in fi.CARDS[1:4]] == [None, "10'-0\"", "10'-0\""], "different heights say so, then agree"
 assert prm(a)["height"] == prm(b)["height"] == 120 and prm(a)["flip"] is True and prm(a).get("reference") != "center"
-assert sorted(doc.Objects.selected) == sorted([str(a.Id), str(b.Id)]), "what was edited stays selected"
+from mindcanvas import grouping
+assert sorted(doc.Objects.selected) == sorted(str(i) for w in (a, b) for i in grouping.members(doc, doc.Objects.FindId(w.Id))), \
+    "what was edited stays selected, whole"
 # one that can't be built says why; nothing changed, the command goes on
 fd.FAIL.add(str(a.Id))
 del said[:]

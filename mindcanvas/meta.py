@@ -14,6 +14,8 @@ ROLE = "mc.role"            # "stud", "plate", "brick", "solid", ... (part)
 MATERIAL = "mc.material"    # material name (part)
 EXTRA_PREFIX = "mc.x."      # free-form per-part data, e.g. mc.x.length
 JOINED = "mc.joined"        # ids of the assemblies joined to this one at its last build (driver)
+SELF = "mc.self"            # a driver's own id at its last build: a copy carries the id of what it was copied from
+OPENINGS = "mc.openings"    # JSON [[type, params], ...] of its windows and doors at its last build, for its copies
 HOME = "mc.home"            # id of the layer a curve / solid was on before Mind Canvas moved it
 
 DRIVER_KIND = "driver"
@@ -102,11 +104,22 @@ def joined_ids(obj):
     return set(x for x in raw.split(",") if x) if raw else set()
 
 
-def write_joined(doc, obj, ids):
-    """Remember the joined assemblies (rebuilt when this one changes or is deleted)."""
-    raw = ",".join(sorted(ids))
-    if (get(obj, JOINED) or "") == raw:
+def write_built(doc, obj, joined, openings=None, group=None):
+    """What a driver remembers from its build: the joined assemblies (rebuilt when it changes or is deleted), its own
+    id, its windows and doors. group: the Rhino group its line belongs to. Nothing is written when all is as it was."""
+    text = {JOINED: ",".join(sorted(joined)), SELF: str(obj.Id)}
+    if openings is not None:
+        text[OPENINGS] = json.dumps(openings, sort_keys=True) if openings else ""
+    todo = dict((k, v) for k, v in text.items() if (get(obj, k) or "") != v)
+    lone = group is not None and group not in (obj.Attributes.GetGroupList() or [])
+    if not todo and not lone:
         return
     attrs = obj.Attributes.Duplicate()
-    attrs.SetUserString(JOINED, raw)
+    for k, v in todo.items():
+        if v or k == JOINED:
+            attrs.SetUserString(k, v)
+        else:
+            attrs.DeleteUserString(k)
+    if lone:
+        attrs.AddToGroup(group)
     doc.Objects.ModifyAttributes(obj, attrs, True)

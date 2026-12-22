@@ -17,7 +17,7 @@ class GeometryError(Exception):
 def check_horizontal(curve, tol):
     bb = curve.GetBoundingBox(True)
     if bb.Max.Z - bb.Min.Z > tol:
-        raise GeometryError("Driver curve must be flat and horizontal (constant Z).")
+        raise GeometryError("It has to stay level: its line can't slope or lean")
 
 
 def orient_driver(curve):

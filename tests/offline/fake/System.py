@@ -17,6 +17,9 @@ class _Color(object):
     @staticmethod
     def FromArgb(*a): return a
 Drawing = _t.SimpleNamespace(PointF=_PointF, Point=_PointF, Color=_Color)
+class _Lists(object):
+    def __getitem__(self, t): return type("List", (list,), {"Add": list.append})
+Collections = _t.SimpleNamespace(Generic=_t.SimpleNamespace(List=_Lists()))
 class Enum(object):
     @staticmethod
     def Parse(enum, name): return "{}.{}".format(getattr(enum, "name", enum), name)

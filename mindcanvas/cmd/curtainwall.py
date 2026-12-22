@@ -6,7 +6,7 @@ Select curves; the panel has the settings: Style, Height, Spacing (grid module),
 import scriptcontext
 import Rhino
 
-from .. import ask, engine, library, meta, units
+from .. import ask, engine, library, meta, pathlines, units
 from ..kinds import curtainwall as cwkind
 from . import chain, ui
 from .wall import LOD_OPTIONS
@@ -43,6 +43,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go, "curtain_wall")
     go.EnablePreSelect(True, True)
     curves = []
     while True:

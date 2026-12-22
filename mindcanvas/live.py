@@ -1,21 +1,25 @@
-"""Live mode: rebuild an assembly when its driver curve is edited, delete its
-parts when the driver is deleted. One Rhino command is followed in one undo step. An edit that can't be built is
-taken back: the curve goes where it was (kept from the Replace event), and the command line says why. Deleting an assembly itself (clicking it selects all its parts:
-they are one group; Delete) releases it (engine.release): its curve stays as a plain curve that
-drives nothing. Deleting only some of its parts changes nothing (the next rebuild brings them
-back).
+"""Live mode: what the user does to an assembly with Rhino's own tools is followed, so it is whole again when the command is over.
 
-Events only queue work; the rebuild happens on the next Idle so Rhino has
-finished the user's command. Nothing is queued while Undo/Redo is running,
-because undo restores the old parts itself.
+A clicked wall, window or door is its parts and its line in one Rhino group, so Move, Copy, Mirror, the gumball, Paste and Delete
+act on all of it. Then, on the next Idle:
 
-Openings: editing or deleting an opening's line rebuilds its host; deleting a host deletes
-its openings. Opening masses (mindcanvas/masses.py): a gumball edit of a mass re-derives its
-openings (masses.sync); deleting a mass deletes its openings. Wall masses (mindcanvas/wallmasses.py):
-a gumball edit re-derives the walls of the mass's group; deleting a wall mass deletes its wall,
-deleting a mass-driven wall deletes its mass (masses.release). Joins: building an assembly
-rebuilds the ones joined to it (engine.build); deleting one rebuilds the assemblies it was
-joined to (user text mc.joined).
+    moved, turned, scaled     rebuilt there, with what is joined to it (moved.settle: mirrored and scaled walls)
+    copied, pasted            becomes an assembly of its own (moved.Copies)
+    deleted                   its parts, windows and doors go too; its neighbors close up
+    can't be built like this  it goes back to where it was, and the command line says why
+
+One Rhino command is followed in one undo record, and that record is undone and redone together with the user's own step
+(onestep.py). Deleting only some of an assembly's parts changes nothing (the next rebuild brings them back). A floor, roof, stair
+or run of cabinets whose parts were all deleted leaves its line behind as a plain curve (engine.release).
+
+Events only queue work; the rebuild happens on the next Idle so Rhino has finished the user's command. Nothing is queued while
+Undo / Redo is running, because undo restores the old parts itself.
+
+Openings: editing or deleting an opening's line rebuilds its host. Opening masses (mindcanvas/masses.py): a gumball edit of a mass
+re-derives its openings (masses.sync); deleting a mass deletes its openings. Wall masses (mindcanvas/wallmasses.py): a gumball edit
+re-derives the walls of the mass's group; deleting a wall mass deletes its wall; deleting a mass-driven wall leaves the solid.
+Joins: building an assembly rebuilds the ones joined to it (engine.build); deleting one rebuilds the assemblies it was joined to
+(user text mc.joined).
 """
 
 import sys
@@ -45,89 +49,148 @@ def _undoing(doc):
     return doc is None or doc.UndoActive or getattr(doc, "RedoActive", False)
 
 
+def _clear(state):
+    state.update(queue=[], parts=set(), before={}, added=[], steps=[], lines={})
+
+
 def enable():
     if is_on():
         return
-    state = {"queue": [], "parts": set(), "before": {}, "busy": False, "handlers": None}
-
-    def _meta():
-        return sys.modules.get("mindcanvas.meta") or __import__("mindcanvas.meta", fromlist=["x"])
-
-    def on_replace(sender, e):
-        try:
-            if state["busy"] or _undoing(e.Document):
-                return
-            new = e.NewRhinoObject
-            if _meta().is_driver(new) or _meta().is_mass(new):
-                sn = e.Document.RuntimeSerialNumber
-                state["queue"].append((sn, e.ObjectId))
-                old = e.OldRhinoObject
-                if old is not None and _meta().is_driver(new):
-                    state["before"].setdefault((sn, str(e.ObjectId)), (old.Geometry.Duplicate(), old.Attributes.Duplicate()))
-        except Exception as ex:
-            print("Mind Canvas live (replace): {}".format(ex))
-
-    def on_delete(sender, e):
-        try:
-            # a deleted object may no longer report its document
-            doc = e.TheObject.Document or Rhino.RhinoDoc.ActiveDoc
-            if state["busy"] or _undoing(doc):
-                return
-            if _meta().is_mass(e.TheObject):
-                # a deleted mass takes its openings along (a Replace: Idle syncs it instead)
-                state["queue"].append((doc.RuntimeSerialNumber, e.ObjectId))
-            elif _meta().is_driver(e.TheObject):
-                # a Replace also fires Delete for the old object; Idle sorts it out
-                sn = doc.RuntimeSerialNumber
-                state["queue"].append((sn, e.ObjectId))
-                host = e.TheObject.Attributes.GetUserString("mc.host")
-                if host:   # an opening: its host rebuilds without it
-                    state["queue"].append((sn, System.Guid(host)))
-                joined = e.TheObject.Attributes.GetUserString("mc.joined")
-                for pid in (joined or "").split(","):
-                    if pid:   # walls / floors / roofs joined to it rebuild without it
-                        state["queue"].append((sn, System.Guid(pid)))
-            elif _meta().is_part(e.TheObject):
-                # the user deleted the assembly (or a rebuild replaced its parts: Idle checks)
-                did = e.TheObject.Attributes.GetUserString(_meta().DRIVER)
-                if did:
-                    state["parts"].add((doc.RuntimeSerialNumber, did))
-        except Exception as ex:
-            print("Mind Canvas live (delete): {}".format(ex))
-
-    def on_idle(sender, e):
-        if (state["queue"] or state.get("parts")) and not state["busy"]:
-            _mod().follow(state)
-
-    state["handlers"] = (on_replace, on_delete, on_idle)
-    Rhino.RhinoDoc.ReplaceRhinoObject += on_replace
-    Rhino.RhinoDoc.DeleteRhinoObject += on_delete
-    Rhino.RhinoApp.Idle += on_idle
+    from . import onestep, pathlines
+    state = {"busy": False, "handlers": None, "units": None}
+    _clear(state)
+    guarded = lambda what: lambda sender, e: _mod().heard(what, e)
+    replace, delete, idle = guarded("replace"), guarded("delete"), lambda sender, e: _mod().on_idle()
+    add, before = guarded("add"), guarded("transform")
+    state["handlers"] = (replace, delete, idle, add, before)
+    D = Rhino.RhinoDoc
+    D.ReplaceRhinoObject += replace
+    D.DeleteRhinoObject += delete
+    D.AddRhinoObject += add
+    D.BeforeTransformObjects += before
+    Rhino.RhinoApp.Idle += idle
     scriptcontext.sticky[STICKY_KEY] = state
+    onestep.enable()
+    pathlines.enable()
+
+
+# -- the events ------------------------------------------------------------------------------------------------
+def heard(what, e):
+    state = _state()
+    if state is None or state["busy"]:
+        return
+    try:
+        {"replace": _on_replace, "delete": _on_delete, "add": _on_add, "transform": _on_transform}[what](state, e)
+    except Exception as ex:
+        print("Mind Canvas live ({}): {}".format(what, ex))
+
+
+def _on_replace(state, e):
+    from . import meta
+    if _undoing(e.Document):
+        return
+    new = e.NewRhinoObject
+    if meta.is_driver(new) or meta.is_mass(new):
+        sn = e.Document.RuntimeSerialNumber
+        state["queue"].append((sn, e.ObjectId))
+        old = e.OldRhinoObject
+        if old is not None and meta.is_driver(new):
+            state["before"].setdefault((sn, str(e.ObjectId)), (old.Geometry.Duplicate(), old.Attributes.Duplicate()))
+
+
+def _on_delete(state, e):
+    from . import meta
+    o = e.TheObject
+    doc = o.Document or Rhino.RhinoDoc.ActiveDoc        # a deleted object may no longer report its document
+    if _undoing(doc):
+        return
+    sn = doc.RuntimeSerialNumber
+    if meta.is_mass(o):
+        # a deleted mass takes its openings along (a Replace: Idle syncs it instead)
+        state["queue"].append((sn, e.ObjectId))
+    elif meta.is_driver(o):
+        # a Replace also fires Delete for the old object; Idle sorts it out
+        state["queue"].append((sn, e.ObjectId))
+        text = o.Attributes.GetUserString
+        # what rebuilds without it: the host of a window, the walls / floors / roofs joined to a wall
+        near = [i for i in (text("mc.host") or "").split(",") + (text(meta.JOINED) or "").split(",") if i]
+        state["lines"][(sn, str(e.ObjectId))] = (o.RuntimeSerialNumber, near, bool(text("mc.mass") and not text("mc.host")))
+    elif meta.is_part(o):
+        # the user deleted the assembly (or a rebuild replaced its parts: Idle checks)
+        did = o.Attributes.GetUserString(meta.DRIVER)
+        if did:
+            state["parts"].add((sn, did))
+
+
+def _on_add(state, e):
+    from . import grouping, meta
+    o = e.TheObject
+    a = o.Attributes
+    kind = a.GetUserString(meta.KIND)
+    if not kind:
+        return
+    doc = o.Document or Rhino.RhinoDoc.ActiveDoc
+    if _undoing(doc):
+        return
+    if kind == meta.PART_KIND:
+        source = a.GetUserString(grouping.OPENING_TEXT) or a.GetUserString(meta.DRIVER)
+    else:
+        source = a.GetUserString(meta.SELF if kind == meta.DRIVER_KIND else "mc.wall")
+    state["added"].append((doc.RuntimeSerialNumber, e.ObjectId, kind, source))
+
+
+def _on_transform(state, e):
+    from . import moved
+    doc = Rhino.RhinoDoc.ActiveDoc
+    if _undoing(doc):
+        return
+    st = moved.note(e)
+    if st is not None:
+        state["steps"].append((doc.RuntimeSerialNumber, st))
+
+
+def on_idle():
+    state = _state()
+    if state is not None and not state["busy"]:
+        doc = Rhino.RhinoDoc.ActiveDoc
+        now = None if doc is None else (doc.RuntimeSerialNumber, str(doc.ModelUnitSystem))
+        if any(state[k] for k in ("queue", "parts", "added", "steps")):
+            if state["units"] is not None and now is not None and now[0] == state["units"][0] and now != state["units"]:
+                state["steps"] = []         # the model went to other units: everything was scaled, nothing got bigger
+            follow(state)
+        state["units"] = now
 
 
 # -- following what the user did -----------------------------------------------------------------------------
 def follow(state):
     """Everything the events queued since the last Idle: one undo record for each model."""
+    from . import onestep
+    was = dict(state)
+    _clear(state)
+    pair = onestep.user_step()
     state["busy"] = True
     try:
-        items, state["queue"] = state["queue"], []
-        gone, state["parts"] = state.get("parts") or set(), set()
-        before, state["before"] = state.get("before") or {}, {}
-        for sn in dict.fromkeys([sn for sn, _ in items] + [sn for sn, _ in sorted(gone)]):
+        sns = [r[0] for k in ("queue", "added", "steps") for r in was[k]] + [sn for sn, _ in sorted(was["parts"])]
+        for sn in dict.fromkeys(sns):
             doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(sn)
             if doc is None:
                 continue
-            ids = list(dict.fromkeys(i for n, i in items if n == sn))
-            job = Follow(doc, dict((k[1], v) for k, v in before.items() if k[0] == sn))
-            deleted = [i for n, i in sorted(gone) if n == sn and job.is_deleted(i)]
-            if not ids and not deleted:
+            job = Follow(doc, dict((k[1], v) for k, v in was["before"].items() if k[0] == sn))
+            job.lines = dict((i, v) for (n, i), v in was["lines"].items() if n == sn)
+            job.steps = [s for n, s in was["steps"] if n == sn]
+            job.ids = list(dict.fromkeys(i for n, i in was["queue"] if n == sn))
+            job.gone = [i for n, i in sorted(was["parts"]) if n == sn and job.is_deleted(i)]
+            job.added = job.copied([r[1:] for r in was["added"] if r[0] == sn])
+            if not job.anything():
                 continue
             undo = doc.BeginUndoRecord("Mind Canvas update")
             try:
-                job.run(deleted, ids)
+                if undo and pair:
+                    onestep.tie(doc)
+                job.run()
             finally:
-                doc.EndUndoRecord(undo)
+                if undo:
+                    doc.EndUndoRecord(undo)
             doc.Views.Redraw()
     finally:
         state["busy"] = False
@@ -138,7 +201,11 @@ class Follow(object):
 
     def __init__(self, doc, before):
         self.doc, self.before = doc, before
+        self.ids, self.gone, self.added, self.steps = [], [], [], []
+        self.lines = {}                     # deleted lines: id -> (serial number, ids of what is next to it, a solid drives it)
         self.seen = set()                   # ids that are up to date
+        self.lost = set()                   # windows that found no room
+        self.also = {}                      # wall id -> {id of a door changed with it: attributes before}
         self.dress = False                  # a mass changed or something was deleted: dressed stories
 
     def find(self, i):
@@ -148,29 +215,62 @@ class Follow(object):
             return None
         return None if o is None or o.IsDeleted else o
 
+    def copied(self, added):
+        """The added objects when there is a copy of an assembly among them. (Opening a file adds everything there is.)"""
+        from . import meta, moved
+        if added and any(s.copy for s in self.steps):
+            return added
+        return added if any(k == meta.DRIVER_KIND and moved.is_copy(self.doc, self.find(i), s) for i, k, s in added) else []
+
+    def anything(self):
+        from . import moved
+        return bool(self.ids or self.gone or self.added or any(not s.copy and moved.left_behind(self.steps, s) for s in self.steps))
+
     def built(self, results):
         for r in results:
             self.seen.add(str(r.driver_id))
+            self.lost |= set(r.lost)
             for j in r.joined:
                 self.seen.add(str(j.driver_id))
 
-    def run(self, gone, ids):
-        from . import dress, meta, selection
-        self.ids = ids
-        picked = [i for i in ids for o in [self.find(i)] if o is not None and meta.is_driver(o) and o.IsSelected(False)]
-        self.guard("The windows and doors could not be read", self.sync_openings, ids)
-        for i in gone:
+    @staticmethod
+    def tell(lines):
+        for w in lines:
+            print("Mind Canvas: " + w)
+
+    def run(self):
+        from . import dress, library, meta, moved, selection
+        self.lib = library.get()
+        self.guard("A wall's line could not be put back", self.strays)
+        carried = self.guard("A wall could not follow its parts", moved.carry, self.doc, self.steps) or {}
+        for i, was in carried.items():
+            self.before.setdefault(i, was)
+            self.ids.append(System.Guid(i))
+        picked = [i for i in self.ids for o in [self.find(i)] if o is not None and meta.is_driver(o) and o.IsSelected(False)]
+        picked += [System.Guid(i) for i in carried if System.Guid(i) not in picked]
+        self.guard("A mirrored or scaled wall could not be read", self.settle)
+        self.guard("The windows and doors could not be read", self.sync_openings)
+        for i in self.gone:
             self.guard("Deleting it failed", self.deleted_parts, i)
-        for i in ids:
+        self.guard("Live update failed", self.walls_together)
+        for i in self.ids:
             if str(i) not in self.seen:
                 self.seen.add(str(i))
                 self.guard("Live update failed", self.changed, i)
+        self.guard("A locked distance could not be read", self.hold)
+        if self.added:
+            c = moved.Copies(self.doc, self.lib, self.added, self.steps)
+            self.guard("The copy could not be made", c.run)
+            self.built(c.results)
+            self.tell(w for r in c.results for w in r.warnings)
+            for w in c.notes:
+                Rhino.RhinoApp.WriteLine("Mind Canvas: " + w)
+            picked += c.picked
         if picked:                          # their parts are new: the click stays on them
             selection.select(self.doc, picked, add=True)
         if self.dress:
             dr = self.guard("The floors between stacked solids could not be updated", dress.sync_if_dressed, self.doc)
-            for w in dr.warnings if dr else []:
-                print("Mind Canvas: " + w)
+            self.tell(dr.warnings if dr else [])
 
     @staticmethod
     def guard(what, fn, *args):
@@ -180,17 +280,58 @@ class Follow(object):
             Rhino.RhinoApp.WriteLine("Mind Canvas: {}: {}".format(what, ex))
             return None
 
-    def sync_openings(self, ids):
-        """All the windows that moved know their new place before the first wall is built, so two that swap places
-        don't get in each other's way."""
-        from . import engine, kinds, meta
-        for i in ids:
+    def strays(self):
+        """SelCrv and the like pick the lines nobody sees, without their walls. What happens to those next (Delete, Move) was not
+        meant for the walls: the line goes back and nothing else changes."""
+        from . import grouping, pathlines
+        stray = set(i for s in self.steps if not s.copy for i in s.drivers) - set(i for s in self.steps for i in s.parts)
+        for i in list(self.ids):
+            k = str(i)
             o = self.find(i)
-            if o is not None and meta.is_driver(o) and engine.hosted_kind(o):
-                kmod = kinds.get(meta.get(o, meta.TYPE))
-                host = kmod.host_of(self.doc, o)
-                if host is not None:
-                    kmod.sync(self.doc, o, host)
+            if o is None and k in self.lines:
+                if not (pathlines.is_hidden(k) and grouping.left_of(self.doc, k) and self.doc.Objects.Undelete(self.lines[k][0])):
+                    self.ids += [System.Guid(n) for n in self.lines[k][1] if System.Guid(n) not in self.ids]
+                    continue
+            elif o is not None and k in stray and k in self.before and pathlines.is_hidden(k):
+                self.doc.Objects.Replace(o.Id, self.before[k][0])
+            else:
+                continue
+            self.ids.remove(i)
+
+    def settle(self):
+        """Mirrored and scaled walls get the settings that go with it; so does a door turned around in its wall."""
+        from . import meta, moved
+        from .openings import core
+        for st in self.steps:
+            if st.copy:
+                continue
+            for i in sorted(st.drivers):
+                o = self.find(i)
+                if o is None or not meta.is_driver(o):
+                    continue
+                if not core.is_opening(o):
+                    was = moved.settle(self.doc, self.lib, o, st.xf)
+                    if was:
+                        self.also.setdefault(i, was)
+                elif i in self.before and (meta.get(o, core.HOST) or "") not in st.drivers:
+                    moved.turn(self.doc, self.lib, o, st.xf, self.before[i][0])
+
+    def sync_openings(self):
+        """All the windows that moved know their new place before the first wall is built, so two that swap places
+        don't get in each other's way. One that was put into another wall belongs to that one."""
+        from . import engine, kinds, meta, moved, selection
+        ops = [o for i in self.ids for o in [self.find(i)] if o is not None and meta.is_driver(o) and engine.hosted_kind(o)]
+        if ops:
+            selection.touch_model()         # the walls may have moved too
+        for o in ops:
+            left = moved.rehost(self.doc, self.lib, o)
+            if left is not None:
+                self.ids.append(left.Id)
+                o = self.find(o.Id)
+            kmod = kinds.get(meta.get(o, meta.TYPE))
+            host = kmod.host_of(self.doc, o)
+            if host is not None:
+                kmod.sync(self.doc, o, host)
 
     def is_deleted(self, i):
         """All its parts gone, the driver still there: the assembly itself was deleted. (A rebuild, or moving parts,
@@ -207,28 +348,47 @@ class Follow(object):
         self.seen.add(str(o.Id))
         self.built(rs)
         self.dress = True
-        print("Mind Canvas: {} deleted; its {} stays and drives nothing.".format(
-            kind, "solid" if kept is not None and not isinstance(kept.Geometry, Rhino.Geometry.Curve) else "curve"))
+        if kept is not None:
+            print("Mind Canvas: {} deleted; its {} stays and drives nothing.".format(
+                kind, "curve" if isinstance(kept.Geometry, Rhino.Geometry.Curve) else "solid"))
+
+    def walls_together(self):
+        """Several walls that were moved at once are built in one go: what is joined to two of them is built once."""
+        from . import engine, meta
+        ds = [o for i in self.ids if str(i) not in self.seen for o in [self.find(i)]
+              if o is not None and meta.is_driver(o) and not engine.hosted_kind(o)]
+        if len(ds) < 2:
+            return
+        try:
+            rs = engine.build_many(self.doc, ds, self.lib)
+        except Exception:                           # one of them can't be: one by one, so that one goes back
+            return
+        self.built(rs)
+        self.tell(w for r in rs for w in r.warnings)
 
     def changed(self, i):
-        from . import engine, masses, meta
+        from . import engine, masses, meta, wallmasses
+        from .openings import core
         o = self.find(i)
         if o is None:                               # deleted
             self.dress = True
             engine.delete_parts(self.doc, i)
             engine.delete_openings(self.doc, i)     # a deleted wall takes its openings along
+            if self.lines.get(str(i), (0, 0, False))[2]:        # a wall made from a solid leaves the solid
+                self.built(wallmasses.release(self.doc, i, keep=True))
             self.built(masses.release(self.doc, i)) # a deleted mass takes its openings / wall along
         elif meta.is_mass(o):
             self.dress = True
             sr = masses.sync(self.doc, o)
             self.built(sr.results)
-            for w in sr.warnings + [w for r in sr.results for w in r.warnings]:
-                print("Mind Canvas: " + w)
+            self.tell(sr.warnings + [w for r in sr.results for w in r.warnings])
         elif meta.is_driver(o):
-            self.rebuild(o)
+            host = core.host_of(self.doc, o) if engine.hosted_kind(o) else None
+            if host is None or str(host.Id) not in self.seen or str(o.Id) in self.lost:
+                self.rebuild(o)                     # else its wall was built with it already
 
     def rebuild(self, o):
-        from . import engine, wallnet
+        from . import engine
         try:
             r = engine.build(self.doc, o.Id)
             if r.lost and engine.hosted_kind(o):
@@ -236,9 +396,12 @@ class Follow(object):
         except Exception as ex:
             r = self.put_back(o, ex)
         self.built([r])                             # an opening built its host
-        for w in r.warnings:
-            print("Mind Canvas: " + w)
-        if o.Attributes.GetUserString("mc.locks"):  # walls locked to this one follow
+        self.tell(r.warnings)
+
+    def hold(self):
+        """Walls locked to one that moved follow."""
+        from . import wallnet
+        if any(o is not None and o.Attributes.GetUserString("mc.locks") for o in map(self.find, self.ids)):
             held, notes = wallnet.hold(self.doc, None, self.ids)
             self.built(held)
             for w in notes:
@@ -252,6 +415,9 @@ class Follow(object):
             raise why
         self.doc.Objects.Replace(o.Id, was[0])
         self.doc.Objects.ModifyAttributes(o.Id, was[1], True)
+        for i, attrs in self.also.get(str(o.Id), {}).items():
+            if self.find(i) is not None:
+                self.doc.Objects.ModifyAttributes(self.find(i), attrs, True)
         r = engine.build(self.doc, o.Id)
         Rhino.RhinoApp.WriteLine("Mind Canvas: {} went back to where it was. {}.".format(
             meta.get(o, meta.ASSEMBLY) or "It", str(why).rstrip(". ")))
@@ -279,10 +445,16 @@ def disable():
     state = _state()
     if state is None:
         return
-    on_replace, on_delete, on_idle = state["handlers"]
-    Rhino.RhinoDoc.ReplaceRhinoObject -= on_replace
-    Rhino.RhinoDoc.DeleteRhinoObject -= on_delete
-    Rhino.RhinoApp.Idle -= on_idle
+    from . import onestep, pathlines
+    replace, delete, idle, add, before = state["handlers"]
+    D = Rhino.RhinoDoc
+    D.ReplaceRhinoObject -= replace
+    D.DeleteRhinoObject -= delete
+    D.AddRhinoObject -= add
+    D.BeforeTransformObjects -= before
+    Rhino.RhinoApp.Idle -= idle
+    onestep.disable()
+    pathlines.disable()
     del scriptcontext.sticky[STICKY_KEY]
 
 

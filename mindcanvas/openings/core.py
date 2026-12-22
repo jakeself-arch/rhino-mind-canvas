@@ -166,6 +166,7 @@ def write(doc, obj, type_name, prm, host_id):
     attrs.SetUserString(meta.ASSEMBLY, type_name)
     attrs.SetUserString(meta.PARAMS, json.dumps(prm, sort_keys=True))
     attrs.SetUserString(HOST, str(host_id))
+    attrs.SetUserString(meta.SELF, str(obj.Id))
     attrs.LayerIndex = docutil.ensure_layer(doc, LAYER, (0, 170, 220))
     doc.Objects.ModifyAttributes(obj, attrs, True)
 

@@ -101,6 +101,14 @@ class Spot(object):
         return self.p.Transform(xf)
 
 
+class Conduit(object):
+    """Rhino asks a conduit about the objects of its id filter; about every object when the filter is empty."""
+    Enabled, ids = False, ()
+
+    def SetObjectIdFilter(self, ids):
+        self.ids = set(str(i) for i in ids)
+
+
 # -- the document --------------------------------------------------------------------------------------------------
 class Obj(fd.Obj):
     doc = None
@@ -179,10 +187,19 @@ class Objects(fd.Objects):
         if o is None:
             return False
         n = Obj(o.Geometry, o.Attributes, o.Id)
-        n.IsDeleted = True
+        n.IsDeleted, n.Was = True, o.RuntimeSerialNumber
         self._put(o.Id, n)
         Rhino.RhinoDoc.DeleteRhinoObject(None, types.SimpleNamespace(TheObject=o, ObjectId=o.Id))
         return True
+
+    def Undelete(self, serial):
+        for i, o in self.d.items():
+            if o.IsDeleted and o.Was == serial:
+                n = Obj(o.Geometry, o.Attributes, o.Id)
+                self._put(i, n)
+                Rhino.RhinoDoc.UndeleteRhinoObject(None, types.SimpleNamespace(TheObject=n, ObjectId=n.Id))
+                return True
+        return False
 
     def Select(self, i, on=True):
         assert self.FindId(i) is not None, "selected an object that isn't there"
@@ -218,11 +235,13 @@ class Doc(fd.FakeDoc):
         self.live.undos.append((label, []))
         del self.live.redos[:]
         self.open = label
+        self.live.tell_undo("IsBeginRecording")
         return len(self.records)
 
     def EndUndoRecord(self, n):
         assert n and self.open, "an undo record was closed twice"
         self.open = None
+        self.live.tell_undo("IsEndRecording")
         return True
 
     def AddCustomUndoEvent(self, desc, fn, tag=None):
@@ -249,7 +268,7 @@ class Live(object):
             Result=types.SimpleNamespace(Success=0, Cancel=1, Failure=2),
             Command=types.SimpleNamespace(InCommand=lambda: self.busy, EndCommand=Event(), UndoRedo=Event()))
         Rhino.UI = types.SimpleNamespace(MouseButton=types.SimpleNamespace(Left="left", Right="right"), MouseCallback=object)
-        Rhino.Display = types.SimpleNamespace(DisplayPipeline=types.SimpleNamespace(DrawForeground=Event()), DisplayConduit=object,
+        Rhino.Display = types.SimpleNamespace(DisplayPipeline=types.SimpleNamespace(DrawForeground=Event()), DisplayConduit=Conduit,
                                               PointStyle=types.SimpleNamespace(RoundSimple=0))
         Rhino.Input.Custom.PickContext = lambda: types.SimpleNamespace(SetPickTransform=lambda x: None, UpdateClippingPlanes=lambda: None)
         Rhino.Input.Custom.PickStyle = types.SimpleNamespace(PointPick=0)
@@ -302,16 +321,18 @@ class Live(object):
         if self.replay is None and self.doc.open:
             self.undos[-1][1].append((back, again))
 
+    def tell_undo(self, what):
+        Rhino.Commands.Command.UndoRedo(None, types.SimpleNamespace(**dict(dict.fromkeys(
+            ("IsBeginUndo", "IsEndUndo", "IsBeginRedo", "IsEndRedo", "IsBeginRecording", "IsEndRecording"), False), **{what: True})))
+
     def _play(self, src, dst, i, flag):
         if not src:
             return False
         label, steps = src.pop()
         out = []
         setattr(self.doc, flag, True)
-        E = Rhino.Commands.Command.UndoRedo
         word = "Undo" if i == 0 else "Redo"
-        say = lambda k: E(None, types.SimpleNamespace(**dict(dict.fromkeys(
-            ("IsBeginUndo", "IsEndUndo", "IsBeginRedo", "IsEndRedo", "IsBeginRecording", "IsEndRecording"), False), **{k + word: True})))
+        say = lambda k: self.tell_undo(k + word)
         say("IsBegin")
         try:
             for st in reversed(steps) if i == 0 else steps:

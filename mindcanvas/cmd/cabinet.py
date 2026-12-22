@@ -14,7 +14,7 @@ handles, MCCabinetPiece, MCCabinets, MCCabinetStyle."""
 import Rhino
 import scriptcontext
 
-from .. import ask, docutil, engine, library, meta, units
+from .. import ask, docutil, engine, library, meta, pathlines, units
 from ..cabinets import catalog as cat
 from ..cabinets import edit
 from ..cabinets import layout
@@ -196,6 +196,7 @@ def build(doc, lib, s, obj, side):
 def select(doc):
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go)
     go.SetCommandPrompt("Select lines along the walls")
     go.EnablePreSelect(True, True)
     if go.GetMultiple(1, 0) != RI.GetResult.Object:

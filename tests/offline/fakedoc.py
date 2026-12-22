@@ -130,6 +130,9 @@ class Groups(object):
     def __init__(self):
         self.rows = []
 
+    def __iter__(self):
+        return iter(self.rows)
+
     def FindName(self, name):
         for g in self.rows:
             if g.Name == name and not g.IsDeleted:
@@ -143,6 +146,10 @@ class Groups(object):
     def Delete(self, i):
         self.rows[i].IsDeleted = True
         return True
+
+    def GroupObjectCount(self, i):
+        d = Rhino.RhinoDoc.ActiveDoc
+        return len([o for o in d.Objects.d.values() if not o.IsDeleted and i in (o.Attributes.GetGroupList() or [])])
 
 
 class FakeDoc(object):
