@@ -37,7 +37,8 @@ os.makedirs(os.path.join(TMP, "tests"))
 for n, s in (("in_rhino.txt", "# list\ntests/a.py\ntests/b.py\n\ntests/a.py\ntests/c.py\n"),
              ("a.py", "def say(m): pass\ndef run(doc, captures=True):\n    assert not captures and not doc.Objects.Count\n    say('fine')\n    doc.Objects.add()\n    doc.Objects.hidden = 2\n"),
              ("b.py", "def say(m): pass\ndef run(doc):\n    assert not doc.Objects.Count\n    say('one')\n    raise ValueError('no such wall')\n"),
-             ("c.py", "def say(m): pass\ndef run(doc):\n    return not doc.Objects.Count\n")):
+             ("c.py", "import os\ndef say(m): pass\ndef run(doc):\n    t = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'test-report.txt')).read()\n"
+                      "    return not doc.Objects.Count and 'no such wall' in t and t.endswith('Stopped in tests/c.py.\\n')\n")):
     open(os.path.join(TMP, "tests", n), "w").write(s)
 
 
