@@ -48,6 +48,12 @@ class Attrs(object):
     def AddToGroup(self, i):
         self.groups.append(i)
 
+    def GetGroupList(self):
+        return list(self.groups) or None
+
+    def RemoveFromAllGroups(self):
+        del self.groups[:]
+
     def Duplicate(self):
         a = Attrs(self.d)
         a.LayerIndex, a.groups = self.LayerIndex, list(self.groups)

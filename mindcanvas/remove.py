@@ -3,7 +3,7 @@ joined to them rebuilds. (Rhino's own Delete on a selected assembly keeps its cu
 
 import System
 
-from . import engine, library, masses, meta, timing, wallmasses
+from . import engine, grouping, library, masses, meta, timing, wallmasses
 from .openings import core
 
 
@@ -30,6 +30,7 @@ def delete(doc, drivers, lib=None):
                 if core.is_opening(d):
                     h, m = core.host_of(doc, d), meta.get(d, masses.MASS)
                     n += bool(doc.Objects.Delete(d, True))
+                    grouping.drop(doc, core.KIND, d.Id)
                     if m:
                         spare_masses.append(m)
                     if h is not None and str(h.Id) not in going:
@@ -39,9 +40,7 @@ def delete(doc, drivers, lib=None):
                 after += [x for x in sorted(meta.joined_ids(d)) if x not in going]
                 engine.delete_openings(doc, d.Id)
                 engine.delete_parts(doc, d.Id)
-                g = doc.Groups.FindName(engine._group_name(kind, d.Id))
-                if g is not None and not g.IsDeleted:
-                    doc.Groups.Delete(g.Index)
+                grouping.drop(doc, kind, d.Id)
                 n += bool(doc.Objects.Delete(d, True))
                 if driven:
                     wallmasses.release(doc, d.Id, lib)          # its solid goes too, the solids beside it follow

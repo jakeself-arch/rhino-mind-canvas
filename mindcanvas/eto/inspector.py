@@ -238,8 +238,8 @@ class Inspector(object):
         doc = self.doc
         self.busy = True
         try:
-            for i in ids:
-                doc.Objects.Select(i, True)
+            from .. import selection
+            selection.select(doc, ids, add=True)
         finally:
             self.busy = False
         doc.Views.Redraw()

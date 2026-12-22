@@ -2,7 +2,7 @@
 
 import Rhino
 
-from .. import props
+from .. import props, selection
 from . import ui
 
 RI = Rhino.Input
@@ -42,9 +42,7 @@ def some(doc, prompt, kinds=None):
 
 def keep(doc, ids):
     """Select these again after their parts were rebuilt."""
-    doc.Objects.UnselectAll()
-    for i in ids:
-        doc.Objects.Select(i, True)
+    selection.select(doc, ids)
     doc.Views.Redraw()
 
 
