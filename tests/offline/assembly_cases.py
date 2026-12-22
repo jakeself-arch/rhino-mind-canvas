@@ -1,7 +1,8 @@
 """The floors, roofs, curtain walls and stairs that tests/offline/golden holds a record of. Dimensions in feet for the
-lines, inches for the settings."""
-import partsdoc as pd
+lines, inches for the settings. tests/test_older_tools.py builds the same ones in Rhino, so nothing here needs a stand-in."""
+import collections
 
+Arc = collections.namedtuple("Arc", "cx cy r start sweep turn")         # degrees; turn: 1 counterclockwise, -1 clockwise
 BOX = [(0, 0), (30, 0), (30, 20), (0, 20)]
 ELL = [(0, 0), (30, 0), (30, 12), (18, 12), (18, 26), (0, 26)]
 SKEW = [(0, 0), (28, 3), (26, 21), (-2, 18)]                     # no right angles
@@ -54,7 +55,7 @@ def curtain_walls():
     for tag, n in names:
         out[tag + ", straight"] = (n, [(0, 0), (20, 0)], {"height": 160})
         out[tag + ", corner"] = (n, [(0, 0), (12, 0), (12, -9)], {"height": 160})
-        out[tag + ", arc"] = (n, pd.arc(0, 0, 14, 90, 60, -1), {"height": 160})
+        out[tag + ", arc"] = (n, Arc(0, 0, 14, 90, 60, -1), {"height": 160})
     c = names[0][1]
     out["captured, plain"] = (c, [(0, 0), (12, 0), (12, -9)], {"height": 160, "lod": "schematic"})
     out["captured, design"] = (c, [(0, 0), (12, 0), (12, -9)], {"height": 160, "lod": "design"})
@@ -72,14 +73,9 @@ def stairs():
         out[tag + ", straight"] = (n, [(0, 0), (15, 0)], {"height": 120, "width": 42})
         out[tag + ", L"] = (n, [(0, 0), (12, 0), (12, 9)], {"height": 120, "width": 42, "side": "right"})
         out[tag + ", U"] = (n, [(0, 0), (12, 0), (12, 9), (0, 9)], {"height": 132, "width": 48, "side": "right", "flip": True})
-        out[tag + ", curved"] = (n, pd.arc(0, 0, 12, 0, 90, 1), {"height": 120, "width": 42, "side": "right"})
+        out[tag + ", curved"] = (n, Arc(0, 0, 12, 0, 90, 1), {"height": 120, "width": 42, "side": "right"})
         out[tag + ", two floors"] = (n, [(0, 0), (32, 0)], {"height": 120, "width": 42, "floors": 2, "landing_count": 1, "base_offset": -12})
     return dict((k, ("stair",) + v + (False,)) for k, v in out.items())
 
 
 ALL = {"roofs": roofs, "floors": floors, "curtain_walls": curtain_walls, "stairs": stairs}
-
-
-def built(doc, lib, case):
-    kind, name, line, prm, closed = case
-    return pd.Built(doc, lib, pd.driver(doc, kind, name, line, closed=closed, **prm))

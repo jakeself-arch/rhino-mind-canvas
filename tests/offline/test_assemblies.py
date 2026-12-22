@@ -45,7 +45,8 @@ def run(name):
     doc, lib = pd.install()
     out = {}
     for k, c in ac.ALL[name]().items():
-        b = ac.built(doc, lib, c)
+        kind, assembly, line, prm, closed = c
+        b = pd.Built(doc, lib, pd.driver(doc, kind, assembly, line, closed=closed, **prm))
         out[k] = dict(b.record(), made=b.made)
     return name, out
 

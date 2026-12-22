@@ -790,8 +790,10 @@ def install():
 
 
 def driver(doc, kind, assembly, line, closed=False, **prm):
-    """A driver (feet): line = plan points, or a curve."""
+    """A driver (feet): line = plan points, an assembly_cases.Arc, or a curve."""
     from mindcanvas import meta
+    if hasattr(line, "cx"):
+        line = arc(*line)
     if not hasattr(line, "GetLength"):
         pts = [P3(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in line]
         line = G.PolylineCurve(pts + [pts[0]] if closed else pts)
