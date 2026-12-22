@@ -62,12 +62,12 @@ A command shows its settings in the panel while it runs. Rhino's command line ke
 There `GU` offers to switch to the newer version again.
 
 Your models open in the older version too, and nothing in them is rebuilt. Up to 0.2.0-test.15 the orange and blue lines of walls, windows and doors show again.
-Walls can be selected, moved and changed there. Don't copy walls there in a model you want to keep: the older versions copy the pieces and not the wall.
+Walls can be selected, moved and changed there. A wall you copy there is only its pieces. It becomes a wall when you open the model in 0.2.0-test.18 or later.
 Floors, roofs and curtain walls that 0.2.0-test.17 or later made hold many pieces in one object. Up to 0.2.0-test.16 schedules count those objects as one piece,
 so type `UP`, Enter there first. That rebuilds everything the older way.
 
 ## The longer lists
-[Toolbar and panel](TESTING-UI.md) from step 6, [settings in the panel](COMMANDS.md#try-it-with-the-mouse), [snapping](SNAPPING.md#try-it-with-the-mouse), [walls, windows and doors](DIRECT.md#test-it-in-rhino), [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
+[Laptop run from test.11](TEST-LAPTOP.md), [toolbar and panel](TESTING-UI.md) from step 6, [settings in the panel](COMMANDS.md#try-it-with-the-mouse), [snapping](SNAPPING.md#try-it-with-the-mouse), [walls, windows and doors](DIRECT.md#test-it-in-rhino), [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
 [floors, roofs, stairs and curtain walls](OLDER-CODE.md),
 [siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5,
 [drawing sets](SHEETS.md#testing-it-in-rhino-8) from step 4 (`MCTest` has done step 3 and leaves that file open). Skip their steps about branches.
