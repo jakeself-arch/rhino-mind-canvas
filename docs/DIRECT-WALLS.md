@@ -35,7 +35,7 @@ Press on a wall and drag. Only its outline is drawn while the mouse moves; there
 - In a wall with corners, the piece you press on moves.
 - **Dots** on the ends and corners of a selected wall move that point. A corner shared by two walls moves in both.
 - The arrows stay: height, base, length, flip.
-- Curved walls and walls made from a solid move with Rhino's own drag.
+- Walls made from a solid move with Rhino's own drag. Curved walls did too at first; now see CURVED-WALLS.md.
 
 ## Joins and zones
 Both are computed from the path, so they need nothing new. Zone steps are stored as distances along the path and are carried over by the same code as

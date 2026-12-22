@@ -161,7 +161,7 @@ class BoxItem(Item):
         super(BoxItem, self).__init__(o)
         text = o.kind == "text" and o.check_text is None        # a text with a check holds sizes: it lines up like the numbers
         w = kit.FIELD + (30 if o.kind == "text" else 0)
-        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=w, align="left" if text else "right")
+        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=w, hint=o.hint, align="left" if text else "right")
         self.ctl.on_enter = to_rhino
         self.control = kit.stack(named(o.label, self.ctl.control, w), self.ctl.note, spacing=2)
 

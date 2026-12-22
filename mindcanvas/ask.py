@@ -93,6 +93,7 @@ class Option(object):
     def __init__(self, name, kind, value=None, values=(), labels=None, number=None, label=None, tip=None, look=None, check=None):
         self.name, self.kind, self.value, self.values = name, kind, value, list(values)
         self.number, self.tip, self.look, self.check_text = number, tip, look, check
+        self.hint = ""                          # what an empty box says
         self.varies = False                     # what is selected does not agree on it
         self.per = 1.0                          # what one inch is in the number's own unit
         base = name
@@ -272,8 +273,10 @@ class Getter(object):
         i = None if current is None else int(current) if 0 <= int(current) < len(values) else 0
         return self._add(Option(name, "list", i, values, labels, label=label, tip=tip, look=look))
 
-    def AddOptionText(self, name, value, label=None, tip=None, check=None):
-        return self._add(Option(name, "text", value, label=label, tip=tip, check=check))
+    def AddOptionText(self, name, value, label=None, tip=None, check=None, hint=""):
+        o = Option(name, "text", value, label=label, tip=tip, check=check)
+        o.hint = hint
+        return self._add(o)
 
     def EnterText(self, s):
         """What the button that stands for Enter says, when Done is not it ("Make the sheets")."""

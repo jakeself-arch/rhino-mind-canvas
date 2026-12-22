@@ -120,7 +120,7 @@ class WallTools(WallSettings):
         for b in way.boxes if way is not None else ():
             if b == "Radius":
                 self.i_radius = ui.add_option_text(gp, "Radius", self.radius.get(self.now.name, ""), check=self.radius_text,
-                                                   tip="Leave it empty and the mouse sets it.")
+                                                   tip="Leave it empty and the mouse sets it.", hint="by mouse")
             elif b == "Sides":
                 gp.AddOptionInteger("Sides", self.sides)
             elif b == "Degree":
@@ -133,7 +133,7 @@ class WallTools(WallSettings):
             self.i_command = ui.add_option_list(gp, "Command", [n for n, _, _ in curvetools.RHINO], self.command,
                                                 labels=[l for _, l, _ in curvetools.RHINO], label="Rhino's commands", look="names")
             self.i_other = ui.add_option_text(gp, "Other", "", label="Another command", check=self.other_text,
-                                              tip="The name of any Rhino command that draws a curve.")
+                                              tip="The name of any Rhino command that draws a curve.", hint="its name")
         super(WallTools, self).options(gp)
 
     @staticmethod

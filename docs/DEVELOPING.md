@@ -178,6 +178,9 @@ How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its u
 - Tests: `tests/offline/livedoc.py` is a Rhino that raises the events of Move, Copy, Delete, Undo; `test_direct_walls.py`,
   `test_direct_drag.py`, `test_pushing.py` use it. In Rhino: `tests/test_direct.py`.
 
+## Walls on curves
+The tools, the limits and where the code is: `docs/CURVED-WALLS.md`.
+
 ## Curtain walls
 Kind `curtain_wall` (`kinds/curtainwall.py`), code in `mindcanvas/curtainwall/`. It has no layer
 stack and no components; the kind builds everything itself.
