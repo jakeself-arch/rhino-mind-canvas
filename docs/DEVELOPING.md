@@ -161,17 +161,24 @@ How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its u
   `pathlines.py` stops drawing it: a `DisplayConduit` with `ObjectCulling` and an id filter. An empty filter would mean every object, so
   then the conduit is off. A command that asks for curves calls `pathlines.skip(go)`.
 - **Following Rhino's tools** (`live.py`, `moved.py`): events only queue. `BeforeTransformObjects` gives a `moved.Step` (transform, copied or
-  not, which assemblies); on Idle `Follow.run` carries lines that stayed behind, settles mirrored and scaled walls, builds what moved
+  not, which assemblies); `Follow.run` carries lines that stayed behind, settles mirrored and scaled walls, builds what moved
   (several walls in one `build_many`) and turns copies into assemblies (`moved.Copies`).
 - **Copies**: every driver keeps its own id in `mc.self`. An added driver with another id in it is a copy. It is cleaned (locks, joints, mass
   links), its windows are made from `mc.openings` (written at each build, so a paste into another model has them too), the copied parts
   are deleted, and it is built.
 - **Lines on their own** (SelCrv, then Delete, Move or Copy): not meant for the walls, so `Follow.strays` puts them back.
-- **One undo** (`onestep.py`): live mode's record carries a custom undo event. When it is undone, the user's own record is undone on the
-  next Idle; redo goes the same way back. It ties only when exactly one record ended since the last Idle. `onestep.ON = False` turns it off.
+- **One undo**: `live.within` follows the user's command inside its own undo record. Rhino 8 tells just before a record closes
+  (`UndoRedoEventArgs.IsBeforeEndRecording`), also for its own mouse drag, which is no command. `live.INSIDE = False` turns it off. When Rhino
+  doesn't tell, Idle follows in a record of its own and `onestep.py` tries to tie the two with a custom undo event. On the laptop
+  (0.2.0-test.19) that never tied anything: every Move, Mirror, Drag and Delete took two undos.
 - **Dragging walls**: `pushing.py` (plain Python, inches) says where a wall, an end or a corner goes and answers a `runs.Move`;
   `wallnet.apply` writes it, like a typed dimension. `Move.carried` = moved whole, `Move.pivot` = the point that moved, so windows keep
-  their distance to the other end. `viewport/press.py` turns the mouse into inches. `shapes.Dot` = a point that can be dragged.
+  their distance to the other end.
+- **What the mouse is on** (`overlay.driver_at`): `PickObjects` leaves out what is selected already, so `press.chosen` looks for the selected walls,
+  windows and doors by their shape. The nearest one wins, measured along the view. A wall gives way to the window whose rough opening the
+  mouse is in (`press.unit`), in every view.
+- **Two openings** need `core.APART` of wall between them. A dragged one stops at exactly that, so `core.resolve` allows `core.SLACK` for rounding.
+- `viewport/press.py` turns the mouse into inches. `shapes.Dot` = a point that can be dragged.
 - **Groups are never deleted while working** (Undo must find them): `grouping.tidy` removes the empty ones when a model opens.
 - Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild. It also
   corrects `mc.openings`, which an older version doesn't keep up. `moved.adopt` first makes walls of what was copied in an older version (a

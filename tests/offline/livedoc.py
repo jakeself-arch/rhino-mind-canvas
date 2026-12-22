@@ -5,7 +5,7 @@ raise the events Rhino raises, live mode follows on Idle, and Undo and Redo go t
     L.click(id)   L.move(dx, dy)   L.copy(dx, dy)   L.transform(matrix, copy)   L.delete()     what a user does
     L.undo()   L.redo()   L.idle()
     v = L.view("top" | "front")        a parallel view: 20 pixels to a foot, the model's origin at (400, 300)
-    v.on = object                      what a pick finds there
+    v.on = object                      what a pick finds there (Rhino's pick leaves out what is selected already)
     L.press(v, a) L.drag(v, b) L.release(v)      the mouse, in model feet (x, y of a top view; x, z of a front view)
 """
 import types
@@ -125,6 +125,12 @@ class Obj(fd.Obj):
         return 1 if str(self.Id) in Obj.doc.Objects.selected and not self.IsDeleted else 0
 
 
+def _valid(p):
+    q = G.Point3d(p)
+    q.IsValid = True
+    return q
+
+
 class Objects(fd.Objects):
     """Every change can be undone. Objects are never changed in place."""
 
@@ -211,12 +217,19 @@ class Objects(fd.Objects):
         del self.selected[:]
         Rhino.RhinoDoc.DeselectAllObjects(None, None)
 
+    def _at(self, o):
+        """Where a pick met an object, when the view says so (L.points)."""
+        p = getattr(o.Geometry, "p", None) if self.live.points else None
+        return types.SimpleNamespace(IsValid=False) if p is None else _valid(p)
+
     def PickObjects(self, pc):
         out = []
         for o in pc.View.on if isinstance(pc.View.on, (list, tuple)) else [pc.View.on]:
             if o is not None:
                 o = self.FindId(o.Id)
-                out.append(types.SimpleNamespace(Object=lambda o=o: o, SelectionPoint=lambda: types.SimpleNamespace(IsValid=False)))
+                if str(o.Id) in self.selected:
+                    continue
+                out.append(types.SimpleNamespace(Object=lambda o=o: o, SelectionPoint=lambda o=o: self._at(o)))
         return out
 
 
@@ -240,6 +253,8 @@ class Doc(fd.FakeDoc):
 
     def EndUndoRecord(self, n):
         assert n and self.open, "an undo record was closed twice"
+        if self.live.tells_before_end:
+            self.live.tell_undo("IsBeforeEndRecording")
         self.open = None
         self.live.tell_undo("IsEndRecording")
         return True
@@ -247,12 +262,21 @@ class Doc(fd.FakeDoc):
     def AddCustomUndoEvent(self, desc, fn, tag=None):
         if self.live.replay is not None:        # inside undo or redo: it goes to the other side
             self.live.replay.append((desc, fn, tag))
-        elif self.open:
+        elif self.open and self.live.ties:
             self.live.undos[-1][1].append((desc, fn, tag))
         return True
 
+    @property
+    def CurrentUndoRecordSerialNumber(self):
+        return len(self.records) if self.open else 0
+
 
 class Live(object):
+    # What Rhino 8 did on the laptop (0.2.0-test.19): it tells before a record ends, and a record made on Idle is never tied to the one before.
+    tells_before_end = True
+    ties = False
+    points = False              # a pick has no point of its own
+
     def __init__(self, live_mode=True):
         self.undos, self.redos, self.replay = [], [], None
         doc, self.engine, self.library, self.meta = fd.install()
@@ -323,7 +347,7 @@ class Live(object):
 
     def tell_undo(self, what):
         Rhino.Commands.Command.UndoRedo(None, types.SimpleNamespace(**dict(dict.fromkeys(
-            ("IsBeginUndo", "IsEndUndo", "IsBeginRedo", "IsEndRedo", "IsBeginRecording", "IsEndRecording"), False), **{what: True})))
+            ("IsBeginUndo", "IsEndUndo", "IsBeginRedo", "IsEndRedo", "IsBeginRecording", "IsBeforeEndRecording", "IsEndRecording"), False), **{what: True})))
 
     def _play(self, src, dst, i, flag):
         if not src:

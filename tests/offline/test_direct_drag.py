@@ -54,6 +54,33 @@ assert len(L.undos) == n0 + 1 and L.undos[-1][0] == "Mind Canvas: Move wall" and
 assert L.undo() and L.ends(p) == [(8, 0), (8, 12)] and L.redo() and L.ends(p)[0][0] == x
 L.undo()
 
+# selected already: the same, though Rhino's pick leaves it out (0.2.0-test.19 let Rhino drag it)
+for v, at, to in ((top, (8, 6), (10.02, 6)), (front, (8, 5), (10.02, 5))):
+    v.on = own(p)[0]
+    L.click(own(p)[0])
+    assert not doc.Objects.PickObjects(ld.types.SimpleNamespace(View=v)) and L.picked() == [p.Id]
+    n0 = len(L.undos)
+    assert L.press(v, at)
+    assert L.drag(v, to).ghost and L.release(v)
+    assert near(L.ends(p)[0][0], 10.02, 0.1) and len(L.undos) == n0 + 1 and L.picked() == [p.Id]
+    assert L.undo() and L.ends(p)[0] == (8, 0)
+v = top
+L.click(own(p)[0])
+top.on = None
+assert not L.press(top, (5, 6)), "beside it the mouse is Rhino's"
+assert overlay.driver_at(top, top.pixels((8, 6))).Id == p.Id and overlay.hover_pick(top, top.pixels((8, 6))) is None
+# what stands in front of the selected one wins, and what is behind doesn't, also when the camera of a flat view is inside the model
+for points in (False, True):
+    L.points = points
+    for y in (-100, 5):
+        front.CameraLocation = ld.G.Point3d(0, y, 0)
+        for mine, other, want in ((n, s, s), (s, n, s)):
+            L.click(own(mine)[0])
+            front.on = own(other)[0]
+            assert overlay.driver_at(front, front.pixels((15, 5))).Id == want.Id, (points, y)
+L.points, front.CameraLocation = False, ld.G.Point3d(0, -100, 0)
+L.click(own(p)[0])
+
 # -- an outside wall: the walls joined to it follow, its window rides along --------------------------------------------------------
 top.on = own(n)[0]
 assert L.press(top, (14, 12))

@@ -134,14 +134,18 @@ class Mouse(object):
 
 
 def show(doc, name, box):
-    """A view by its title, zoomed to a box."""
-    for v in doc.Views:
-        if v.ActiveViewport.Name == name:
-            doc.Views.ActiveView = v
-            v.ActiveViewport.ZoomBoundingBox(box)
-            v.Redraw()
-            return v
-    return None
+    """A view by its title, zoomed to a box. Whatever renamed the views before, there is always one: the last resort is turned to it."""
+    views = list(doc.Views)
+    found = [v for v in views if v.ActiveViewport.Name == name] or views[-1:]
+    if not found:
+        return None
+    v = found[0]
+    if v.ActiveViewport.Name != name:
+        v.ActiveViewport.SetProjection(getattr(Rhino.Display.DefinedViewportProjection, name), name, True)
+    doc.Views.ActiveView = v
+    v.ActiveViewport.ZoomBoundingBox(box)
+    v.Redraw()
+    return v
 
 
 # -- windows and doors -----------------------------------------------------------------------------------------------
@@ -184,7 +188,18 @@ def openings(m):
         check(got is not None and abs(m.station(a) - s0 - 24) < 4, "{}: dragging it moved it to {:.1f} from {:.1f} ({:.1f} ms a move)".format(
             name, m.station(a), s0, ms))
         check([str(x.Id) for x in props.selected(doc)] == [str(a)], "{}: it is selected afterwards".format(name))
-        mouse.drag(P(m.station(a)), P(s0))
+        seen = [overlay.driver_at(v, mouse.at(G.Point3d((m.station(a) + dx) / 12.0 * m.f, 0, (z + dz if z else 0) * m.f)))
+                for dx in (-12, -6, 0, 6, 12) for dz in (-1.5, -0.5, 0.5, 1.5)]
+        check(all(o is not None and o.Id == a for o in seen), "{}: all over it the window is what the mouse is on, selected as it is ({} of {})".format(
+            name, sum(o is not None and o.Id == a for o in seen), len(seen)))
+        got, _ = mouse.drag(P(m.station(a)), P(s0))
+        check(got is not None and abs(m.station(a) - s0) < 4, "{}: selected already, it is dragged back".format(name))
+    # up to the next one: where the outline stops it is built
+    v = show(doc, "Top", box)
+    s0 = m.station(a)
+    got, _ = Mouse(v).drag(G.Point3d(s0 / 12.0 * m.f, 0, 0), G.Point3d((m.station(b) - 30) / 12.0 * m.f, 0, 0))
+    check(got is not None and got.changes and abs(m.station(a) - got.changes["station"]) < 0.01 and m.parts(a),
+          "dragged up to the door it stops beside it ({:.2f}, the door at {:.2f})".format(m.station(a), m.station(b)))
     n = len(grouping.own_parts(doc, w))
     m.click(m.parts(b)[0])
     m.delete()
@@ -323,6 +338,10 @@ def walls(m):
         got, ms = mouse.drag(P(x0, 6), P(x0 - 2, 6))
         check(got is not None and abs(ends(m, p)[0] - (x0 - 2)) < 0.4, "{}: dragging it moved it to {:.2f} from {:.2f} ({:.1f} ms a move, {:.2f} s in all)".format(
             name, ends(m, p)[0], x0, ms, time.time() - t))
+        x1 = ends(m, p)[0]
+        got, _ = mouse.drag(P(x1, 6), P(x1 + 1, 6))
+        check(got is not None and abs(ends(m, p)[0] - x1 - 1) < 0.4, "{}: selected already, it drags the same".format(name))
+        mouse.drag(P(ends(m, p)[0], 6), P(x1, 6))
         y0 = ends(m, n)[1]
         got, ms = mouse.drag(P(14, y0), P(14, y0 + 2))
         y1 = ends(m, n)[1]

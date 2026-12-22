@@ -1,18 +1,18 @@
 """Live mode: what the user does to an assembly with Rhino's own tools is followed, so it is whole again when the command is over.
 
 A clicked wall, window or door is its parts and its line in one Rhino group, so Move, Copy, Mirror, the gumball, Paste and Delete
-act on all of it. Then, on the next Idle:
+act on all of it. Then, as the command's undo record is about to close (within), or on the next Idle when Rhino doesn't tell:
 
     moved, turned, scaled     rebuilt there, with what is joined to it (moved.settle: mirrored and scaled walls)
     copied, pasted            becomes an assembly of its own (moved.Copies)
     deleted                   its parts, windows and doors go too; its neighbors close up
     can't be built like this  it goes back to where it was, and the command line says why
 
-One Rhino command is followed in one undo record, and that record is undone and redone together with the user's own step
-(onestep.py). Deleting only some of an assembly's parts changes nothing (the next rebuild brings them back). A floor, roof, stair
-or run of cabinets whose parts were all deleted leaves its line behind as a plain curve (engine.release).
+What follows a Rhino command goes into the command's own undo record, so one Ctrl+Z takes back both. Followed on Idle it is a record of
+its own, tied to the user's (onestep.py). Deleting only some of an assembly's parts changes nothing (the next rebuild brings them
+back). A floor, roof, stair or run of cabinets whose parts were all deleted leaves its line behind as a plain curve (engine.release).
 
-Events only queue work; the rebuild happens on the next Idle so Rhino has finished the user's command. Nothing is queued while
+Events only queue work; the rebuild happens when Rhino has finished the user's command. Nothing is queued while
 Undo / Redo is running, because undo restores the old parts itself.
 
 Openings: editing or deleting an opening's line rebuilds its host. Opening masses (mindcanvas/masses.py): a gumball edit of a mass
@@ -29,6 +29,7 @@ import System
 import scriptcontext
 import Rhino
 
+INSIDE = True               # False: always on Idle, in an undo record of its own
 STICKY_KEY = "mindcanvas.live"
 MODULE = "mindcanvas.live"
 
@@ -53,22 +54,28 @@ def _clear(state):
     state.update(queue=[], parts=set(), before={}, added=[], steps=[], lines={})
 
 
+def _waiting(state):
+    return any(state[k] for k in ("queue", "parts", "added", "steps"))
+
+
 def enable():
     if is_on():
         return
     from . import onestep, pathlines
-    state = {"busy": False, "handlers": None, "units": None}
+    state = {"busy": False, "handlers": None, "units": None, "again": []}
     _clear(state)
     guarded = lambda what: lambda sender, e: _mod().heard(what, e)
     replace, delete, idle = guarded("replace"), guarded("delete"), lambda sender, e: _mod().on_idle()
     add, before = guarded("add"), guarded("transform")
-    state["handlers"] = (replace, delete, idle, add, before)
+    ending = lambda sender, e: _mod().within(e)
+    state["handlers"] = (replace, delete, idle, add, before, ending)
     D = Rhino.RhinoDoc
     D.ReplaceRhinoObject += replace
     D.DeleteRhinoObject += delete
     D.AddRhinoObject += add
     D.BeforeTransformObjects += before
     Rhino.RhinoApp.Idle += idle
+    Rhino.Commands.Command.UndoRedo += ending
     scriptcontext.sticky[STICKY_KEY] = state
     onestep.enable()
     pathlines.enable()
@@ -149,23 +156,57 @@ def _on_transform(state, e):
         state["steps"].append((doc.RuntimeSerialNumber, st))
 
 
+def within(e):
+    """The undo record of what the user just did is about to close (Rhino 8): what follows from it belongs in there."""
+    state = _state()
+    if state is None or state["busy"] or not INSIDE or not getattr(e, "IsBeforeEndRecording", False) or not _waiting(state):
+        return
+    doc = Rhino.RhinoDoc.ActiveDoc
+    if _undoing(doc) or not getattr(doc, "CurrentUndoRecordSerialNumber", 0):
+        return                              # Idle does it
+    from . import selection
+    try:
+        selection.touch_model()             # what was read before the command is old, whoever hears of its end first
+        _checked_units(state, doc)
+        state["again"] = follow(state)
+    except Exception as ex:
+        print("Mind Canvas live: {}".format(ex))
+
+
+def _checked_units(state, doc):
+    now = None if doc is None else (doc.RuntimeSerialNumber, str(doc.ModelUnitSystem))
+    if state["units"] is not None and now is not None and now[0] == state["units"][0] and now != state["units"]:
+        state["steps"] = []                 # the model went to other units: everything was scaled, nothing got bigger
+    return now
+
+
+def _keep_picked(doc, ids):
+    """Rhino sorts out the selection when its command is over, and the parts are new ones by then: they go with their line."""
+    from . import meta, selection
+    on = [d for i in ids for d in [doc.Objects.FindId(i)]
+          if d is not None and not d.IsDeleted and meta.is_driver(d) and d.IsSelected(False)]
+    if on:
+        selection.select(doc, [d.Id for d in on], add=True)
+
+
 def on_idle():
     state = _state()
     if state is not None and not state["busy"]:
         doc = Rhino.RhinoDoc.ActiveDoc
-        now = None if doc is None else (doc.RuntimeSerialNumber, str(doc.ModelUnitSystem))
-        if any(state[k] for k in ("queue", "parts", "added", "steps")):
-            if state["units"] is not None and now is not None and now[0] == state["units"][0] and now != state["units"]:
-                state["steps"] = []         # the model went to other units: everything was scaled, nothing got bigger
+        now = _checked_units(state, doc)
+        if _waiting(state):
             follow(state)
         state["units"] = now
+        again, state["again"] = state.get("again"), []
+        if again and doc is not None:
+            _keep_picked(doc, again)
 
 
 # -- following what the user did -----------------------------------------------------------------------------
 def follow(state):
-    """Everything the events queued since the last Idle: one undo record for each model."""
+    """Everything the events queued: in the undo record that is open, or one record for each model. Returns the ids that stay selected."""
     from . import onestep
-    was = dict(state)
+    was, picked = dict(state), []
     _clear(state)
     pair = onestep.user_step()
     state["busy"] = True
@@ -191,9 +232,11 @@ def follow(state):
             finally:
                 if undo:
                     doc.EndUndoRecord(undo)
+            picked += job.picked
             doc.Views.Redraw()
     finally:
         state["busy"] = False
+    return picked
 
 
 class Follow(object):
@@ -206,6 +249,7 @@ class Follow(object):
         self.seen = set()                   # ids that are up to date
         self.lost = set()                   # windows that found no room
         self.also = {}                      # wall id -> {id of a door changed with it: attributes before}
+        self.picked = []                    # ids that stay selected
         self.dress = False                  # a mass changed or something was deleted: dressed stories
 
     def find(self, i):
@@ -266,6 +310,7 @@ class Follow(object):
             for w in c.notes:
                 Rhino.RhinoApp.WriteLine("Mind Canvas: " + w)
             picked += c.picked
+        self.picked = picked
         if picked:                          # their parts are new: the click stays on them
             selection.select(self.doc, picked, add=True)
         if self.dress:
@@ -446,13 +491,14 @@ def disable():
     if state is None:
         return
     from . import onestep, pathlines
-    replace, delete, idle, add, before = state["handlers"]
+    replace, delete, idle, add, before, ending = state["handlers"]
     D = Rhino.RhinoDoc
     D.ReplaceRhinoObject -= replace
     D.DeleteRhinoObject -= delete
     D.AddRhinoObject -= add
     D.BeforeTransformObjects -= before
     Rhino.RhinoApp.Idle -= idle
+    Rhino.Commands.Command.UndoRedo -= ending
     onestep.disable()
     pathlines.disable()
     del scriptcontext.sticky[STICKY_KEY]

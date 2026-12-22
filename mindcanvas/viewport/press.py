@@ -1,8 +1,10 @@
 """Pressing on a thing itself: a click selects it, a drag moves it, as an arrow of its own would.
 
     takes(doc, lib, driver)          is a press on it ours, or Rhino's own?
-    drag(doc, lib, driver, ray, eye) an object with move(ray, fine, reach) -> shapes.Drag, or None
+    drag(doc, lib, driver, ray, ...) an object with move(ray, fine, reach) -> shapes.Drag, or None
     dot(doc, lib, driver, k, ray)    the same for a dot (an end or a corner of a wall)
+    unit(doc, lib, wall, ray, ...)   the window or door of a wall that the mouse points at
+    chosen(doc, lib, drivers, ...)   the nearest of the selected ones under the mouse (Rhino's own pick leaves those out)
 
 Windows and doors slide along their wall (sliding.py says where they stop), walls go sideways with what is joined to them or,
 on their own, anywhere (pushing.py). While the mouse moves only an outline is drawn; overlay.apply rebuilds once, when the
@@ -58,6 +60,75 @@ def under(doc, lib, wall, ray):
         except Exception:           # a window that can't be placed can't be pointed at
             continue
     return None
+
+
+def _depth(eye, look):
+    """How far away a point is: along the view, so a parallel view (its camera can stand inside the model) counts too."""
+    if look is not None and look.Length > 1e-12:
+        return lambda p: (p - eye) * look / look.Length
+    return lambda p: p.DistanceTo(eye)
+
+
+def _body(w):
+    """A wall as hit() wants it: a curved one by its short pieces."""
+    return runs.Wall(w.id, w.fine, w.lo, w.hi, w.z0, w.z1) if w.follows else w
+
+
+def _wall_of(doc, lib, d):
+    """A wall or curtain wall as a runs.Wall, or None."""
+    kind = meta.get(d, meta.TYPE)
+    try:
+        if kind == "curtain_wall":
+            return _body(wallnet.curtain(doc, lib, d))
+        w = wallnet.find(wallnet.net(doc, lib), d.Id) if kind == "wall" else None
+        return None if w is None else _body(w)
+    except Exception:                   # a wall that can't be read can't be pointed at
+        return None
+
+
+def _faced(doc, lib, wall, p):
+    """The window or door whose rough opening a point on a wall's face is in."""
+    for o in core.hosted(doc, wall.Id):
+        try:
+            of = shapes.OpeningFrame(doc, lib, wall, float(meta.params(o).get("station", 0.0)))
+            st = shapes.props.settings(lib, o)
+            half, zb, zt = Slide._box(o, st, *[units.parse_length(st[k]) for k in ("width", "height", "sill")])
+            v = p - of.O
+            x, y = v.X * of.X.X + v.Y * of.X.Y, v.X * of.Y.X + v.Y * of.Y.Y
+            if abs(x) <= half * of.s and zb <= (p.Z - of.base_z) / of.s <= zt and of.y_int - of.s <= y <= of.y_ext + of.s:
+                return o
+        except Exception:
+            continue
+    return None
+
+
+def unit(doc, lib, wall, ray, eye, look=None):
+    """The window or door of a wall that the mouse points at. From above the place in plan decides, from the side the
+    place on the wall's face: parts of the wall around an opening (or seen through its glass) don't get in between."""
+    if _down(ray):
+        return under(doc, lib, wall, ray)
+    w = _wall_of(doc, lib, wall)
+    got = hit(w, units.inch_scale(doc), ray, eye, look) if w is not None else None
+    return _faced(doc, lib, wall, got[1]) if got else None
+
+
+def chosen(doc, lib, drivers, ray, eye, look=None):
+    """(depth, driver) of the nearest of these walls, windows and doors under the mouse, or None."""
+    best, depth = None, _depth(eye, look)
+    for d in drivers:
+        wall = core.host_of(doc, d) if core.is_opening(d) else d
+        w = _wall_of(doc, lib, wall) if wall is not None else None
+        got = hit(w, units.inch_scale(doc), ray, eye, look) if w is not None else None
+        if got is None:
+            continue
+        if wall is not d:
+            o = unit(doc, lib, wall, ray, eye, look)
+            if o is None or o.Id != d.Id:
+                continue
+        far = depth(got[1])
+        if best is None or far < best[0]:
+            best = (far, d)
+    return best
 
 
 class Slide(object):
@@ -140,9 +211,10 @@ def _plane_point(ray, p):
     return _on_plane(ray, p, G.Vector3d(d.X, d.Y, 0.0))
 
 
-def hit(wall, s, ray, eye):
-    """(piece, point) of a wall (runs.Wall) under the mouse: the nearest face that the ray goes through, or None."""
-    best = None
+def hit(wall, s, ray, eye, look=None):
+    """(piece, point) of a wall (runs.Wall) under the mouse: the nearest face that the ray goes through, or None.
+    look: the view's direction, for a view without perspective."""
+    best, depth = None, _depth(eye, look) if eye is not None else (lambda p: 0.0)
     z0, z1 = wall.z0 * s, wall.z1 * s
     for r in wall.runs():
         O = lambda a, f: G.Point3d(*(tuple(c * s for c in r.at(a, f)) + (z0,)))
@@ -155,7 +227,7 @@ def hit(wall, s, ray, eye):
             q = (p.X / s, p.Y / s)
             if not (-1.0 <= r.along(q) <= r.L + 1.0 and z0 - s <= p.Z <= z1 + s and (k < 2 or r.lo - 1.0 <= r.off(q) <= r.hi + 1.0)):
                 continue
-            far = p.DistanceTo(eye) if eye is not None else 0.0
+            far = depth(p)
             if best is None or far < best[0]:
                 best = (far, r.i, p)
     return best[1:] if best else None
@@ -211,14 +283,12 @@ class Shove(object):
     """A wall dragged by its body."""
     label, name = "Move", "Wall"
 
-    def __init__(self, doc, lib, d, ray, eye):
+    def __init__(self, doc, lib, d, ray, eye, look=None):
         self.s = units.inch_scale(doc)
         self.walls = wallnet.net(doc, lib)
         self.wall = wallnet.find(self.walls, d.Id)
-        body = self.wall
-        if body.follows:
-            body = runs.Wall(d.Id, body.fine, body.lo, body.hi, body.z0, body.z1)
-        i, self.spot = hit(body, self.s, ray, eye) or (None, None)
+        body = _body(self.wall)
+        i, self.spot = hit(body, self.s, ray, eye, look) or (None, None)
         if i is None:
             raise ValueError("The mouse is not on the wall")
         self.way = pushing.grab(self.walls, self.wall, i, wallnet.pairs(wallnet.locks(doc)))
@@ -378,13 +448,13 @@ def takes(doc, lib, d):
     return w is not None and (w.follows or not w.fixed)
 
 
-def drag(doc, lib, d, ray, eye=None):
+def drag(doc, lib, d, ray, eye=None, look=None):
     """The body drag of an assembly, or None when there is none for it here."""
     try:
         if core.is_opening(d):
             h = core.host_of(doc, d)
             return Slide(doc, lib, d, ray) if h is not None and meta.get(h, meta.TYPE) == "wall" else None
-        return Shove(doc, lib, d, ray, eye)
+        return Shove(doc, lib, d, ray, eye, look)
     except Exception:
         return None
 

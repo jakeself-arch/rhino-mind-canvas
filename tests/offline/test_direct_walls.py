@@ -67,6 +67,52 @@ assert L.redo() and L.ends(b)[0] == (8, 0) and L.redo() and L.ends(b)[0] == (9, 
 clean("two moves there and back")
 L.undo()
 L.undo()
+# what follows is in the user's own record, whatever he did
+for do, label in ((lambda: L.move(1), "Move"), (lambda: L.copy(3), "Copy"), (lambda: L.transform(ld.mirror_x(30), True, "Mirror"), "Mirror"),
+                  (L.delete, "Delete")):
+    n, was, count = len(L.undos), sorted(str(o.Id) for o in alive()), len(L.walls())
+    L.click(own(b)[0])
+    do()
+    assert len(L.undos) == n + 1 and L.undos[-1][0] == label, (label, [u[0] for u in L.undos[n:]])
+    clean(label)
+    assert L.undo() and sorted(str(o.Id) for o in alive()) == was and len(L.walls()) == count, label
+    clean(label + " undone")
+    assert L.redo() and not L.redos and len(L.undos) == n + 1
+    clean(label + " redone")
+    L.undo()
+n = len(L.undos)
+L.command("Nothing of ours", lambda: doc.Objects.add(ld.fd.curve((50, 50), (60, 50))))
+assert len(L.undos) == n + 1
+L.undo()
+# live mode may hear of the end before the readers of the model do: it must not build from what they remember
+wallnet.net(doc)
+hooks = ld.Rhino.Commands.Command.UndoRedo.fns
+hooks.reverse()
+L.click(own(b)[0])
+L.move(-2)
+assert L.ends(b)[0] == (5, 0) and str(b.Id) in meta.joined_ids(L.fresh(a)), "still joined where it is now"
+assert abs(wallnet.find(wallnet.net(doc), b.Id).pts[0][0] - 60) < 1e-6
+hooks.reverse()
+L.undo()
+# several at once by one command, and a failing one: still one record, and everything whole
+L.click(own(a)[0])
+L.click(own(b)[0], add=True)
+n = len(L.undos)
+ld.fd.FAIL.add(P)
+L.move(1)
+ld.fd.FAIL.clear()
+assert len(L.undos) == n + 1 and L.undo() and L.ends(a) == [(0, 0), (20, 0)] and L.ends(b)[0] == (7, 0)
+clean("a move that failed, undone")
+
+# a Rhino that doesn't tell before a record ends: a record of its own on Idle, tied to the user's
+L.tells_before_end, L.ties = False, True
+L.click(own(b)[0])
+L.move(-3)
+n = len(L.undos)
+assert L.undos[-1][0] == "Mind Canvas update" and L.ends(b)[0] == (4, 0)
+assert L.undo() and L.ends(b)[0] == (7, 0) and len(L.undos) == n - 2 and L.redo() and L.ends(b)[0] == (4, 0) and not L.redos
+L.undo()
+clean("tied")
 # somebody who is quicker than Idle, and other things in between
 L.click(own(b)[0])
 L.move(1)
@@ -82,6 +128,7 @@ L.click(own(b)[0])
 L.move(1)
 assert L.undo() and L.ends(b)[0] == (8, 0) and L.undo() and L.ends(b)[0] == (7, 0), "switched off: two"
 onestep.ON = True
+L.tells_before_end, L.ties = True, False
 
 # both walls at once: each built once
 builds = dict(engine.BUILDS)

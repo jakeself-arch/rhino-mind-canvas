@@ -113,6 +113,50 @@ g = L.drag(front, (s0 / 12.0 - 1, 9))
 assert near(g.changes["station"], s0 - 12, 1.01)
 L.release(front)
 
+# from the side the wall's own parts around a window (and what shows through its glass) don't take the click
+sb = station(b)
+back = L.wall(P, (0, 6), (20, 6))
+L.idle()
+for on in ([grouping.own_parts(doc, w.Id)[0]], [grouping.own_parts(doc, w.Id)[0], mine(b)[0]], [grouping.own_parts(doc, back.Id)[0], mine(b)[0]]):
+    front.on = on
+    for x in (-0.9, 0, 0.9):
+        for z in (3.1, 5, 6.9):
+            assert overlay.driver_at(front, front.pixels((sb / 12.0 + x, z))).Id == b.Id, (x, z)
+front.on = grouping.own_parts(doc, w.Id)[0]
+for x, z in ((0, 2.3), (0, 7.6), (1.6, 5)):
+    assert overlay.driver_at(front, front.pixels((sb / 12.0 + x, z))).Id == w.Id, "above, below and beside it is wall"
+# a window that is selected already is dragged too, from the front and from above
+for v, z in ((front, 5), (top, 0)):
+    L.click(mine(b)[0])
+    v.on = [mine(b)[0], grouping.own_parts(doc, back.Id)[0]] if v is front else mine(b)[0]
+    n = len(L.undos)
+    assert L.press(v, (sb / 12.0, z))
+    g = L.drag(v, (sb / 12.0 + 1, z))
+    L.release(v)
+    assert near(station(b), g.changes["station"]) and abs(station(b) - sb) > 5 and L.picked() == [b.Id] and len(L.undos) == n + 1
+    L.undo()
+L.click(L.fresh(back))
+L.delete()
+
+# right up to the next window, at any place: rounding never refuses where the outline stopped
+c = L.wall(W, (0, 40), (30, 40))
+q = L.window(c, 200)
+for k in range(12):
+    r = L.window(c, 73.15 + 0.00137 * k)
+    L.idle()
+    top.on = grouping.own_parts(doc, L.fresh(c).Id)[0]
+    doc.Objects.UnselectAll()
+    assert L.press(top, (200 / 12.0, 40))
+    g = L.drag(top, (101 / 12.0, 40))
+    L.release(top)
+    assert near(station(q), g.changes["station"]) and station(q) < 105, (k, station(q), g.changes)
+    L.undo()
+    doc.Objects.UnselectAll()
+    L.click(L.fresh(r))
+    L.delete()
+L.click(L.fresh(c))
+L.delete()
+
 # several things selected: Rhino's own drag moves them together
 L.click(mine(a)[0])
 L.click(mine(b)[0], add=True)

@@ -284,14 +284,14 @@ def hover_pick(view, xy):
     from .. import library
     from . import shapes
     d = driver_at(view, xy)
-    if d is None:
+    if d is None or d.IsSelected(False):        # a selected one shows its handles and sizes already
         return None
     return shapes.shape_of(view.Document, library.get(), d) or _bare(view.Document, d)
 
 
 def driver_at(view, xy):
-    """The assembly under a screen point (nearest to the camera), or None. Seen from above, a wall gives way to the
-    window or door that stands there."""
+    """The assembly under a screen point (nearest to the camera), or None. A wall gives way to the window or door that
+    stands there. Rhino's pick leaves out what is selected, so selected walls, windows and doors are looked for by their shape."""
     from .. import library, meta, props
     from . import press
     if view is None:
@@ -313,8 +313,10 @@ def driver_at(view, xy):
         pc.PickLine = line
     pc.UpdateClippingPlanes()
     refs = doc.Objects.PickObjects(pc) or []
-    cam = vp.CameraLocation
-    best = None
+    cam, look = vp.CameraLocation, vp.CameraDirection
+    depth = press._depth(cam, look)
+    lib = library.get()
+    best, shaped = None, {}
     for r in refs:
         o = r.Object()
         if o is None:
@@ -323,15 +325,36 @@ def driver_at(view, xy):
         if d is None or d.IsDeleted:
             continue
         p = r.SelectionPoint()
-        dist = cam.DistanceTo(p) if p.IsValid else 1e30       # nearest to the camera wins
+        if p.IsValid:
+            dist = depth(p)                         # nearest to the camera wins
+        else:                                       # Rhino doesn't say where: the assembly's own shape does
+            if d.Id not in shaped:
+                shaped[d.Id] = _depth_of(doc, lib, d, o, line if ok else None, cam, look)
+            dist = shaped[d.Id]
         if best is None or dist < best[0]:
             best = (dist, d)
+    if ok:
+        got = press.chosen(doc, lib, props.selected(doc)[:MAX_SHAPES], line, cam, look)
+        if got is not None and (best is None or got[0] < best[0]):
+            best = got
     if best is None:
         return None
     d = best[1]
     if meta.get(d, meta.TYPE) == "wall" and ok:
-        d = press.under(doc, library.get(), d, line) or d
+        d = press.unit(doc, lib, d, line, cam, look) or d
     return d
+
+
+def _depth_of(doc, lib, d, o, line, cam, look):
+    """How far away a picked assembly is when the pick has no point: where the mouse meets its wall, else the middle of the part."""
+    from . import press
+    got = press.chosen(doc, lib, [d], line, cam, look) if line is not None else None
+    if got is not None:
+        return got[0]
+    try:
+        return press._depth(cam, look)(o.Geometry.GetBoundingBox(True).Center)
+    except Exception:
+        return 1e30
 
 
 def _bare(doc, d):
@@ -583,7 +606,9 @@ def _press_move(e, st, xy):
         p["tried"] = True
         doc = e.View.Document
         d = doc.Objects.FindId(p["id"])
-        p["body"] = press.drag(doc, library.get(), d, _ray(e.View, p["xy"]), e.View.ActiveViewport.CameraLocation) if d is not None else None
+        vp = e.View.ActiveViewport
+        ray = _ray(e.View, p["xy"])
+        p["body"] = press.drag(doc, library.get(), d, ray, vp.CameraLocation, vp.CameraDirection) if d is not None else None
         if p["body"] is None:
             return
         st["hover"] = None
