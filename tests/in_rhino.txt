@@ -4,4 +4,5 @@ tests/test_cabinets.py
 tests/test_finishes.py
 tests/test_light_brick.py
 tests/test_house.py
+tests/test_zones.py
 tests/test_sheets.py

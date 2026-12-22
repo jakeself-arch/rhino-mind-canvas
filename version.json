@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.11",
+  "version": "0.2.0-test.12",
   "made": "2026-12-22",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "d8ff2b5fdf"
+      "commit": "324e21cce6"
     },
     {
       "title": "Cabinets",
@@ -37,6 +37,12 @@
       "branch": "claude/house-starter",
       "pull": 20,
       "commit": "e7b4a59e2e"
+    },
+    {
+      "title": "Wall types by height",
+      "branch": "claude/wall-zones",
+      "pull": null,
+      "commit": "1adb0c8f18"
     },
     {
       "title": "Drawing sets",
