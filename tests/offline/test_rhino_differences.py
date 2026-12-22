@@ -52,4 +52,26 @@ import sheet_doc                                  # noqa: E402,F401  (its Rhino)
 from mindcanvas.drawing import cut             # noqa: E402
 sq = lambda x, w: [(x, 0.0), (x + w, 0.0), (x + w, 1.0), (x, 1.0), (x, 0.0)]
 assert len(cut.islands([sq(0, 5), sq(8, 3), sq(20, 2)])) == 3
+
+# a window clears the insulation in its own side of a closed wall, not in the side across the room
+import types                                      # noqa: E402
+from mindcanvas.components import framing      # noqa: E402
+
+
+class P(object):
+    def __init__(self, x, y):
+        self.X, self.Y, self.Z = x, y, 0.0
+
+    def DistanceTo(self, q):
+        return ((self.X - q.X) ** 2 + (self.Y - q.Y) ** 2) ** 0.5
+
+
+south = types.SimpleNamespace(ClosestPoint=lambda p: (True, p.X), PointAt=lambda t: P(t, 0.0))
+lay = types.SimpleNamespace(segs=[south], D=5.5)
+assert framing.Layout._in_wall_of(lay, types.SimpleNamespace(seg=0), P(100.0, 0.5))
+assert not framing.Layout._in_wall_of(lay, types.SimpleNamespace(seg=0), P(100.0, 288.0))
+
+# Rhino undoes the document text before it calls a custom undo event: the state brings its own copy
+s = text[os.path.join("mindcanvas", "house", "apply.py")]
+assert 'before["after"]' in s and 'old.get("after")' in s
 print("test_rhino_differences OK")
