@@ -56,4 +56,4 @@ which branch Rhino runs from then on. **Install** in `MCGetUpdates` points them 
   Run `python tools/make_test_version.py --push` after one of its branches changed. It merges into the branch `test-version`, runs the offline
   tests and only then pushes. main and the feature branches are only read. When two builds change the same lines it says where and how to go on.
 
-Offline tests: `tests/offline/test_updater.py`, `test_updates_window.py`, `test_make_test_version.py`.
+To try an update in Rhino: [TEST-UPDATES.md](TEST-UPDATES.md). Offline tests: `tests/offline/test_updater.py`, `test_updates_window.py`, `test_make_test_version.py`.

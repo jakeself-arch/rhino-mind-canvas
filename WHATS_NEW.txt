@@ -38,6 +38,7 @@ One-click updates
 - MCGetUpdates opens a window that shows the version you are running, gets a newer one and says what changed.
 - Go back returns to the version you had before.
 - If the window can't open, MCGetUpdates does the same in the command line, so a faulty version can always be left.
+- MCTest checks the updates window too.
 - Your project folder is never touched. Rhino runs its own copy, so the branch your folder is on no longer matters.
 - Your own saved styles and profiles stay with you through every update.
 
