@@ -68,6 +68,7 @@ BONDS = ("running", "third", "quarter", "stack", "flemish", "english", "common")
 QDIV = {"running": 2, "common": 2, "stack": 1, "third": 3, "quarter": 4, "flemish": 4, "english": 4}
 ROLES = {"stretcher": "brick", "header": "brick_header", "soldier": "brick_soldier",
          "rowlock": "brick_rowlock", "sailor": "brick_sailor", "shiner": "brick_shiner"}
+WEEP_H = 3.0                         # inches: a weep vent in tall blocks; brick courses are lower and get one as tall as they are
 OLD_OPTIONS = ("build", "ties")      # of the separate bricks older versions made; ignored, and not shown any more
 Z = G.Vector3d.ZAxis
 
@@ -1121,15 +1122,22 @@ class Veneer(object):
                 if bb - a <= self.eps:
                     continue
                 weep = gi in weeps
-                poly = whole = _rect(a, bb, y_b, y_f if weep else y_j)
+                if weep:
+                    vent = self._vent(h)
+                    poly = _rect(a, bb, y_b, y_f)
+                    if slanted:
+                        poly = _clip_all(poly, bplanes)
+                    if poly:
+                        out.append(self._leg_part(leg, poly, zb + up, vent, self.weep_material, "weep"))
+                    if vent == h:
+                        continue
+                    h, up = h - vent, up + vent             # mortar goes on over it
+                poly = whole = _rect(a, bb, y_b, y_j)
                 if slanted:
                     poly = _clip_all(poly, bplanes)
                 if poly:
-                    if weep:
-                        out.append(self._leg_part(leg, poly, zb + up, h, self.weep_material, "weep"))
-                    else:
-                        out.append(self._leg_part(leg, poly, zb + up, h, self.mortar, "mortar_head",
-                                                  poly == whole and h == c.h and self._buried(leg.crv, c, a, bb)))
+                    out.append(self._leg_part(leg, poly, zb + up, h, self.mortar, "mortar_head",
+                                              not weep and poly == whole and h == c.h and self._buried(leg.crv, c, a, bb)))
         ends = []
         if runs and runs[0][0] is first and b["sb"] == 0 and first[0] - b["sa"] > self.eps:
             ends.append(_rect(b["sa"], first[0], y_b, y_j))
@@ -1232,25 +1240,28 @@ class Veneer(object):
             weeps = self._course_weeps(centers, zones)
             f = (d - self.recess) / d
             for gi, ((oa, Xa, Ya, la, ha), (ob, Xb, Yb, lb, hb)) in enumerate(pairs):
-                weep = gi in weeps
                 fa = oa + Xa * la
                 ba = fa - Ya * d
                 bb_ = ob - Yb * d
-                ra = fa if weep else ba + (fa - ba) * f
-                rb = ob if weep else bb_ + (ob - bb_) * f
                 X = G.Vector3d(bb_.X - ba.X, bb_.Y - ba.Y, 0)
                 if X.Length < self.eps * 0.5:
                     continue
                 X.Unitize()
                 Y = G.Vector3d.CrossProduct(Z, X)
-                loc = [((p - ba) * X, (p - ba) * Y) for p in (ba, bb_, rb, ra)]
-                if _area(loc) < 1e-12:
-                    continue
                 h = min(ha, hb)
-                if weep:
-                    out.append(self._part_local(ba, X, Y, loc, h, self.weep_material, "weep"))
-                else:
-                    out.append(self._part_local(ba, X, Y, loc, h, self.mortar, "mortar_head"))
+                todo = [(h, 0.0, self.mortar, "mortar_head", f)]
+                if gi in weeps:
+                    vent = self._vent(h)
+                    todo = [(vent, 0.0, self.weep_material, "weep", 1.0)] + ([(h - vent, vent, self.mortar, "mortar_head", f)] if vent < h else [])
+                for tall, up, material, role, out_to in todo:
+                    ra, rb = ba + (fa - ba) * out_to, bb_ + (ob - bb_) * out_to
+                    loc = [((p - ba) * X, (p - ba) * Y) for p in (ba, bb_, rb, ra)]
+                    if _area(loc) >= 1e-12:
+                        out.append(self._part_local(G.Point3d(ba.X, ba.Y, ba.Z + up), X, Y, loc, tall, material, role))
+
+    def _vent(self, h):
+        """The height of a weep vent in a joint h tall."""
+        return h if h < self.ctx.u(WEEP_H + 0.5) else self.ctx.u(WEEP_H)
 
     def _bed_joint_units(self):
         ctx = self.ctx
