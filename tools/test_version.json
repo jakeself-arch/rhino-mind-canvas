@@ -62,6 +62,7 @@
     {
       "title": "Wall types by height",
       "branch": "claude/wall-zones",
+      "pull": 24,
       "test": "tests/test_zones.py",
       "news": [
         "WZ puts several wall types in one wall by height, like a stone base under siding. Click the height or type it.",
