@@ -59,7 +59,7 @@ In a new, empty model, in the Top view, with **Osnap** and **SmartTrack** on.
 - `curves.py`: samples of a curve (`rows`), tight bends, crossings, `check` (raises in `kinds/wall.make_context`, before a part is replaced;
   a line with only straight pieces never gets there).
 - `cmd/curvetools.py`: the tools; a `Way` has a prompt for every click and `make(points, values)`. `cmd/drawwall.py`: `WallTools` (settings) and
-  `WallLoop` (the loop, Pick, Rhino's commands). A new tool needs a `Tool` and a picture in `eto/toolgrid.py`.
+  `WallLoop` (the loop, Pick, Rhino's commands). A new tool needs a `Tool` and an icon in `design/tokens.json` (and `design_defaults.json`) named in `eto/toolgrid.py`.
 - `viewport/curveband.py`: the wall under the mouse. Both faces come from one set of samples, not from two of Rhino's offsets.
 - `bending.py`: dots and what each does, `carried` (same shape, other ends). `pushing.Bow`: the body drag. `runs.Move` has `slid`, `ends` and
   `curves` for curved walls; `wallnet.apply` writes them. `runs.Wall.follows` is a curved wall that may move.
