@@ -213,12 +213,12 @@ class WallLoop(chain.Loop):
 
     def undo(self):
         """The last wall goes; the curve it was made of comes back."""
-        there = [i for i in self.made]
+        doc, there = self.doc, list(self.made)
         super(WallLoop, self).undo()
         for i in there:
             if i not in self.made and str(i) in self.used:
-                self.doc.Objects.AddCurve(*self.used.pop(str(i)))
-                self.doc.Views.Redraw()
+                docutil.in_model(doc, doc.Objects.AddCurve(*self.used.pop(str(i))))
+                doc.Views.Redraw()
 
     # -- the loop ------------------------------------------------------------------------------------------------------
     def draw(self):

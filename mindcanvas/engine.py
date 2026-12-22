@@ -63,6 +63,7 @@ class BuildResult(object):
         self.joined = []                      # BuildResults of the partners rebuilt with it
         self.skipped = []                     # ids of its windows / doors that could not be placed
         self.lost = []                        # the ones among them that were there before this build
+        self.why = {}                         # what kept one of them out, when it isn't the room
 
     def __repr__(self):
         return "<BuildResult {} parts in {:.2f}s, {} warnings>".format(
@@ -182,6 +183,7 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
                            "missing. Run MCSetup.")
     result = BuildResult(driver_id, ids, warnings, time.time() - t0, partners)
     result.skipped = list(getattr(ctx, "openings_skipped", None) or [])
+    result.why = dict(getattr(ctx, "openings_why", None) or {})
     if result.skipped:
         had = set(o.Attributes.GetUserString(grouping.OPENING_TEXT) for o in was)
         result.lost = [i for i in result.skipped if i in had]
@@ -310,7 +312,7 @@ def add_opening(doc, host_obj, type_name, params=None, point=None, lib=None):
         with _quiet():
             doc.Objects.Delete(op, True)
         build(doc, host_obj.Id, lib)
-        raise ValueError(NO_ROOM)
+        raise ValueError(r.why.get(str(op.Id)) or NO_ROOM)
     return doc.Objects.FindId(op.Id), r
 
 
@@ -361,7 +363,7 @@ def update_opening(doc, op_obj, changes=None, type_name=None, lib=None):
             core.update(doc, op_obj, changes)
     r = build(doc, op_obj.Id, lib, sync=False)
     if r.lost:                                  # a window would be gone from the wall: safe.edit puts it back
-        raise ValueError(NO_ROOM)
+        raise ValueError(next((r.why[i] for i in r.lost if i in r.why), NO_ROOM))
     return r
 
 
