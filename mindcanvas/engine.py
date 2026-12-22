@@ -468,15 +468,34 @@ def update_params(doc, driver_obj, changes, lib=None):
     if own is not None:             # a kind that checks and applies its changes itself (cabinets)
         return own(doc, driver_obj, changes, lib)
     prm = meta.params(driver_obj)
-    old = dict(prm)
     for k, v in changes.items():
         if v is None:
             prm.pop(k, None)
         else:
             prm[k] = v
-    meta.write_driver(doc, driver_obj, meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), prm)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, prm, lib) or r
+    return _become(doc, driver_obj, meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), prm, lib)
+
+
+def _become(doc, driver_obj, kind, assembly_name, params, lib, force=False):
+    """Give a driver these settings and rebuild it. When that fails its old settings go back, and its old parts too if they
+    were replaced already."""
+    did = driver_obj.Id
+    was = (meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), meta.params(driver_obj))
+    builds = BUILDS.get(str(did))
+    meta.write_driver(doc, driver_obj, kind, assembly_name, params)
+    try:
+        r = build(doc, did, lib)
+        return _after_wall_params(doc, driver_obj, was[2], params, lib, force) or r
+    except Exception:
+        d = doc.Objects.FindId(did)
+        if d is not None and not d.IsDeleted:
+            meta.write_driver(doc, d, *was)
+            if BUILDS.get(str(did)) != builds:
+                try:
+                    build(doc, did, lib)
+                except Exception as ex:
+                    print("Mind Canvas: the {} could not be put back ({}); use Undo.".format(str(was[0]).replace("_", " "), ex))
+        raise
 
 
 def _after_wall_params(doc, driver_obj, old, new, lib, force=False):
@@ -506,11 +525,8 @@ def set_assembly(doc, driver_obj, assembly_name, lib=None):
     lib = lib or library.get()
     kind = lib.assembly(assembly_name).get("kind", "wall")
     prm = meta.params(driver_obj)
-    old = dict(prm)
     prm.pop("layers", None)  # a per-wall stack belonged to the old assembly
-    meta.write_driver(doc, driver_obj, kind, assembly_name, prm)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, prm, lib, force=True) or r
+    return _become(doc, driver_obj, kind, assembly_name, prm, lib, force=True)
 
 
 def orphan_parts(doc):
@@ -528,7 +544,4 @@ def rebuild_as(doc, driver_obj, assembly_name, params, lib=None):
     """Give a driver an assembly and a whole set of params in one rebuild (MCMatch)."""
     lib = lib or library.get()
     kind = lib.assembly(assembly_name).get("kind", "wall")
-    old = meta.params(driver_obj)
-    meta.write_driver(doc, driver_obj, kind, assembly_name, params)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, params, lib, force=True) or r
+    return _become(doc, driver_obj, kind, assembly_name, params, lib, force=True)

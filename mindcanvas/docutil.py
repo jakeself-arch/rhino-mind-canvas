@@ -153,14 +153,20 @@ def object_count(doc):
 
 
 # -- blocks ---------------------------------------------------------------
+def find_block(doc, name):
+    """Index of the block the model has under this name, else None."""
+    idef = doc.InstanceDefinitions.Find(name)
+    return None if idef is None or idef.IsDeleted else idef.Index
+
+
 def ensure_block(doc, name, geometries, layer_index, description="Rhino Mind Canvas"):
     """Find or create a block definition. `name` must encode the geometry
     (e.g. "MC Brick 7.625x2.25x3.625") so identical members share a block.
     Definition geometry takes section style, colour and print attributes
     from the instance (FromParent), so the instance's layer decides."""
-    idef = doc.InstanceDefinitions.Find(name)
-    if idef is not None and not idef.IsDeleted:
-        return idef.Index
+    have = find_block(doc, name)
+    if have is not None:
+        return have
     attrs = []
     for _ in geometries:
         a = _DocObjects.ObjectAttributes()
