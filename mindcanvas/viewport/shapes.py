@@ -15,11 +15,13 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
     wall           Height (top, up), Base (bottom, down; the top stays), Flip (click the arrow out
                    of the exterior face); walls of several wall types: every stretch of a line
                    between them (up, down) and every step in it (along the wall)
-    curtain wall   Height, Base
+    curtain wall   Height, Base, Flip (click), both ends, every grid line and transom (viewport/curtain.py)
     window / door  left / right edges (width; the other edge stays), head (height), sill (windows;
                    the head stays), center (slides along the wall)
-    floor          Elevation (up / down)
-    roof           Plate height, Overhang (out of an eave), Pitch (at the ridge / high side)
+    floor          Elevation (up / down), every edge of its outline (viewport/outlines.py)
+    roof           Plate height, Overhang (eaves, ends), Pitch, Turn (click), every edge of its outline
+    stair          Width, Floor to floor, Elevation, both ends, every leg, landings, Side and Way up (click)
+                   (viewport/stairs.py)
     cabinets       Length (the cabinets share it again), Depth, heights, Side (click) (viewport/cabinets.py)
 """
 
@@ -129,7 +131,7 @@ class Shape(object):
         return None
 
 
-# -- walls / curtain walls ----------------------------------------------------------------------
+# -- walls -------------------------------------------------------------------------------------
 def _box(faces, z0, z1, closed_curve):
     """Outline of a vertical assembly: each face polyline at z0 and z1, plus the end faces."""
     out = []
@@ -146,7 +148,7 @@ def _box(faces, z0, z1, closed_curve):
 
 
 def _vertical(shape, doc, curve, faces, z0, height_in, base_in, mid_offset):
-    """Height and Base handles of a wall / curtain wall (z0 = base elevation, model units)."""
+    """Height and Base handles of a wall (z0 = base elevation, model units)."""
     s = units.inch_scale(doc)
     z1 = z0 + height_in * s
     cl = curve.IsClosed
@@ -301,24 +303,6 @@ def _ends(doc, d, info, z, base_in, s):
     return out
 
 
-def _curtain_wall(doc, lib, d):
-    s = units.inch_scale(doc)
-    st = props.settings(lib, d)
-    crv = geo.orient_driver(d.Geometry)
-    if st.get("flip"):
-        crv.Reverse()
-    h_in = units.parse_length(st.get("height", 120))
-    b_in = units.parse_length(st.get("base_offset", 0))
-    z0 = crv.PointAtStart.Z + b_in * s
-    shape = Shape("curtain_wall", d)
-    _vertical(shape, doc, crv, [pts(crv)], z0, h_in, b_in, 0.0)
-    shape.dots = _dots(doc, lib, d, z0, s)
-    shape.lines = [meta.get(d, meta.ASSEMBLY) or "Curtain wall",
-                   "{}, {} high, grid {}".format(props.label(st.get("style", "")), fmt(h_in),
-                                                 fmt(units.parse_length(st.get("spacing", 60))))]
-    return shape
-
-
 # -- windows / doors ----------------------------------------------------------------------------
 class OpeningFrame(object):
     """Where an opening sits in its wall (model units): origin O on the oriented wall curve at the
@@ -429,108 +413,25 @@ def _opening(doc, lib, d):
     return shape
 
 
-# -- floors / roofs -----------------------------------------------------------------------------
-def _centroid(poly2d):
-    n = len(poly2d)
-    a = cx = cy = 0.0
-    for i in range(n):
-        (x0, y0), (x1, y1) = poly2d[i], poly2d[(i + 1) % n]
-        c = x0 * y1 - x1 * y0
-        a += c
-        cx += (x0 + x1) * c
-        cy += (y0 + y1) * c
-    if abs(a) < 1e-12:
-        return sum(p[0] for p in poly2d) / n, sum(p[1] for p in poly2d) / n
-    return cx / (3 * a), cy / (3 * a)
-
-
+# -- curtain walls, floors / roofs, stairs, cabinets: their own modules -----------------------------------------------
 def _floor(doc, lib, d):
-    from ..kinds import floor as floorkind
-    s = units.inch_scale(doc)
-    ctx = floorkind.make_context(doc, lib, d, meta.get(d, meta.ASSEMBLY), meta.params(d))
-    z_top, z_bot = ctx.bands[0].d_ext, ctx.bands[-1].d_int
-    poly = ctx.poly_world
-    base = [closed(poly, z_top), closed(poly, z_bot)]
-    st = props.settings(lib, d)
-    b0 = units.parse_length(st.get("base_offset", 0))
-    shape = Shape("floor", d)
-    shape.outline = base
-    cx, cy = _centroid(poly)
-
-    def elev(tt, fine):
-        dz = snap(tt / s, length_step(fine))
-        nb = round(b0 + dz, 4)
-        return Drag({"base_offset": nb}, lifted(base, dz * s),
-                    "Elevation {}  (top {})".format(fmt(nb), fmt(z_top / s + dz)))
-
-    shape.handles.append(Handle("elevation", "Elevation", G.Point3d(cx, cy, z_top), G.Vector3d.ZAxis, elev))
-    shape.lines = [meta.get(d, meta.ASSEMBLY) or "Floor",
-                   "top at {}, {} deep".format(fmt(z_top / s), fmt((z_top - z_bot) / s))]
-    return shape
+    from . import outlines
+    return outlines.floor(doc, lib, d)
 
 
 def _roof(doc, lib, d):
-    from ..kinds import roof as roofkind
-    s = units.inch_scale(doc)
-    ctx = roofkind.make_context(doc, lib, d, meta.get(d, meta.ASSEMBLY), meta.params(d))
-    st = ctx.st
-    zp = ctx.base_z
-    f = ctx.faces[0]
-    px0, py0, px1, py1 = f.plate_bbox
-    bx0 = f.bbox[0]
-    ym = 0.5 * (py0 + py1)
-    fw = f.frame.world
-    plate = [closed(ctx.poly_world, zp)]
-    shape_name = st.get("shape", "flat")
-    pitch = float(st.get("pitch") or 0.0)
-    over = units.parse_length(st.get("overhang", 0))
-    b0 = units.parse_length(meta.params(d).get("base_offset", 0))
-    sloped = shape_name != "flat" and pitch > 0
-    xr = (f.v_ridge if f.v_ridge is not None else px1)
-    run = max(xr - px0, 1e-6)
-    gable = f.v_ridge is not None
+    from . import outlines
+    return outlines.roof(doc, lib, d)
 
-    def profile(z_plate, p):
-        """The roof's section at the ends and the middle of its ridge direction (+ the ridge line)."""
-        if p <= 0:
-            return []
-        zr = z_plate + p / 12.0 * run
-        out = []
-        for y in (py0, ym, py1):
-            line = [fw(px0, y, z_plate), fw(xr, y, zr)]
-            if gable:
-                line.append(fw(2 * xr - px0, y, z_plate))
-            out.append(line)
-        out.append([fw(xr, py0, zr), fw(xr, py1, zr)])
-        return out
 
-    shape = Shape("roof", d)
-    shape.outline = plate + (profile(zp, pitch) if sloped else [])
+def _curtain_wall(doc, lib, d):
+    from . import curtain
+    return curtain.shape(doc, lib, d)
 
-    def plate_at(tt, fine):
-        dz = snap(tt / s, length_step(fine))
-        nb = round(b0 + dz, 4)
-        return Drag({"base_offset": nb}, lifted(plate, dz * s) + (profile(zp + dz * s, pitch) if sloped else []),
-                    "Plate height {}".format(fmt(nb)))
 
-    def overhang_at(tt, fine):
-        no = max(round(snap(over + tt / s, length_step(fine)), 4), 0.0)
-        x = px0 - no * s
-        line = [fw(x, py0, zp), fw(x, py1, zp)]
-        return Drag({"overhang": no}, [line, [fw(px0, ym, zp), fw(x, ym, zp)]], "Overhang " + fmt(no))
-
-    def pitch_at(tt, fine):
-        rise = pitch / 12.0 * run + tt
-        p = max(snap(12.0 * rise / run, PITCH_FINE if fine else PITCH_STEP), PITCH_STEP)
-        return Drag({"pitch": round(p, 4)}, profile(zp, p), "Pitch {:g} in 12".format(p))
-
-    shape.handles.append(Handle("plate", "Plate height", fw(px0, ym, zp), G.Vector3d.ZAxis, plate_at))
-    shape.handles.append(Handle("overhang", "Overhang", fw(bx0, ym, zp), -f.frame.x, overhang_at))
-    if sloped:
-        shape.handles.append(Handle("pitch", "Pitch", fw(xr, ym, zp + pitch / 12.0 * run), G.Vector3d.ZAxis, pitch_at))
-    desc = props.label(shape_name) + (", {:g} in 12".format(pitch) if sloped else "")
-    shape.lines = [meta.get(d, meta.ASSEMBLY) or "Roof", "{}, plate {}".format(desc, fmt(b0))]
-    return shape
+def _stair(doc, lib, d):
+    from . import stairs
+    return stairs.shape(doc, lib, d)
 
 
 def _cabinet(doc, lib, d):
@@ -538,7 +439,7 @@ def _cabinet(doc, lib, d):
     return cabinets.shape(doc, lib, d)
 
 
-BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof,
+BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof, "stair": _stair,
             "cabinet": _cabinet}
 
 

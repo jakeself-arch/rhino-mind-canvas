@@ -115,6 +115,19 @@ del made[:]
 fi.script((12, 5), "esc")
 assert drawroof.run() == OK
 assert made[0][1]["base_offset"] == 108 and len(made[0][0]) == 5
+lines = [a[0] for a in drew("DrawPolyline")]
+assert len(lines) > 4 and max(p.Z for l in lines for p in l) > 10, "the planes of the roof under the mouse, not just the outline"
+assert any(" in 12" in str(a[0]) or ":12" in str(a[0]) for a in drew("Draw2dText")), [a[0] for a in drew("Draw2dText")]
+
+# on corners the roof shows from the third one, as high as the last roof
+fi.script("Corners", (60, 0), (80, 0), (80, 12), (60, 12), "enter", "esc")
+assert drawroof.run() == OK
+lines = [a[0] for a in drew("DrawPolyline")]
+assert max(p.Z for l in lines for p in l) > 11 and made[-1][0][0] == (60, 0)
+fi.script("Corners", (60, 0), (80, 0), (100, 0), (100, 0), "undo", "undo", "undo", "undo", "esc")       # all on one line: no roof, no error
+del said[:]
+drawroof.run()
+assert not any("preview" in l for l in said), said
 
 # CW
 del made[:]

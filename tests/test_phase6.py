@@ -80,7 +80,11 @@ def ell(doc, x, y):
 
 
 def roles(doc, drv_id):
-    return Counter(meta.get(o, meta.ROLE) for o in meta.parts_of(doc, drv_id))
+    """How many pieces of each role; an object can hold many (mindcanvas/pieces.py)."""
+    n = Counter()
+    for o in meta.parts_of(doc, drv_id):
+        n[meta.get(o, meta.ROLE)] += int(meta.get(o, meta.EXTRA_PREFIX + "count") or 1)
+    return n
 
 
 def _bad(r):

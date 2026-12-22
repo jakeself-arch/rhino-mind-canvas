@@ -1,25 +1,26 @@
-"""MCStair: turn a curve into a stair (or draw a polyline).
+"""MCStair: draw a stair (cmd/drawstair.py), or, with a curve selected, build one on it.
 
 The curve is the LEFT or RIGHT side of the stair in plan; corners become landings, curved parts
 curved flights. A CLOSED curve (a circle or rounded rectangle around an elevator) makes a stair
-that winds around it: you click where it starts and which way it goes up; Laps = times around.
+that winds around it; Laps = times around.
 Options: Assembly, FloorHeight (floor to floor), Floors (floors climbed: a landing at each floor),
 Laps (closed curves), Width, Elevation (lower floor above the curve), Side (Left / Right: which side
 of the stair the curve is, looking up), MaxRiserInches, LandingsPerFloor (evenly spaced), Draw.
-With one curve you then click the bottom, the side the stair goes and any landing centers (Enter
-skips each step). Risers come from the floor height, treads are fitted to the curve's length."""
+With one curve the stair then follows the mouse: one click sets its bottom and its side (a second
+one the way up, around a closed curve). Risers come from the floor height, treads are fitted to the
+curve's length."""
 
 import scriptcontext
 import Rhino
 
 from .. import ask, engine, library, meta, pathlines, units
 from ..kinds import stair as stairkind
-from . import chain, ui
+from . import drawstair, ui
 
 RI = ask
 G = Rhino.Geometry
 SIDE_OPTIONS = ["Left", "Right"]
-STICKY = "mindcanvas.stair.settings"
+STICKY = drawstair.STICKY
 
 
 def describe(doc, lib, obj):
@@ -47,14 +48,6 @@ def along(curve, p, doc):
     return round(units.to_inches(doc, curve.GetLength(G.Interval(curve.Domain.T0, t))), 4)
 
 
-def pick_bottom(doc, curve):
-    """Open curve: click near the bottom end -> flip (True = up from the curve's end); None = Enter."""
-    p = _get_point("Click near the BOTTOM end of the stair (Enter = the curve's start)")
-    if p is None:
-        return None
-    return p.DistanceTo(curve.PointAtEnd) < p.DistanceTo(curve.PointAtStart)
-
-
 def pick_start(doc, curve):
     """Closed curve: (start inches, flip) from a click where the stair starts and a click a little
     way along in the direction it goes up; None for a skipped step."""
@@ -69,20 +62,6 @@ def pick_start(doc, curve):
     return start, flip
 
 
-def pick_side(doc, curve, flip):
-    """Click on the side the stair goes -> "left" / "right" (which side of the stair the curve is
-    when walking up); None = Enter."""
-    p = _get_point("Click on the side of the curve the stair goes (Enter = the Side option)")
-    if p is None:
-        return None
-    ok, t = curve.ClosestPoint(p)
-    q, tan = curve.PointAt(t), curve.TangentAt(t)
-    if flip:
-        tan = -tan
-    cross = tan.X * (p.Y - q.Y) - tan.Y * (p.X - q.X)
-    return "right" if cross > 0 else "left"     # stair left of travel = the curve is its right side
-
-
 def pick_landings(doc, curve, current=None):
     """Click landing centers on the curve (Enter when done) -> inches along the curve as drawn."""
     out = list(current or [])
@@ -95,6 +74,12 @@ def pick_landings(doc, curve, current=None):
 
 
 def run():
+    from .drawwall import selected_curves
+    return fit() if selected_curves(ui.doc()) else drawstair.run(fit)
+
+
+def fit():
+    """Stairs on curves that are there."""
     doc = ui.doc()
     lib = library.get()
     if not engine.tolerance_ok(doc):
@@ -140,8 +125,7 @@ def run():
             elif oi == i_side:
                 side_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:
-                curves = [c for c in [chain.draw_curve(doc, "side of the stair")] if c is not None]
-                break
+                return drawstair.run(fit)
             continue
         if res == RI.GetResult.Object:
             curves = [go.Object(i).Object() for i in range(go.ObjectCount)]
@@ -176,18 +160,11 @@ def run():
             prm["laps"] = round(opt_laps.CurrentValue, 4)
         if len(curves) == 1 and not meta.is_driver(c):
             doc.Views.Redraw()
-            if crv.IsClosed:
-                start, flip = pick_start(doc, crv)
-                if start is not None:
-                    prm["start"] = start
-            else:
-                flip = pick_bottom(doc, crv)
-            if flip is not None:
-                prm["flip"] = flip
-            side = pick_side(doc, crv, prm.get("flip", False))
-            if side is not None:
-                prm["side"] = side
-            landings = pick_landings(doc, crv)
+            got = drawstair.Placing(doc, lib, crv, name, prm).pick()
+            if got is None:
+                return ui.Result.Cancel
+            prm, more = got
+            landings = pick_landings(doc, crv) if more else None
             if landings:
                 prm["landings"] = landings
         if meta.is_driver(c):

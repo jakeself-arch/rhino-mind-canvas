@@ -47,9 +47,14 @@ def glass_y(S, reference, s):
 
 
 def make_context(doc, lib, driver_obj, assembly_name, params):
+    return context(doc, lib, driver_obj.Geometry, assembly_name, params, driver_obj)
+
+
+def context(doc, lib, drawn, assembly_name, params, driver_obj=None):
+    """The curtain wall on a curve, which need not be in the model yet. driver_obj: whose doors are in it."""
     assembly = lib.assembly(assembly_name)
     tol = doc.ModelAbsoluteTolerance
-    curve = driver_obj.Geometry
+    curve = drawn
     geo.check_horizontal(curve, tol)
     curve = geo.orient_driver(curve)
     if params.get("flip"):
@@ -61,7 +66,8 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     if lod not in LODS:
         raise ValueError("Unknown level of detail '{}'".format(lod))
     ctx = BuildContext(doc, lib, assembly_name, assembly, params, curve, base_z, height, lod)
-    ctx.raw_curve = driver_obj.Geometry.DuplicateCurve()
+    ctx.raw_curve = drawn.DuplicateCurve()
+    ctx.driver_id = None if driver_obj is None else driver_obj.Id
     st = cwsettings.merged(assembly, params)
     S = cwsettings.Dims(lib, st)
     reference = st.get("reference", "glass")
@@ -75,7 +81,7 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     ctx.bands = [LayerBand(0, {"name": "Curtain Wall", "component": KIND, "material": S.mp["material"]},
                            d_ext, d_int)]
     ctx.grid = cwgrid.Grid(ctx, S)
-    ctx.openings = openings.resolve(ctx, driver_obj, place_opening)
+    ctx.openings = [] if driver_obj is None else openings.resolve(ctx, driver_obj, place_opening)
     return ctx
 
 
@@ -100,17 +106,30 @@ def build(ctx):
     return cwbuild.Builder(ctx).run()
 
 
+BATCHES = True          # several at once are one rebuild (props._batches)
+
+
+def update_params(doc, driver, changes, lib=None):
+    from ..curtainwall import edit
+    return edit.update_params(doc, driver, changes, lib)
+
+
+def bays_text(ctx):
+    """4 bays @ 5', 3 rows"""
+    widths = sorted(round(b.c / ctx.s, 2) for b in ctx.grid.bays)
+    n, r = len(widths), len(ctx.grid.rows)
+    size = units.format_inches(widths[0]) if widths[-1] - widths[0] < 0.1 else "{} to {}".format(
+        units.format_inches(widths[0]), units.format_inches(widths[-1]))
+    return "{} bay{} @ {}, {} row{}".format(n, "" if n == 1 else "s", size, r, "" if r == 1 else "s")
+
+
 # -- summaries (MCSchedule) ---------------------------------------------------------------
 def summary(ctx):
     """Panels per infill type with their nominal glass areas (ft2), mullion / transom lengths."""
     s = ctx.s
     g = ctx.grid
     b = cwbuild.Builder(ctx)
-    b.ends = {}
-    for bay in g.bays:
-        b.ends[(bay.index, 0)] = b.bay_end(bay, bay.va, True)
-        b.ends[(bay.index, 1)] = b.bay_end(bay, bay.vb, False)
-    b._openings()
+    b.plan()
     rows = {}
     for bay in g.bays:
         eL, eR = b.ends[(bay.index, 0)], b.ends[(bay.index, 1)]

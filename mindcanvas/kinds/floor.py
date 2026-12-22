@@ -34,6 +34,7 @@ KIND = "floor"
 REFERENCES = ("framing_bottom", "framing_top", "top", "bottom")
 SPANS = ("short", "long")
 LODS = ("schematic", "design", "detail")
+BATCHES = True                          # a setting changed on several of them is one rebuild (props.apply)
 
 DEFAULTS = {
     "base_offset": 0,
@@ -128,6 +129,12 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     from .. import joins
     joins.attach_floor(ctx, driver_obj)
     return ctx
+
+
+def update_params(doc, driver, changes, lib=None):
+    """engine.update_params: checked before anything changes; {"edge": [i, inches]} reshapes it."""
+    from .. import outline
+    return outline.update_params(doc, driver, changes, lib)
 
 
 def build(ctx):

@@ -221,11 +221,13 @@ stack and no components; the kind builds everything itself.
   `setting` (setting block seat). A new joint style = a new section function + an entry in
   `V_STYLE` / `H_STYLE`.
 - **Build** (`build.py`): every bay end gets a `BayEnd` (glass edge u, `struct` / `cover` /
-  `miter` cut lines); horizontals are swept between those lines (trimmed at facets), verticals
+  `miter` cut lines); horizontals run between those lines (`mitered`: made at
+  their true shape from planar faces), verticals
   are extruded plan sections, corners are built in world plan (L tube from two legs + covers
   clipped on the bisector). **Every part is a block instance** whose name is
   `MC CW <role> <dims> #<hash>`; the hash covers every number that shapes it, so identical
-  members share a definition. Parts carry `mc.x.length` (mullions, transoms, caps, plates) and
+  members share a definition. Tubes, panels and panes are objects of their own (`OWN`, `PANES`); the small pieces of a bay
+  or a grid line share one (`mindcanvas/pieces.py`). Parts carry `mc.x.length` (mullions, transoms, caps, plates) and
   `mc.x.area` + `mc.x.panel` + `mc.x.cell` on the first lite of each panel.
 - **Openings** in a curtain wall: `kinds.curtainwall.place_opening` snaps an opening to the bay
   nearest its station; `Builder._openings` sizes it to the bay's clear width, adds a head transom
@@ -237,6 +239,10 @@ stack and no components; the kind builds everything itself.
   bays, rows) feeds `schedule.curtain_walls`.
 - Drawing: `drawing.sectioncut.wall_frame` works for any kind with bands (a curtain wall uses the
   bay chord under the point); `sectioncut.make_plan` makes a horizontal cut for plan details.
+- **Drawing and dragging**: `context(doc, lib, curve, name, params)` plans a wall on any curve and `curtainwall/lines.py` is
+  that wall as polylines (1 to 2 ms), so what shows is what gets built. `viewport/curtain.py` has the handles and the band
+  while drawing; `curtainwall/edit.py` moves a grid line, a transom or an end and keeps doors in their bays. Tests:
+  `python tests/offline/test_curtain_edit.py`.
 
 ## Floors and roofs
 Kinds `floor` (`kinds/floor.py`, code in `mindcanvas/floors/`) and `roof` (`kinds/roof.py`, code
@@ -284,6 +290,15 @@ face of the rim, for roofs the plate line (outside face of the wall framing). Sh
   (floors: along the joists; roofs: along the slope of the face under the point).
 - **Joins** (Phase 7, below): floors get per-edge `ctx.join_insets`, roofs their `wall_depth` /
   `wall_ext` / `wall_int` from the walls along their boundary; `base_offset` is still set by hand.
+- **Pieces** (`mindcanvas/pieces.py`): `Kit.add(name, make, ...)` looks a block up by its name before it builds it, puts small
+  pieces of a group in one object (`mc.x.count`, `mc.x.members` for the cut list) and names a piece that can't be built.
+- **Drawing and dragging**: `outline.py` moves an edge of the outline and finds what it lines up with; `roofs/lines.py` is a
+  roof as lines, before it exists too (`of_style`); handles in `viewport/outlines.py`. Tests: `test_outline.py`,
+  `test_pieces.py`.
+- **Changes** to floors, roofs, stairs and curtain walls go through `commit.py`: worked out before the model is touched, and
+  put back when building fails. A kind joins in with its own `update_params`.
+- **Records**: `python tests/offline/test_assemblies.py` holds 99 floors, roofs, curtain walls and stairs to what they are
+  made of (`tests/offline/golden`); `tests/test_older_tools.py` does the same in Rhino.
 
 ## Joins (Phase 7)
 `mindcanvas/joins/`: `plan.py` (pure 2D rules, no Rhino: testable anywhere), `find.py` (detection
@@ -535,6 +550,12 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
   side, flip; palette tab + `tiles._stair` (a flight in section per style); an assembly layer group
   `MC Assemblies::Stairs` (a curve put on it becomes a stair with default settings); alias `ST`;
   MCStair builds `ui.current_assembly` (no dialog).
+- **Drawing and dragging**: `kinds.stair.context(doc, lib, curve, name, params)` plans a stair on any curve, in the model or
+  not, and `kinds.stair.lines(ctx)` is that stair as polylines (`stairs/lines.py`, under 1 ms), so what shows is what gets built.
+  `cmd/drawstair.py` draws stairs one after the other (MCStair with nothing selected) and places one on a curve
+  (`Placing`: the mouse gives bottom, side and way up). Handles: `viewport/stairs.py`. The line itself changes through
+  `stairs/path.py` (`{"reach": [end, inches]}`, `{"leg": [i, inches]}`), committed by `commit.py`: a change that can't be
+  built leaves the stair as it was. Tests: `python tests/offline/test_stair_edit.py`.
 - `section_frame` cuts along the walking direction (MCSectionCut). Tests: `python
   tests/offline/test_stair_plan.py` (layout, floor / curved landings, wraps, every mesh closed, the
   pushed-out cuts cover the curves), `tests/test_stair.py` in Rhino (captures `stairs`,

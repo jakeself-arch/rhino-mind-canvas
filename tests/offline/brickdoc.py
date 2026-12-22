@@ -88,6 +88,10 @@ class Arc(object):
         self.a0, self.turn = self.ang(self.GetLength()), -self.turn
         return True
 
+    def ChangeClosedCurveSeam(self, s):
+        self.a0 = self.ang(s)
+        return True
+
     def Trim(self, a, b=None):
         if b is None:
             a, b = a.T0, a.T1

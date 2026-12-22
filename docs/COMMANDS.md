@@ -20,7 +20,7 @@ length or name to type, *button* a button.
 | MCOpening | OP | Type styles, Width, Height and Sill boxes, Swing In \| Out, Hinge Left \| Right, Head course None \| Soldier \| Sailor, [ ] Snap heads to the brick coursing |
 | MCDrawFloor | FL | Style styles, Area Room \| Building, *Pick corners*, *From curves* |
 | MCDrawRoof | RF | the same as MCDrawFloor |
-| MCStair | ST | Style styles, Floor height, Floors, Laps, Width, Elevation, Highest riser and Landings per floor boxes, The curve is its Left \| Right, *Draw one* |
+| MCStair | ST | Style styles, Floor height, Width, Floors, Landings per floor, Elevation and Highest riser boxes, The line is its Left \| Right, *Arc next*, *Close the loop*, *From a curve* (adds a Laps box and [ ] Click landings after this) |
 | MCCabinet | CB | Run list, Style styles, Above the counter list, Widest cabinet and Equal cabinets boxes, Dimensions choice, [ ] On the other side of the line, *From lines* |
 | MCWallMass | WM | Style styles, A solid is choice, *Read others this way*, *Flip some*, *Give walls a mass*, [ ] Show the masses |
 | MCOpeningMass | OM | Type styles, the sizes of MCOpening, *Give openings a mass*, [ ] Show the masses |

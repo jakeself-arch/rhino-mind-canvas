@@ -110,9 +110,13 @@ def landing_positions(curve, params, s, laps):
 
 
 def make_context(doc, lib, driver_obj, assembly_name, params):
+    return context(doc, lib, driver_obj.Geometry, assembly_name, params)
+
+
+def context(doc, lib, drawn, assembly_name, params):
+    """The stair on a curve, which need not be in the model yet (the preview while it is drawn)."""
     assembly = lib.assembly(assembly_name)
     tol = doc.ModelAbsoluteTolerance
-    drawn = driver_obj.Geometry
     if not isinstance(drawn, G.Curve):
         raise geo.GeometryError("A stair is driven by a curve.")
     geo.check_horizontal(drawn, tol)
@@ -152,11 +156,36 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     return ctx
 
 
+def plates(ctx):
+    """[(first cut, last cut, bottoms)] of the solids: one, or one per tread of an open stair."""
+    st = ctx.settings
+    return ctx.layout.pieces(st["style"], units.parse_length(st["waist"]),
+                             None if st["landing"] is None else units.parse_length(st["landing"]),
+                             units.parse_length(st["tread_thickness"]))
+
+
+def lines(ctx):
+    """The stair as polylines, for the previews."""
+    from ..stairs import lines as slines
+    return slines.of(ctx, plates(ctx))
+
+
+def turned(params):
+    """The changes that make a stair go up the other way and stay where it is: its curve is on its other side then."""
+    return {"flip": not params.get("flip"), "side": "right" if params.get("side", "left") == "left" else "left"}
+
+
+BATCHES = True          # several at once are one rebuild (props._batches)
+
+
+def update_params(doc, driver, changes, lib=None):
+    from ..stairs import path
+    return path.update_params(doc, driver, changes, lib)
+
+
 def build(ctx):
     st, lay = ctx.settings, ctx.layout
-    pieces = lay.pieces(st["style"], units.parse_length(st["waist"]),
-                        None if st["landing"] is None else units.parse_length(st["landing"]),
-                        units.parse_length(st["tread_thickness"]))
+    pieces = plates(ctx)
     role = "tread" if st["style"] == "open" else "stair"
     bands = None
     if ctx.curved:
@@ -226,8 +255,8 @@ def summary_extra(lay):
             "tread": [round(f.depth, 4) for f in lay.flights], "landings": lay.landing_runs}
 
 
-def describe(ctx):
-    """One line for the command line: 18 risers @ 6-11/16", 16 treads @ 11", 1 landing, ..."""
+def steps(ctx):
+    """18 risers @ 6-11/16", 16 treads @ 11", 1 landing"""
     lay = ctx.layout
     fl = lay.flights
     treads = sum(f.treads for f in fl)
@@ -244,7 +273,13 @@ def describe(ctx):
         txt += ", {} landing{}".format(nl, "" if nl == 1 else "s")
     if getattr(ctx, "closed", False):
         txt += ", {:g} lap{}".format(ctx.laps, "" if abs(ctx.laps - 1) < 1e-9 else "s")
-    return txt + ", width {}, run {}".format(units.format_inches(lay.width), units.format_inches(lay.run))
+    return txt
+
+
+def describe(ctx):
+    """One line for the command line."""
+    lay = ctx.layout
+    return steps(ctx) + ", width {}, run {}".format(units.format_inches(lay.width), units.format_inches(lay.run))
 
 
 def section_frame(ctx, point):

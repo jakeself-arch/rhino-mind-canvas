@@ -1,6 +1,6 @@
-"""MCDrawCurtain (CW): draw curtain walls with the active style, one after the other, until Esc. Options while
-drawing: Style, Height, Spacing, Flip, Arc, Close, Undo. With curves selected it turns them into curtain walls
-instead (MCCurtainWall)."""
+"""MCDrawCurtain (CW): draw curtain walls with the active style, one after the other, until Esc. The whole grid shows under
+the mouse, with its bays counted. Options while drawing: Style, Height, Spacing, Flip, Arc, Close, Undo. With curves
+selected it turns them into curtain walls instead (MCCurtainWall)."""
 
 from .. import ask, library, units
 from ..kinds import curtainwall as cwkind
@@ -57,8 +57,8 @@ class CurtainSettings(object):
         return p
 
     def band(self):
-        from ..viewport import ghost
-        return ghost.WallBand(self.doc, self.lib, self.name, self.params())
+        from ..viewport import curtain
+        return curtain.Band(self.doc, self.lib, self.name, self.params())
 
     def remember(self):
         pass
