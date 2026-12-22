@@ -10,15 +10,16 @@
 import Rhino
 import scriptcontext
 
-from .. import units
+from .. import ask, units
 from ..sheets import levels as lv
 from ..sheets import refresh, setup, store, watch
 from ..sheets.model import Drawing
 from . import sheetui, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 WHAT = ["Section", "Interior", "Detail", "Elevation", "Plan", "Roof", "Schedule", "FromCut"]
+LABELS = ["Section", "Interior elevation", "Detail", "Exterior elevation", "Plan", "Roof plan", "Schedule", "From a section cut"]
 STICKY = "mindcanvas.adddrawing"
 
 
@@ -28,10 +29,11 @@ def run():
     last = scriptcontext.sticky.get(STICKY, "Section")
     go.SetCommandPrompt("Drawing to add <{}>".format(last))
     go.AcceptNothing(True)
-    idx = [ui._idx(go.AddOption(w)) for w in WHAT]
+    ui.add_option_list(go, "What", WHAT, WHAT.index(last) if last in WHAT else 0, labels=LABELS, look="rows")
+    go.EnterText("Add this one")
     r = go.Get()
     if r == RI.GetResult.Option:
-        what = WHAT[idx.index(go.OptionIndex())]
+        what = WHAT[go.Option().CurrentListOptionIndex]
     elif r == RI.GetResult.Nothing:
         what = last
     else:
@@ -86,7 +88,7 @@ def _line(doc, what, book, facts):
     gp = RI.Custom.GetPoint()
     gp.SetCommandPrompt("Click the side it looks to")
     if interior:
-        ui.add_option_double(gp, "DepthFeet", depth)
+        ui.add_option_double(gp, "DepthFeet", depth, label="How deep it looks")
     while True:
         r = gp.Get()
         if r == RI.GetResult.Option:
@@ -129,11 +131,11 @@ def _missing(doc, what, book, facts):
         return lv.roof_plan(facts.box)
     if what == "Elevation":
         names = [lv.SIDES[k][0] for k in lv.SIDE_ORDER]
-        pick = ui.pick_from_list("Mind Canvas - Elevation", "Side of the house (north is +Y)", names)
+        pick = ui.pick_from_list("Mind Canvas - Elevation", "Which side of the house (north is +Y)", names)
         return lv.side(lv.SIDE_ORDER[names.index(pick)], facts.levels[0].z) if pick else None
     if what == "Plan":
         names = [L.name for L in facts.levels]
-        pick = ui.pick_from_list("Mind Canvas - Plan", "Level", names) if len(names) > 1 else names[0]
+        pick = ui.pick_from_list("Mind Canvas - Plan", "Which level", names) if len(names) > 1 else names[0]
         if not pick:
             return None
         h = sheetui.ask_text("Cut height above the floor", units.format_inches(store.settings(doc)["plan_cut"]))
@@ -145,7 +147,7 @@ def _missing(doc, what, book, facts):
             names = ["Sheet index"] + [k.title for k in ks]
         else:
             names = [k.title for k in ks]
-        pick = ui.pick_from_list("Mind Canvas - Schedule", "Schedule to add", names)
+        pick = ui.pick_from_list("Mind Canvas - Schedule", "Which schedule to add", names)
         if not pick:
             return None
         key = "index" if pick == "Sheet index" else next(k.key for k in ks if k.title == pick)
@@ -155,5 +157,5 @@ def _missing(doc, what, book, facts):
         n = o.Attributes.GetUserString("mc.section")
         if n and n not in names and abs(o.ClippingPlaneGeometry.Plane.Normal.Z) < 0.01:
             names.append(n)
-    pick = ui.pick_from_list("Mind Canvas - Section", "Cut to draw", sorted(names))
+    pick = ui.pick_from_list("Mind Canvas - Section", "Which cut to draw", sorted(names))
     return Drawing(kind="section", title=pick.replace(" - ", " "), source={"type": "clip", "name": pick}) if pick else None

@@ -1,12 +1,11 @@
 """MCRenumber: number the sheets in the order of their layout tabs, each series for itself (A-101, A-102 ... A-201).
 Callouts, titles, title blocks and the sheet index follow. Style changes the way numbers are written."""
 
-import Rhino
-
 from ..sheets import edit, numbering, store
+from .. import ask
 from . import sheetui, ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():
@@ -26,7 +25,8 @@ def run():
         go.AcceptNothing(True)
         go.SetCommandPrompt("Press Enter to renumber: {}".format(", ".join(diff[:6]) + (" ..." if len(diff) > 6 else "")) if diff
                             else "The sheets are numbered in the order of their tabs")
-        ui.add_option_list(go, "Style", [n for n, _ in sheetui.NUMBERS], now.index(style))
+        ui.add_option_list(go, "Style", [n for n, _ in sheetui.NUMBERS], now.index(style), label="Numbers like", labels=now)
+        go.EnterText("Renumber" if diff else "Done")
         r = go.Get()
         if r == RI.GetResult.Option:
             style = now[go.Option().CurrentListOptionIndex]

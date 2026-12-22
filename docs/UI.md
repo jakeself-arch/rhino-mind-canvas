@@ -14,6 +14,9 @@ table, and what it changes goes through the same engine calls as the MC commands
 | `timing.py` | The timing log (MCTiming) |
 | `viewport/` | Handles, dimensions and previews drawn in the view |
 | `rooms.py` | Rooms and building outlines from the walls, for floors and roofs |
+| `ask.py`, `eto/toolcard.py` | What a running command asks for: its settings show in the panel, the command line lists none ([COMMANDS.md](COMMANDS.md)) |
+| `cmd/liveedit.py` | The loop of the commands that change what is selected: each change shows at once |
+| `eto/commandlist.py` | The Commands tab: every command, its key and what it does |
 | `launch.py`, `shell.py` | Starting and stopping tools; turning the UI on and off, models opening and closing |
 | `cmd/chain.py`, `cmd/drawarea.py` | Drawing lines and areas in tools that stay on |
 | `snaps.py`, `cmd/snapping.py` | Where a click goes: walls, points before, in line ([SNAPPING.md](SNAPPING.md)) |
@@ -48,6 +51,27 @@ its style; `cmd/chain.Loop` does the rest (previews, undo, a build that fails).
 
 Buttons are drawn with `kit.face(graphics, x, y, w, h, "control.button.hover")`: the design guide's fading face, painted once per
 state, size and screen scale and then reused.
+
+## Settings of a command
+
+A command takes `ask` where it would take `Rhino.Input`, and the rest reads as before:
+
+```python
+from .. import ask
+from . import ui
+
+RI = ask
+gp = RI.Custom.GetPoint()
+height = RI.Custom.OptionDouble(9.0)
+ui.add_option_double(gp, "Height", height, label="Height")         # a box in the panel
+i_flip = gp.AddOption("Flip", label="Flip it")                      # a button
+if gp.Get() == RI.GetResult.Option: ...                             # height.CurrentValue is the new one, gp.OptionIndex() the button
+i = ask.pick("Which view", names)                                  # a list with every choice in view, instead of a dialog
+```
+
+- Never `Rhino.Input` options, `ShowListBox` or `GetString` in `cmd/`: `tests/offline/test_ask.py` looks for them.
+- A new command goes into `uicommands.COMMANDS`, one of its `GROUPS`, and [COMMANDS.md](COMMANDS.md).
+- Labels are short: a panel is 300 wide. `tests/offline/fakepanel.py` refuses longer ones.
 
 ## Rules
 

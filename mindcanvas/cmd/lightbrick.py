@@ -3,12 +3,11 @@ step; a wall whose bricks can't be made keeps the ones it has."""
 
 import time
 
-import Rhino
 
-from .. import brickswap, library, meta
+from .. import ask, brickswap, library, meta
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def _pick(doc):

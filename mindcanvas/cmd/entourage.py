@@ -10,13 +10,12 @@ selected figures) and Capture (curves drawn in a Front-like view -> a new librar
 import random
 
 import scriptcontext
-import Rhino
 
-from .. import capture, library
+from .. import ask, capture, library
 from ..entourage import place
 from . import profilecapture, ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.entourage.settings"
 
 
@@ -94,19 +93,18 @@ def run():
     while True:
         gp.SetCommandPrompt("Place '{}' (Enter to finish)".format(current))
         gp.ClearCommandOptions()
-        i_type = ui._idx(gp.AddOption("Type"))
-        ui.add_option_double(gp, "HeightInches", o_h)
-        ui.add_option_toggle(gp, "Random", o_rand)
+        i_type = ui.add_option_list(gp, "Type", names, names.index(current), label="Figure", labels=[n.replace("Entourage - ", "") for n in names])
+        ui.add_option_double(gp, "HeightInches", o_h, label="Height (0 = its own)")
+        ui.add_option_toggle(gp, "Random", o_rand, label="Each one a little different")
         ui.add_option_toggle(gp, "Mirror", o_mirror)
-        i_face = ui._idx(gp.AddOption("FaceView"))
-        i_seed = ui._idx(gp.AddOption("Reseed"))
-        i_cap = ui._idx(gp.AddOption("Capture"))
+        i_face = gp.AddOption("FaceView", label="Turn to the view")
+        i_seed = gp.AddOption("Reseed", label="Vary some")
+        i_cap = gp.AddOption("Capture", label="New from curves")
         res = gp.Get()
         if res == RI.GetResult.Option:
             idx = gp.OptionIndex()
             if idx == i_type:
-                pick = ui.pick_from_list("Mind Canvas - Entourage", "Figure", names, current)
-                current = pick or current
+                current = names[gp.Option().CurrentListOptionIndex]
             elif idx == i_face:
                 face_view()
             elif idx == i_seed:

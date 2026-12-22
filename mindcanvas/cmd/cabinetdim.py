@@ -3,15 +3,13 @@ Elevation, Both. They are ordinary Rhino dimensions in the model's current dimen
 the cabinets, and they follow every change of the run. Without the option the command switches
 plan and elevation dimensions on, or off when they are on."""
 
-import Rhino
-
-from .. import library, meta
+from .. import ask, library, meta
 from ..cabinets import catalog as cat
 from ..cabinets import edit
 from . import ui
 from .cabinet import DIM_OPTIONS
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():
@@ -26,10 +24,11 @@ def run():
     go = RI.Custom.GetOption()
     go.SetCommandPrompt("Cabinet dimensions (Enter = {})".format(DIM_OPTIONS[cat.DIMS.index(want)]))
     go.AcceptNothing(True)
-    index = [go.AddOption(o) for o in DIM_OPTIONS]
+    go.EnterText({"both": "Show both", "none": "Turn them off"}[want])
+    ui.add_option_list(go, "Dimensions", DIM_OPTIONS, None, look="rows")
     res = go.Get()
     if res == RI.GetResult.Option:
-        want = cat.DIMS[index.index(go.OptionIndex())]
+        want = cat.DIMS[go.Option().CurrentListOptionIndex]
     elif res != RI.GetResult.Nothing:
         return ui.Result.Cancel
     n = 0

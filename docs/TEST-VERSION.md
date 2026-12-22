@@ -4,6 +4,7 @@ One version with the new toolbar and panel, wall types by height, cabinets, sidi
 Its first run in Rhino on Dec 21 found faults, and they are fixed from 0.2.0-test.10 on. Updating, going back and
 `MCTest` passed there with 0.2.0-test.11. Wall types by height, snapping,
 windows and doors that select and drag on their own, and settings in the panel came after that and are new to Rhino. Steps that need a hand on the mouse are still untried.
+Every option named below is a setting in the panel while the command runs, with these names or plainer ones ([the list](COMMANDS.md)).
 If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
 
 ## Install
@@ -26,8 +27,8 @@ A command shows its settings in the panel while it runs. Rhino's command line ke
 
 5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles, named views and
    six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Ctrl+Y brings back everything but the sheets, and `RS` puts those back.
-   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more and, in the panel, set the ceilings
-   to 12' and the floor trusses to 24", then **Done**: Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
+   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more, press **12' ceilings** in the panel, pick the
+   24" floor and press **Done**: Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
    **Snapping**, with Osnap and SmartTrack on: a small mark jumps to corners and faces of the walls that are there and to the points you clicked before. A

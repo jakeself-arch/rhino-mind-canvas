@@ -10,12 +10,12 @@ import math
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import ask, engine, library, meta, units
 from ..kinds import floor as floorkind
 from . import chain, ui
 from .wall import LOD_OPTIONS
 
-RI = Rhino.Input
+RI = ask
 SPAN_OPTIONS = ["Short", "Long", "Edge"]
 SYSTEM_OPTIONS = ["Keep", "Wood", "Metal"]
 STICKY = "mindcanvas.floor.settings"
@@ -75,7 +75,7 @@ def run():
     if not names:
         ui.say("No floor assemblies in library/assemblies.")
         return ui.Result.Cancel
-    name = ui.current_assembly(lib, floorkind.KIND, doc)   # Assembly option changes it; no dialog
+    name = ui.current_assembly(lib, floorkind.KIND, doc)
     st = scriptcontext.sticky.get(STICKY, {})
     opt_el = ui.length_option(float(st.get("base_offset", 0.0)), doc)
     span_i = SPAN_OPTIONS.index(st.get("span", "Short")) if st.get("span") in SPAN_OPTIONS else 0
@@ -90,18 +90,17 @@ def run():
     while True:
         go.SetCommandPrompt("Select closed floor boundaries [{}]".format(name))
         go.ClearCommandOptions()
-        i_asm = go.AddOption("Assembly")
+        i_asm = ui.add_option_style(go, lib, floorkind.KIND, name)
         ui.add_option_double(go, "Elevation", opt_el)
         i_span = ui.add_option_list(go, "Span", SPAN_OPTIONS, span_i)
-        i_sys = ui.add_option_list(go, "System", SYSTEM_OPTIONS, sys_i)
+        i_sys = ui.add_option_list(go, "System", SYSTEM_OPTIONS, sys_i, label="Framing", labels=["As the style", "Wood", "Metal"])
         i_lod = ui.add_option_list(go, "Detail", LOD_OPTIONS, lod_i)
-        i_draw = go.AddOption("Draw")
+        i_draw = go.AddOption("Draw", label="Draw one")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                picked = ui.pick_assembly(lib, floorkind.KIND, "Mind Canvas - Floor")
-                name = picked or name
+                name = ui.style_option(go, lib, floorkind.KIND)
             elif oi == i_span:
                 span_i = go.Option().CurrentListOptionIndex
             elif oi == i_sys:

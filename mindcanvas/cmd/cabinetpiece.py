@@ -11,18 +11,18 @@ Width with Do = Type: 0 = the type's usual width. The run shows as it will be be
 command stays on until Enter or Esc. Its Undo option takes back one click; Rhino's Undo afterwards
 takes back everything the command did."""
 
-import Rhino
 import scriptcontext
 
-from .. import library, units
+from .. import ask, library, units
 from ..cabinets import catalog as cat
 from ..cabinets import edit, layout, pieces
 from ..viewport import cabinets as view
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.cabinetpiece.settings"
 DO = ["Type", "Width", "Hold", "Clear", "Equalize"]
+DO_LABELS = ["Changes what it is", "Sets its width", "Holds it in place", "Makes it equal again", "Makes the run equal"]
 KEYS = [t.key for t in cat.TYPES]
 OPTIONS = [cat.option(k) for k in KEYS]
 
@@ -68,10 +68,9 @@ class State(object):
 
 def ask_width(unit):
     """The typed width, "equal", or None (Esc)."""
-    rc, txt = RI.RhinoGet.GetString("Width of this cabinet (Enter = equal)", True, layout.fmt(unit.width) if not unit.equal else "")
-    if rc not in (ui.Result.Success, ui.Result.Nothing):
+    txt = ask.text("Width of this cabinet (empty = equal)", layout.fmt(unit.width) if not unit.equal else "")
+    if txt is None:
         return None
-    txt = (txt or "").strip()
     return txt if txt and txt.lower() not in ("equal", "=") else "equal"
 
 
@@ -89,13 +88,13 @@ def run():
         gp.SetCommandPrompt("Click a cabinet (Enter to finish)")
         gp.AcceptNothing(True)
         gp.PermitObjectSnap(False)
-        i_do = ui.add_option_list(gp, "Do", DO, DO.index(st.do))
+        i_do = ui.add_option_list(gp, "Do", DO, DO.index(st.do), label="A click", labels=DO_LABELS)
         i_type = i_w = -1
         opt_w = ui.length_option(st.width, doc)
         if st.do == "Type":
-            i_type = ui.add_option_list(gp, "Type", OPTIONS, KEYS.index(st.key))
-            i_w = ui.add_option_double(gp, "Width", opt_w)
-        i_undo = gp.AddOption("Undo") if done else -1
+            i_type = ui.add_option_list(gp, "Type", OPTIONS, KEYS.index(st.key), label="It becomes")
+            i_w = ui.add_option_double(gp, "Width", opt_w, label="Width (0 = its usual)")
+        gp.AcceptUndo(bool(done))
         gp.MouseMove += ghost.on_mouse_move
         gp.DynamicDraw += ghost.on_draw
         res = gp.Get()
@@ -111,15 +110,16 @@ def run():
                     st.width = w
                 else:
                     ui.say("A width is between 1\" and 20', or 0 for the usual one.")
-            elif oi == i_undo:
-                did, old = done.pop()
-                try:
-                    edit.commit(doc, lib, doc.Objects.FindId(did), old)
-                except Exception as ex:
-                    ui.say("Mind Canvas: {}".format(ex))
-                ghost.reload()
-                doc.Views.Redraw()
             st.save()
+            continue
+        if res == RI.GetResult.Undo:
+            did, old = done.pop()
+            try:
+                edit.commit(doc, lib, doc.Objects.FindId(did), old)
+            except Exception as ex:
+                ui.say("Mind Canvas: {}".format(ex))
+            ghost.reload()
+            doc.Views.Redraw()
             continue
         if res != RI.GetResult.Point:
             break

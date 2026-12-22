@@ -5,15 +5,12 @@ import Rhino
 import scriptcontext
 
 from ..sheets import layouts, numbering, refresh, setup, store, watch
+from .. import ask
 from . import sheetui, ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.sheets.settings"
 PARTS = [("Cover", "cover"), ("Plans", "plans"), ("Elevations", "elevations"), ("Sections", "sections"), ("Schedules", "schedules")]
-
-
-def _size_option(name):
-    return name.replace(" ", "_")
 
 
 def run():
@@ -31,14 +28,21 @@ def run():
         n = len([p for p in book.pages if p.sheet.number])
         go.SetCommandPrompt("Press Enter to {} ({}, {})".format("add what is missing to the {} sheets".format(n) if n else "make the sheets",
                                                                 st["size"], st["numbers"]))
-        i_size = ui.add_option_list(go, "Size", [_size_option(s) for s in sizes], sizes.index(st["size"]) if st["size"] in sizes else 0)
+        go.EnterText("Add what is missing" if n else "Make the sheets")
+        i_size = ui.add_option_list(go, "Size", sizes, sizes.index(st["size"]) if st["size"] in sizes else 0, label="Sheet size", labels=sizes)
         now = [v for _, v in sheetui.NUMBERS]
-        i_num = ui.add_option_list(go, "Numbers", styles, now.index(st["numbers"]) if st["numbers"] in now else 0)
+        i_num = ui.add_option_list(go, "Numbers", styles, now.index(st["numbers"]) if st["numbers"] in now else 0, label="Numbers like", labels=now)
         for label, k in PARTS:
             ui.add_option_toggle(go, label, on[k])
-        i_block = ui._idx(go.AddOption("TitleBlock"))
-        i_proj = ui._idx(go.AddOption("Project"))
-        i_all = ui._idx(go.AddOption("RemovedOnesToo", "Yes" if again else "No")) if n else -1
+        i_all = ui.add_option_toggle(go, "RemovedOnesToo", RI.Custom.OptionToggle(again, "No", "Yes"), label="Make removed ones again") if n else -1
+        blocks, block = _blocks(doc), st.get("block") or ""
+        if block and block not in blocks:
+            blocks.append(block)
+        i_block = ui.add_option_list(go, "TitleBlock", ["Plain"] + blocks, blocks.index(block) + 1 if block else 0, label="Title block",
+                                     labels=["Plain"] + blocks)
+        now_project = store.project(doc)
+        i_proj = dict((ui.add_option_text(go, "Project" + "".join(c for c in key if c.isalnum()), now_project[key], label=key), key) for key in store.PROJECT)
+        i_file = go.AddOption("BlockFile", label="Title block from a file")
         res = go.Get()
         if res == RI.GetResult.Option:
             i = go.OptionIndex()
@@ -46,13 +50,17 @@ def run():
                 st = store.save_settings(doc, size=sizes[go.Option().CurrentListOptionIndex])
             elif i == i_num:
                 st = store.save_settings(doc, numbers=now[go.Option().CurrentListOptionIndex])
-            elif i == i_block:
-                _title_block(doc, book)
+            elif i in (i_block, i_file):
+                k = go.Option().CurrentListOptionIndex
+                name = _block_file(doc) if i == i_file else ([""] + blocks)[k]
+                if name is not None:
+                    _title_block(doc, name, book)
                 st = store.settings(doc)
-            elif i == i_proj:
-                _project(doc)
+            elif i in i_proj:
+                store.set_project(doc, i_proj[i], ui.option_text(go))
+                doc.Views.Redraw()
             elif i == i_all:
-                again = not again
+                again = bool(go.Value())
             continue
         if res != RI.GetResult.Nothing:
             return ui.Result.Cancel
@@ -77,42 +85,26 @@ def run():
     return ui.Result.Success
 
 
-def _project(doc):
-    """The fields of the title block, one after the other. They are Rhino's own Document User Text."""
-    cur = store.project(doc)
-    for key in store.PROJECT:
-        v = sheetui.ask_text("{} (Enter keeps it)".format(key), cur[key])
-        if v is None:
-            return
-        store.set_project(doc, key, v)
-    doc.Views.Redraw()
+def _blocks(doc):
+    """Your blocks in this model: one of them can be the title block."""
+    return sorted(d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and not d.Name.startswith("MC "))
 
 
-def _title_block(doc, book):
-    """His title block: a block in this model, a .3dm file, or the plain one."""
-    go = RI.Custom.GetOption()
-    go.SetCommandPrompt("Title block from")
-    a = [ui._idx(go.AddOption(x)) for x in ("Block", "File", "Plain")]
-    if go.Get() != RI.GetResult.Option:
-        return
-    i = go.OptionIndex()
-    name = ""
-    if i == a[0]:
-        names = sorted(d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and not d.Name.startswith("MC "))
-        name = ui.pick_from_list("Mind Canvas - Title block", "Block to use on every sheet", names) if names else None
-        if name is None:
-            if not names:
-                ui.say("This model has no blocks of yours. Insert your title block once, or use File.")
-            return
-    elif i == a[1]:
-        dlg = Rhino.UI.OpenFileDialog()
-        dlg.Filter = "Rhino files (*.3dm)|*.3dm"
-        dlg.Title = "Title block, drawn at the size of the sheet"
-        if not dlg.ShowOpenDialog():
-            return
-        name, left = layouts.block_from_file(doc, dlg.FileName)
-        if left:
-            ui.say("{} blocks or details inside the file were left out; explode them there to have them.".format(left))
+def _block_file(doc):
+    """A title block out of a .3dm file: the name it got in this model, None when nothing was opened."""
+    dlg = Rhino.UI.OpenFileDialog()
+    dlg.Filter = "Rhino files (*.3dm)|*.3dm"
+    dlg.Title = "Title block, drawn at the size of the sheet"
+    if not dlg.ShowOpenDialog():
+        return None
+    name, left = layouts.block_from_file(doc, dlg.FileName)
+    if left:
+        ui.say("{} blocks or details inside the file were left out; explode them there to have them.".format(left))
+    return name
+
+
+def _title_block(doc, name, book):
+    """Use a block of this model on every sheet ("" = the plain one)."""
     use_block(doc, name, book)
     if name:
         idef = doc.InstanceDefinitions.Find(name)
