@@ -113,9 +113,10 @@ def regroup():
 
 
 def on_ended():
-    from . import ask, launch
+    from . import ask, launch, safe, shortlist
     if not ask.waiting():               # a zoom or another view in the middle of a command also ends a command
         launch.ended()
+        safe.guard("command list", shortlist.save)
 
 
 def on_model():

@@ -11,7 +11,7 @@ import traceback
 
 import Rhino
 
-from .. import library, updater
+from .. import library, shortlist, updater
 from . import ui
 
 
@@ -102,6 +102,7 @@ def run():
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         return text
+    last = shortlist.recent()                   # the scripts start commands: they are not the ones you used
     for name in scripts():
         save("Stopped in {}.".format(name))
         ui.say("Checking {} ...".format(name))
@@ -110,6 +111,7 @@ def run():
             bad.append(name)
     end = "Everything passed." if not bad else "Needs a look: {}.".format(", ".join(bad))
     lines.append(end)
+    shortlist.put_back(last)
     text = save()
     copied = ""
     try:

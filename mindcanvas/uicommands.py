@@ -9,10 +9,12 @@ menu and the short keys all read it. Plain Python (no Rhino): tests/offline/test
 
     register(Command)           add a command (or replace the one that runs the same Rhino command)
     register_tool(Command)      the same, and give it a place in the toolbar
-    search(text)                the commands that match, best first
-    grouped(installed, text)    every command in the order of the Commands tab, [(group, [Command])]
+    search(text)                the commands that match, best first (findcommand.py: what else each one is called)
+    grouped(installed)          every command in the order of the Commands tab, [(group, [Command])]
     menu_for(kind, state)       the right-click menu of what is selected
 """
+
+from . import findcommand
 
 
 class Command(object):
@@ -117,7 +119,7 @@ GROUPS = [
     ("Measure", ("MCTempDims", "MCMeasureTo", "_Dim", "MCCabinetDim", "MCSchedule")),
     ("Views, drawings and sheets", ("MCHouse", "MCView", "MCSectionCut", "MCSheets", "MCAddDrawing", "MCEditDrawing", "MCRefresh", "MCMark", "MCRenumber",
                                     "MCPrintCheck", "MCDrawing", "MCDrawingTag", "MCDisplaySetup")),
-    ("Rhino Mind itself", ("MCCommands", "MCSearch", "MCActions", "MCSetup", "MCUI", "MCHandles", "MCLive", "MCGetUpdates", "MCPurge", "MCTiming", "MCTest", "MCPanel")),
+    ("Setup and updates", ("MCSetup", "MCCommands", "MCUI", "MCHandles", "MCLive", "MCGetUpdates", "MCPurge", "MCTiming", "MCTest", "MCPanel")),
 ]
 
 
@@ -167,64 +169,25 @@ def everything(installed=()):
                        if n not in known and n not in HIDDEN]
 
 
-def grouped(installed=(), text=""):
-    """[(group, [Command])]: every command once, those that fit `text`. What no group names comes last."""
-    every = dict((c.command, c) for c in COMMANDS + everything(installed))
-    words = text.lower().split()
-    fits = lambda c: not words or _score(c, words) is not None
+def grouped(installed=()):
+    """[(group, [Command])]: every command once. What no group names comes last."""
+    every = dict((c.command, c) for c in everything(installed))
     out, used = [], set()
     for title, names in GROUPS:
         cs = [every[n] for n in names if n in every]
         used.update(c.command for c in cs)
-        out.append((title, [c for c in cs if fits(c)]))
-    out.append(("More", [c for n, c in every.items() if n not in used and fits(c)]))
+        out.append((title, cs))
+    out.append(("More", [c for n, c in every.items() if n not in used]))
     return [(t, cs) for t, cs in out if cs]
 
 
-def _score(c, words):
-    """How well a command fits the typed words (None: not at all). Its key beats its name, a word's start
-    beats its middle."""
-    name, key = c.name.lower(), c.key.lower()
-    total = 0
-    for w in words:
-        if key and w == key:
-            s = 100
-        elif name == w:
-            s = 90
-        elif name.startswith(w):
-            s = 80
-        elif any(x.startswith(w) for x in name.split()):
-            s = 60
-        elif any(x.startswith(w) for x in c.words.split()):
-            s = 45
-        elif w in name:
-            s = 35
-        elif c.command.lower().startswith(w) or any(x.startswith(w) for x in c.about.lower().replace(".", "").split()):
-            s = 20
-        elif len(w) > 2 and (w in c.words or w in c.about.lower()):
-            s = 10
-        else:
-            return None
-        total += s
-    return total + (20 if c.tool else 0)        # "door" places one before it edits one
-
-
-def search(text, installed=(), recent=()):
-    """Matching commands, best first; with nothing typed, the ones used last and then the table's order."""
-    cmds = everything(installed)
-    words = text.lower().split()
-    if not words:
+def search(text, installed=(), recent=(), kind=None):
+    """Matching commands, best first (findcommand.py has the words); with nothing typed, the ones used last and then all."""
+    cmds = [c for _, cs in grouped(installed) for c in cs]
+    if not text.strip():
         last = [c for r in recent for c in cmds if c.command == r]
         return last + [c for c in cmds if c not in last]
-    whole = text.lower().strip()
-    out = []
-    for i, c in enumerate(cmds):
-        s = _score(c, words)
-        if s is not None:
-            if c.name.lower().startswith(whole):
-                s += 50
-            out.append((-s, recent.index(c.command) if c.command in recent else 99, i, c))
-    return [x[-1] for x in sorted(out, key=lambda x: x[:3])]
+    return findcommand.search(cmds, text, list(recent), kind)
 
 
 class Item(object):

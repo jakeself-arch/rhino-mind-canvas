@@ -4,8 +4,10 @@ solids each layer "bakes" one stand-in part. FAIL holds driver ids whose build r
 import json
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("MINDCANVAS_HOME", os.path.join(tempfile.gettempdir(), "mindcanvas-tests-{}".format(os.getpid())))     # never the user's own folder
 sys.path[:0] = [os.path.join(HERE, "fake"), os.path.join(HERE, "..", "..")]
 import types
 

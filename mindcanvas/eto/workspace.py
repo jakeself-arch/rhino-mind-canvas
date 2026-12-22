@@ -384,7 +384,7 @@ class Nothing(object):
             parts.append(kit.row((kit.label(ks.title), True), c.control))
             self.rows.append((ks, c))
         parts.append(kit.row((kit.Button("Styles", lambda: panel.show("styles")).control, True),
-                             (kit.Button("Commands", lambda: panel.show("commands"), tip="Every command and its key").control, True)))
+                             (kit.Button("Commands", lambda: panel.pick("commands"), tip="Every command and its key").control, True)))
         parts.append(kit.divider())
         self.version = kit.label("", "note", "color.text.muted")
         parts.append(kit.row((self.version, True), kit.Button("Updates", lambda: launch.command("MCGetUpdates"), 96, "Get a newer version or go back").control))
@@ -672,7 +672,7 @@ class Panel(object):
         self.tool = self.before = None          # the card of the running command; the tab to go back to after it
         self.for_tool = False                   # opened by a command: it closes with it
         self.tab = "properties"
-        self.tabs = kit.Tabs([("properties", "Properties"), ("styles", "Styles"), ("commands", "Commands")], self.tab, self.show)
+        self.tabs = kit.Tabs([("properties", "Properties"), ("styles", "Styles"), ("commands", "Commands")], self.tab, self.pick)
         self.title, self.sub = kit.label("", "title", wrap=INNER - 40), kit.label("", "note", "color.text.muted", wrap=INNER - 40)
         from . import menu
         self.more = kit.Icon("more", lambda: menu.popup(_doc(), self.more.control), "Actions")
@@ -686,6 +686,10 @@ class Panel(object):
         self.scroll.ExpandContentHeight = False
         self.scroll.BackgroundColor = kit.tok("color.surface.panel")
         self.scroll.Content = self.holder
+        self.fixed = forms.Panel()              # what stays in place above the part that scrolls
+        self.fixed.Padding = drawing.Padding(16, 12, 16, 4)
+        self.fixed.Content = self.commands.top
+        self.fixed.Visible = False
         self.update = kit.Button("", self.do_update, strong=True)
         self.update_holder = forms.Panel()
         self.update_holder.Padding = drawing.Padding(16, 6)
@@ -696,7 +700,7 @@ class Panel(object):
         foot.Padding = drawing.Padding(16, 6, 16, 10)
         foot.Content = self.status
         t = forms.TableLayout()
-        for c, tall in ((self.tabs.control, False), (self.scroll, True), (self.update_holder, False), (kit.divider(), False), (foot, False)):
+        for c, tall in ((self.tabs.control, False), (self.fixed, False), (self.scroll, True), (self.update_holder, False), (kit.divider(), False), (foot, False)):
             r = forms.TableRow()
             r.ScaleHeight = tall
             r.Cells.Add(forms.TableCell(c, True))
@@ -793,6 +797,8 @@ class Panel(object):
 
     def tool_changed(self):
         """A command started or ended (launch.py)."""
+        if self.tab == "commands":
+            self.seen = None                    # the last used ones changed
         if self.tool is None:
             return
         self.tool = None
@@ -862,9 +868,25 @@ class Panel(object):
         Rhino.RhinoApp.WriteLine("Mind Canvas: " + msg)
 
     # -- tabs and actions ---------------------------------------------------------------------------------
+    def pick(self, tab):
+        """A click on a tab."""
+        self.show(tab)
+        if tab == "commands":
+            self.commands.ready()
+
+    def scroll_to(self, top, bottom):
+        """Bring this part of what scrolls into view."""
+        y, h = self.scroll.ScrollPosition.Y, self.scroll.ClientSize.Height
+        top, bottom = top - 6, bottom + 18
+        new = max(0, top) if top < y else bottom - h if bottom > y + h else y
+        if int(new) != y:
+            self.scroll.ScrollPosition = drawing.Point(0, int(new))
+
     def show(self, tab):
         self.tab = tab
         self.tabs.set(tab)
+        if self.fixed.Visible != (tab == "commands"):
+            self.fixed.Visible = tab == "commands"
         self.holder.Content = {"properties": self.props, "styles": self.styles.control, "commands": self.commands.control}[tab]
         if self.tool is None:
             self.for_tool = False               # looked at for its own sake: it stays

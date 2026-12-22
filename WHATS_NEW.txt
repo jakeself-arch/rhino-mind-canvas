@@ -1,3 +1,8 @@
+Finding a command
+- The command list opens with six groups that fold, and a search box that takes plain words: stairs, stone base, cut a section. A typo is fine.
+- What fits your selection comes first, then the commands you keep on top and the last ones you used. Press + on a command to keep it.
+- Ctrl+K gives the same results in the same order.
+
 Fixes to walls and curtain walls
 - Dragging the end dot of a curtain wall leaves its grid lines, special panes and doors where they are.
 - A wall that you copied in an older version becomes a real wall when the model opens here. Copies have every window.
