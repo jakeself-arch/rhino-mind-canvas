@@ -15,7 +15,7 @@ from .. import ask, launch, styles, theme
 from . import kit
 
 MAX_STYLES = 4
-CHAR_W, INNER_W = 6.2, 250      # about a letter of a name; what fits beside each other
+CHAR_W, INNER_W = 6.2, 262      # about a letter of a name; what fits beside each other
 PAIR_CHARS = 16                 # a button this long still fits beside another one
 SEGMENT_CHARS = 30              # more letters than this don't fit side by side
 
