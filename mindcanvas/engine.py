@@ -29,7 +29,7 @@ import time
 import System
 import Rhino
 
-from . import docutil, grouping, kinds, library, meta, selection, timing, units
+from . import docutil, grouping, kinds, library, meta, pathlines, selection, timing, units
 
 UNASSIGNED = "Unassigned"
 NO_ROOM = "It doesn't fit there, or it would overlap another window or door"
@@ -171,7 +171,11 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     now.discard(str(driver_id))
     partners = now | meta.joined_ids(obj)
     with _quiet():
-        meta.write_joined(doc, doc.Objects.FindId(driver_id), now)
+        ops = getattr(ctx, "openings", None)
+        meta.write_built(doc, doc.Objects.FindId(driver_id), now, grouping.records(doc, driver_id) if ops is not None else None,
+                         gidx if kind in grouping.UNSEEN else None)
+        if kind in grouping.UNSEEN:
+            pathlines.hide(doc, [driver_id] + [op.id for op in ops or []])
     warnings = list(ctx.warnings) + list(lib.warnings)
     if not tolerance_ok(doc):
         warnings.insert(0, "Model tolerance is coarser than 1/256\"; thin layers may be "
@@ -371,7 +375,6 @@ def delete_openings(doc, host_id):
         for o in core.hosted(doc, host_id):
             mid = meta.get(o, masses.MASS)
             if doc.Objects.Delete(o, True):
-                grouping.drop(doc, core.KIND, o.Id)
                 n += 1
                 if mid:
                     mass_ids.append(mid)
@@ -408,10 +411,9 @@ def home_layer(doc, obj):
 
 
 def release(doc, driver_id, lib=None):
-    """An assembly whose parts were all deleted (it was selected and Deleted): it is gone, its
-    input stays as plain geometry that drives nothing. The driver curve loses its Mind Canvas user
-    text and goes back to its layer (home_layer); a wall driven by a wall mass gives back the
-    SOLID instead (the wall's curve was made from it and is deleted; the neighbors re-derive). A
+    """An assembly whose parts were all deleted while its line stayed. A wall or curtain wall is gone, line and all. A floor,
+    roof, stair or run of cabinets leaves its line: it loses its Mind Canvas user text, drives nothing and goes back to its
+    layer (home_layer). A wall driven by a wall mass gives back the SOLID (the neighbors re-derive). A
     wall's windows / doors are deleted. The assemblies joined to it rebuild. Returns
     (kept object or None, BuildResults)."""
     from . import wallmasses
@@ -424,7 +426,6 @@ def release(doc, driver_id, lib=None):
     delete_openings(doc, obj.Id)
     with _quiet():
         delete_parts(doc, obj.Id)               # its windows' parts: a click on the wall doesn't take those
-    grouping.drop(doc, kind, obj.Id)
     out = []
     mass = wallmasses.mass_of(doc, obj)
     with _quiet():
@@ -432,6 +433,9 @@ def release(doc, driver_id, lib=None):
             doc.Objects.Delete(obj, True)
             out.extend(wallmasses.release(doc, obj.Id, lib, keep=True))
             kept = doc.Objects.FindId(mass.Id)
+        elif kind in grouping.UNSEEN:
+            doc.Objects.Delete(obj, True)
+            kept = None
         else:
             kept = meta.strip(doc, obj, home_layer(doc, obj))
     done = set(str(r.driver_id) for r in out)

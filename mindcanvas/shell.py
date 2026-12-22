@@ -92,8 +92,8 @@ def on_idle():
 
 def regroup():
     """A model built by an older version: its windows and doors get a group of their own, so a click takes just that
-    one. No rebuild and no undo step."""
-    from . import grouping, live
+    one, and its walls' lines go into their walls' groups. No rebuild and no undo step."""
+    from . import grouping, live, pathlines
     doc = Rhino.RhinoDoc.ActiveDoc
     if doc is None:
         return
@@ -102,6 +102,8 @@ def regroup():
         doc.UndoRecordingEnabled = False
         with live.quiet():
             grouping.upgrade(doc)
+            grouping.tidy(doc)
+        pathlines.refresh(doc)
     finally:
         doc.UndoRecordingEnabled = was
 

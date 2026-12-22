@@ -1,9 +1,9 @@
 """Deleting assemblies completely: their line, parts, windows and doors, the solid that drives them. What was
-joined to them rebuilds. (Rhino's own Delete on a selected assembly keeps its curve or solid: engine.release.)"""
+joined to them rebuilds. (Rhino's own Delete does the same for walls, windows and doors; the solid of a wall stays then: live.py.)"""
 
 import System
 
-from . import engine, grouping, library, masses, meta, timing, wallmasses
+from . import engine, library, masses, meta, timing, wallmasses
 from .openings import core
 
 
@@ -30,17 +30,15 @@ def delete(doc, drivers, lib=None):
                 if core.is_opening(d):
                     h, m = core.host_of(doc, d), meta.get(d, masses.MASS)
                     n += bool(doc.Objects.Delete(d, True))
-                    grouping.drop(doc, core.KIND, d.Id)
                     if m:
                         spare_masses.append(m)
                     if h is not None and str(h.Id) not in going:
                         after.append(str(h.Id))
                     continue
-                kind, driven = meta.get(d, meta.TYPE, "wall"), wallmasses.mass_of(doc, d) is not None
+                driven = wallmasses.mass_of(doc, d) is not None
                 after += [x for x in sorted(meta.joined_ids(d)) if x not in going]
                 engine.delete_openings(doc, d.Id)
                 engine.delete_parts(doc, d.Id)
-                grouping.drop(doc, kind, d.Id)
                 n += bool(doc.Objects.Delete(d, True))
                 if driven:
                     wallmasses.release(doc, d.Id, lib)          # its solid goes too, the solids beside it follow

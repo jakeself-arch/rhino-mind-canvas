@@ -63,7 +63,7 @@ L.delete()
 assert L.fresh(b) is None and not mine(b) and len(L.parts(w)) == n + 1
 assert L.fresh(w) is not None and len(L.windows()) == 1
 name = grouping.name("opening", b.Id)
-assert L.undo() and L.undo() and L.fresh(b) is not None and mine(b), "two steps: the follow-up and the delete"
+assert L.undo() and L.fresh(b) is not None and mine(b), "one step: the delete and the wall closing"
 
 # -- the mouse, from above ----------------------------------------------------------------------------------------------------
 top = L.view("top")

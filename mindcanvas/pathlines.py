@@ -1,0 +1,129 @@
+"""The lines nobody needs to see: a wall's or curtain wall's path, the line of a window or door.
+
+They are in the model (joins, rooms and dimensions are measured from them) and in the group of their parts, so whatever Rhino does
+to a wall it does to its path. They are just not drawn: a display conduit skips them. Rhino asks it about these objects only
+(SetObjectIdFilter), so nothing else gets slower. If the conduit can't be made the lines show, and all else works.
+
+    enable() / disable()         with live mode and the UI
+    hide(doc, ids)               new ones, right away (engine.build)
+    refresh(doc)                 look again at the whole model (a model opened, undo)
+    is_hidden(id)
+"""
+
+import sys
+
+import System
+import Rhino
+
+from . import meta
+
+KEY = "mindcanvas.pathlines"
+MODULE = "mindcanvas.pathlines"
+KINDS = ("wall", "curtain_wall", "opening")
+
+
+def _mod():
+    return sys.modules.get(MODULE) or __import__(MODULE, fromlist=["x"])
+
+
+_offline = {}
+
+
+def _sticky():
+    try:
+        import scriptcontext
+        return scriptcontext.sticky
+    except ImportError:             # the offline tests
+        return _offline
+
+
+def _state():
+    st = _sticky().get(KEY)
+    if st is None:
+        st = _sticky()[KEY] = {"on": False, "conduit": None, "ids": {}, "failed": False}
+    return st
+
+
+def is_on():
+    return _state()["on"]
+
+
+def is_hidden(i):
+    st = _state()
+    return bool(st["on"] and not st["failed"] and str(i) in st["ids"])
+
+
+def _make():
+    class _MindCanvasPathLines(Rhino.Display.DisplayConduit):
+        __namespace__ = "MindCanvasPathLines"
+
+        def ObjectCulling(self, e):
+            e.CullObject = True         # only asked about the lines (the id filter)
+
+    return _MindCanvasPathLines()
+
+
+def _apply(st):
+    """Tell the conduit which objects it is about. With an empty filter Rhino would ask about every object, so then it is off."""
+    if st["failed"]:
+        return
+    try:
+        c = st["conduit"]
+        if not st["on"] or not st["ids"]:
+            if c is not None and c.Enabled:
+                c.Enabled = False
+            return
+        if c is None:
+            c = _make()
+        ids = System.Collections.Generic.List[System.Guid]()
+        for i in st["ids"].values():
+            ids.Add(i)
+        c.SetObjectIdFilter(ids)
+        c.Enabled = True
+        st["conduit"] = c
+    except Exception as ex:
+        st["failed"] = True
+        try:
+            if st["conduit"] is not None:
+                st["conduit"].Enabled = False
+        except Exception:
+            pass
+        print("Mind Canvas: the lines of walls stay visible ({})".format(ex))
+
+
+def hide(doc, ids):
+    st = _state()
+    new = [i for i in ids if str(i) not in st["ids"]]
+    for i in new:
+        st["ids"][str(i)] = i if isinstance(i, System.Guid) else System.Guid(str(i))
+    if new and st["on"]:
+        _apply(st)
+
+
+def refresh(doc=None):
+    doc = doc or Rhino.RhinoDoc.ActiveDoc
+    st = _state()
+    ids = {}
+    if doc is not None:
+        for d in meta.all_drivers(doc):
+            if not d.IsDeleted and meta.get(d, meta.TYPE, "wall") in KINDS:
+                ids[str(d.Id)] = d.Id
+    if set(ids) != set(st["ids"]):
+        st["ids"] = ids
+        if st["on"]:
+            _apply(st)
+
+
+def enable(doc=None):
+    st = _state()
+    if not st["on"]:
+        st["on"], st["failed"] = True, False
+        refresh(doc)
+        _apply(st)
+
+
+def disable():
+    st = _state()
+    if st["on"]:
+        st["on"] = False
+        _apply(st)

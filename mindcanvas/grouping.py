@@ -2,11 +2,13 @@
 
 Rhino selects whole groups. A window's parts belong to its wall (mc.driver = the wall), but they get a group of
 their own, together with the window's line, so a click takes the window and Rhino's own Move, Copy and gumball
-carry the line along (live mode then rebuilds the wall).
+carry the line along (live mode then rebuilds the wall). The path of a wall or curtain wall is in the group of its parts in
+the same way.
 
     group_of(doc, part, driver_id, index)   the group a part goes into (engine._bake)
     join(doc, obj, index)                   put an object that is in the model into a group, once
-    drop(doc, kind, driver_id)              delete an assembly's empty group
+    tidy(doc)                               delete empty groups (when a model opens)
+    records(doc, wall_id)                   its windows and doors as plain data, for copies
     members(doc, driver)                    ids of everything one click on it takes
     upgrade(doc)                            regroup what an older version built; no rebuild
 """
@@ -16,6 +18,7 @@ import System
 from . import docutil, meta
 from .openings import core
 
+UNSEEN = ("wall", "curtain_wall", core.KIND)        # their line belongs to their group and isn't drawn (pathlines.py)
 OPENING_TEXT = meta.EXTRA_PREFIX + core.OPENING_KEY
 
 
@@ -50,10 +53,11 @@ def join(doc, obj, index, only=True):
     return True
 
 
-def drop(doc, kind, driver_id):
-    g = doc.Groups.FindName(name(kind, driver_id))
-    if g is not None and not g.IsDeleted:
-        doc.Groups.Delete(g.Index)
+def tidy(doc):
+    """Delete the groups of assemblies that are gone. Only when a model opens: Undo must find the group of a deleted wall."""
+    for g in list(doc.Groups):
+        if g is not None and not g.IsDeleted and (g.Name or "").startswith("MC ") and not doc.Groups.GroupObjectCount(g.Index):
+            doc.Groups.Delete(g.Index)
 
 
 def join_lines(doc, ctx):
@@ -74,15 +78,28 @@ def own_parts(doc, driver_id):
     return [o for o in meta.parts_of(doc, driver_id) if not o.Attributes.GetUserString(OPENING_TEXT)]
 
 
+def records(doc, host_id):
+    """[[type, params], ...]: the windows and doors of a wall, as a copy of it needs them."""
+    out = []
+    for o in core.hosted(doc, host_id):
+        prm = meta.params(o)
+        prm.pop("ro", None)                 # the size a mass gave it: the copy has no mass
+        out.append([meta.get(o, meta.ASSEMBLY), prm])
+    return sorted(out, key=lambda r: (float(r[1].get("station", 0.0)), str(r[0])))
+
+
 def members(doc, d):
     """Ids of what a click on this assembly selects."""
     if core.is_opening(d):
         return [d.Id] + [o.Id for o in opening_parts(doc, d)]
+    if meta.get(d, meta.TYPE, "wall") in UNSEEN:
+        return [d.Id] + [o.Id for o in own_parts(doc, d.Id)]
     return [d.Id]
 
 
 def upgrade(doc):
-    """Models built by an older version have their windows in the wall's group. Returns how many objects moved."""
+    """What an older version built: its windows are in the wall's group, its walls' lines in none, and nothing knows its
+    own id. Returns how many objects changed."""
     n, index = 0, {}
     for o in doc.Objects.FindByUserString(meta.KIND, meta.PART_KIND, True) or []:
         op = o.Attributes.GetUserString(OPENING_TEXT)
@@ -97,4 +114,11 @@ def upgrade(doc):
             continue
         if core.is_opening(line):
             n += join(doc, line, i)
+    for d in meta.all_drivers(doc):
+        if d.IsDeleted or meta.get(d, meta.SELF):
+            continue
+        kind = meta.get(d, meta.TYPE, "wall")
+        unseen = kind in UNSEEN and kind != core.KIND
+        meta.write_built(doc, d, meta.joined_ids(d), records(doc, d.Id) if unseen else None, index_of(doc, kind, d.Id) if unseen else None)
+        n += 1
     return n
