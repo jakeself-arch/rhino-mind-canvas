@@ -20,6 +20,8 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
                    the head stays), center (slides along the wall)
     floor          Elevation (up / down), every edge of its outline (viewport/outlines.py)
     roof           Plate height, Overhang (eaves, ends), Pitch, Turn (click), every edge of its outline
+    stair          Width, Floor to floor, Elevation, both ends, every leg, landings, Side and Way up (click)
+                   (viewport/stairs.py)
     cabinets       Length (the cabinets share it again), Depth, heights, Side (click) (viewport/cabinets.py)
 """
 
@@ -391,7 +393,7 @@ def _opening(doc, lib, d):
     return shape
 
 
-# -- floors / roofs, cabinets: their own modules ---------------------------------------------------
+# -- floors / roofs, stairs, cabinets: their own modules -----------------------------------------------
 def _floor(doc, lib, d):
     from . import outlines
     return outlines.floor(doc, lib, d)
@@ -402,12 +404,17 @@ def _roof(doc, lib, d):
     return outlines.roof(doc, lib, d)
 
 
+def _stair(doc, lib, d):
+    from . import stairs
+    return stairs.shape(doc, lib, d)
+
+
 def _cabinet(doc, lib, d):
     from . import cabinets
     return cabinets.shape(doc, lib, d)
 
 
-BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof,
+BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof, "stair": _stair,
             "cabinet": _cabinet}
 
 

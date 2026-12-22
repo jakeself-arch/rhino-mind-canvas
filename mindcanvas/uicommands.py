@@ -42,7 +42,7 @@ TOOLBAR = [
 
 COMMANDS = TOOLBAR[1:] + [
     Command("Walls from curves", "WA", "MCWall", "Turn selected curves into walls.", words="convert lines polyline"),
-    Command("Stair", "ST", "MCStair", "Build a stair along a curve.", tool=True, words="steps riser tread"),
+    Command("Stair", "ST", "MCStair", "Draw a stair.", tool=True, words="steps riser tread"),
     Command("Join walls", "JN", "MCJoin", "Set how wall ends meet: joined, butted or left open.", kinds=WALLS, words="corner clean miter"),
     Command("Flip", "FP", "MCFlip", "Swap the finish side of the selected walls, or the way a door swings.",
             kinds=("wall", "curtain_wall", "opening"), words="swing side exterior mirror"),

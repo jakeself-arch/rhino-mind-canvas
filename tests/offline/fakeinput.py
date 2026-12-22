@@ -62,6 +62,8 @@ class Getter(object):
     def AddOptionDouble(self, name, opt):
         return self._add(name, opt), opt
 
+    AddOptionInteger = AddOptionDouble
+
     def AddOptionToggle(self, name, opt):
         return self._add(name, opt), opt
 
@@ -121,7 +123,7 @@ class Getter(object):
 
 
 def install():
-    C = types.SimpleNamespace(GetPoint=Getter, OptionDouble=Option, OptionToggle=Option, GetObject=Getter,
+    C = types.SimpleNamespace(GetPoint=Getter, OptionDouble=Option, OptionInteger=Option, OptionToggle=Option, GetObject=Getter,
                               GetObjectGeometryFilter=lambda f: f, GetOption=Getter,
                               GetBaseClass=types.SimpleNamespace(PostCustomMessage=lambda m: None))
     Rhino.Input = types.SimpleNamespace(Custom=C, GetResult=R)

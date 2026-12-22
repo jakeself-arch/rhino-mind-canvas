@@ -302,8 +302,7 @@ def companions(lib, driver, key, new):
     if meta.get(driver, meta.TYPE) == "cabinet" and key == "run":
         changes.update(cabedit.preset_changes())
     if meta.get(driver, meta.TYPE) == "stair" and key == "flip":
-        side = settings(lib, driver).get("side", "left")
-        changes["side"] = "right" if side == "left" else "left"
+        changes["side"] = stairkind.turned(settings(lib, driver))["side"]
     if meta.get(driver, meta.TYPE) == "roof" and key == "shape" and new != "flat":
         try:
             pitch = float(settings(lib, driver).get("pitch") or 0)

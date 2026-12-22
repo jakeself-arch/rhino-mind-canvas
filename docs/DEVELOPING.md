@@ -505,6 +505,12 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
   side, flip; palette tab + `tiles._stair` (a flight in section per style); an assembly layer group
   `MC Assemblies::Stairs` (a curve put on it becomes a stair with default settings); alias `ST`;
   MCStair builds `ui.current_assembly` (no dialog).
+- **Drawing and dragging**: `kinds.stair.context(doc, lib, curve, name, params)` plans a stair on any curve, in the model or
+  not, and `kinds.stair.lines(ctx)` is that stair as polylines (`stairs/lines.py`, under 1 ms), so what shows is what gets built.
+  `cmd/drawstair.py` draws stairs one after the other (MCStair with nothing selected) and places one on a curve
+  (`Placing`: the mouse gives bottom, side and way up). Handles: `viewport/stairs.py`. The line itself changes through
+  `stairs/path.py` (`{"reach": [end, inches]}`, `{"leg": [i, inches]}`), committed by `commit.py`: a change that can't be
+  built leaves the stair as it was. Tests: `python tests/offline/test_stair_edit.py`.
 - `section_frame` cuts along the walking direction (MCSectionCut). Tests: `python
   tests/offline/test_stair_plan.py` (layout, floor / curved landings, wraps, every mesh closed, the
   pushed-out cuts cover the curves), `tests/test_stair.py` in Rhino (captures `stairs`,
