@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.13",
+  "version": "0.2.0-test.14",
   "made": "2026-12-22",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "0a8fb735f4"
+      "commit": "5cb2b7acb8"
     },
     {
       "title": "Cabinets",
@@ -49,6 +49,12 @@
       "branch": "claude/direct-edit",
       "pull": null,
       "commit": "9d9a5411ef"
+    },
+    {
+      "title": "Snapping while you draw",
+      "branch": "claude/wall-snapping",
+      "pull": 25,
+      "commit": "2e770df42e"
     },
     {
       "title": "Drawing sets",

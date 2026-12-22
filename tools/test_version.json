@@ -82,6 +82,17 @@
       ]
     },
     {
+      "title": "Snapping while you draw",
+      "branch": "claude/wall-snapping",
+      "pull": 25,
+      "test": "tests/test_snapping.py",
+      "news": [
+        "Walls snap to the corners, ends and faces of other walls, and to the points you clicked before.",
+        "A dotted line shows when you are in line with one of them. It follows Rhino's Osnap, SmartTrack and Ortho.",
+        "Curtain walls, floors, roofs, stairs and cabinets do the same."
+      ]
+    },
+    {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,
