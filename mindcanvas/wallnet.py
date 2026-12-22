@@ -19,7 +19,7 @@ import json
 import Rhino
 import System
 
-from . import docutil, engine, geo, library, live, meta, runs, safe, selection, timing, units
+from . import docutil, engine, geo, library, live, meta, pushing, runs, safe, selection, timing, units
 
 G = Rhino.Geometry
 LOCKS = "mc.locks"
@@ -105,6 +105,15 @@ def _read_curtain(doc, lib, d, s):
     h = units.parse_length(meta.params(d).get("height") or lib.assembly(meta.get(d, meta.ASSEMBLY)).get("default_height", 160))
     return runs.Wall(d.Id, [(p.X / s, p.Y / s) for p in shapes.pts(raw, n=16)], sgn * (y - S.q_front()), sgn * (y - S.q_back()),
                      base, base + h, None, "Curtain wall")
+
+
+def curtain(doc, lib, d):
+    """A curtain wall as a runs.Wall (inches), like the walls of net()."""
+    w = _read_curtain(doc, lib or library.get(), d, units.inch_scale(doc))
+    ok, _ = d.Geometry.TryGetPolyline()
+    if not ok:
+        w.fixed, w.curved = CURVED, True
+    return w
 
 
 def plans(doc, lib=None):
@@ -283,13 +292,22 @@ def apply(doc, lib, move, label="Move wall"):
         return []
     walls = net(doc, lib)
     old = dict((w.id, w) for w in walls)
+    for i in move.pts:
+        if i not in old:                        # a curtain wall
+            old[i] = curtain(doc, lib, doc.Objects.FindId(_guid(i)))
     hosted = dict((i, core.hosted(doc, _guid(i))) for i in move.pts)
     todo = []
     for i, ops in hosted.items():
         w = old[i]
         shifted = dict((k[1], runs.mul(w.run(k[1]).n, d)) for k, d in move.moved.items() if k[0] == i)
+        if i in move.carried:
+            continue
         for op in ops:
-            st, seg, L = runs.restation(w.pts, move.pts[i], float(meta.params(op).get("station", 0.0)), shifted)
+            at = float(meta.params(op).get("station", 0.0))
+            if i in move.pivot:
+                st, seg, L = pushing.restation(w.pts, move.pts[i], at, move.pivot[i])
+            else:
+                st, seg, L = runs.restation(w.pts, move.pts[i], at, shifted)
             j, along, _ = runs.segment_at(move.pts[i], st)
             _fits(meta.get(op, meta.ASSEMBLY) or "A window", along if j == seg else 0.0, half_width(lib, op), L)
             todo.append((op, st))
@@ -300,7 +318,10 @@ def apply(doc, lib, move, label="Move wall"):
             for i, pts in move.pts.items():
                 d = doc.Objects.FindId(_guid(i))
                 doc.Objects.Replace(d.Id, curve_of(doc, pts, d.Geometry.PointAtStart.Z))
-                _move_zones(doc, i, lambda st, i=i: runs.restation(old[i].pts, move.pts[i], st)[0])
+                if i in move.pivot:
+                    _move_zones(doc, i, lambda st, i=i: pushing.restation(old[i].pts, move.pts[i], st, move.pivot[i])[0])
+                elif i not in move.carried:
+                    _move_zones(doc, i, lambda st, i=i: runs.restation(old[i].pts, move.pts[i], st)[0])
             for op, st in todo:
                 prm = meta.params(op)
                 if abs(st - float(prm.get("station", 0.0))) > 1e-4:
@@ -311,6 +332,28 @@ def apply(doc, lib, move, label="Move wall"):
         selection.touch_model()
         out = engine.build_many(doc, [doc.Objects.FindId(i) for i in ids], lib)
     return out
+
+
+def recurve(doc, lib, d, curve, label="Bend wall"):
+    """Give a curved wall another curve. Its windows and doors keep their place in proportion. Returns the BuildResult."""
+    from .openings import core
+    lib = lib or library.get()
+    s = units.inch_scale(doc)
+    L0, L1 = d.Geometry.GetLength(), curve.GetLength()
+    if L1 / s < runs.MIN_RUN:
+        raise runs.Refused("A wall needs to be at least {:.0f}\" long.".format(runs.MIN_RUN))
+    ops = core.hosted(doc, d.Id)
+    with safe.edit(doc, "Mind Canvas: " + label, [d.Id] + [o.Id for o in ops], lib):
+        with live.quiet():
+            doc.Objects.Replace(d.Id, curve)
+            for o in ops:
+                core.update(doc, o, {"station": round(float(meta.params(o).get("station", 0.0)) * L1 / L0, 4)})
+            _move_zones(doc, str(d.Id), lambda st: st * L1 / L0)
+        selection.touch_model()
+        r = engine.build(doc, d.Id, lib)
+        if r.lost:
+            raise ValueError("A window would no longer fit in it")
+    return r
 
 
 def _move_zones(doc, i, where):

@@ -104,11 +104,22 @@ class Handle(object):
         return "Handle({})".format(self.key)
 
 
+class Dot(object):
+    """A point of a wall that can be dragged: k = which point of its line (press.py)."""
+
+    def __init__(self, k, label, point):
+        self.k, self.label, self.point = k, label, G.Point3d(point)
+
+    def __repr__(self):
+        return "Dot({})".format(self.k)
+
+
 class Shape(object):
     def __init__(self, kind, driver):
         self.kind, self.driver = kind, driver
         self.outline = []
         self.handles = []
+        self.dots = []
         self.lines = []
 
     def handle(self, key):
@@ -182,6 +193,7 @@ def _wall(doc, lib, d):
     shape.handles.append(Handle("flip", "Flip", G.Point3d(o.X, o.Y, zm), fr.YAxis, do_flip, click=True))
     shape.handles += _ends(doc, d, info, zm, b_in, s)
     shape.handles += _zones(doc, lib, d, shape, s)
+    shape.dots = _dots(doc, lib, d, info.base_z, s)
     T = (info.y_ext - info.y_int) / s
     shape.lines = [meta.get(d, meta.ASSEMBLY) or "Wall",
                    "{} thick, {} high{}".format(fmt(T), fmt(h_in), ", base {}".format(fmt(b_in)) if abs(b_in) > 1e-6 else "")]
@@ -189,6 +201,30 @@ def _wall(doc, lib, d):
         shape.lines.append("{} wall types, bottom up: {}".format(
             len(st["zones"]) + 1, ", ".join(z.get("style", "") for z in st["zones"])))
     return shape
+
+
+def _dots(doc, lib, d, z, s):
+    """The ends and corners of a wall, in the middle of its thickness at its foot; for an arc its ends and its middle."""
+    from .. import runs, wallnet
+    try:
+        w = wallnet.find(wallnet.net(doc, lib), d.Id) if meta.get(d, meta.TYPE) == "wall" else wallnet.curtain(doc, lib, d)
+        if w is None:
+            return []
+        if w.fixed == wallnet.CURVED:
+            ok, arc = d.Geometry.TryGetArc(doc.ModelAbsoluteTolerance)
+            if not ok or d.Geometry.IsClosed:
+                return []
+            return [Dot(k, "Bend" if k == 1 else "End", G.Point3d(p.X, p.Y, z))
+                    for k, p in enumerate((d.Geometry.PointAtStart, d.Geometry.PointAtNormalizedLength(0.5), d.Geometry.PointAtEnd))]
+        if w.fixed:
+            return []
+        mid = 0.5 * (w.lo + w.hi)
+        line = runs.outline(w.pts, mid, mid)[0]
+        n = w.count()
+        return [Dot(k, "Corner" if w.closed or 0 < k < n else "End", G.Point3d(x * s, y * s, z))
+                for k, (x, y) in enumerate(line[:n] if w.closed else line)]
+    except Exception:                   # a wall whose line can't be read has no dots
+        return []
 
 
 def _zones(doc, lib, d, shape, s):
@@ -276,6 +312,7 @@ def _curtain_wall(doc, lib, d):
     z0 = crv.PointAtStart.Z + b_in * s
     shape = Shape("curtain_wall", d)
     _vertical(shape, doc, crv, [pts(crv)], z0, h_in, b_in, 0.0)
+    shape.dots = _dots(doc, lib, d, z0, s)
     shape.lines = [meta.get(d, meta.ASSEMBLY) or "Curtain wall",
                    "{}, {} high, grid {}".format(props.label(st.get("style", "")), fmt(h_in),
                                                  fmt(units.parse_length(st.get("spacing", 60))))]

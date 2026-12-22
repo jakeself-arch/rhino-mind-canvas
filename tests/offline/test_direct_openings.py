@@ -72,7 +72,7 @@ top.on = grouping.own_parts(doc, w.Id)[0]           # from above the pick finds 
 assert L.press(top, (b0 / 12.0, 0)), "but the window stands there"
 assert L.release(top)
 assert L.picked() == [b.Id]
-assert not L.press(top, (10, 0)) and overlay.state()["press"] is None, "beside a window the click is Rhino's"
+assert L.press(top, (10, 0)) and L.release(top) and L.picked() == [w.Id], "beside a window it is the wall"
 assert not L.press(top, (b0 / 12.0, 0), shift=True) and not L.press(top, (b0 / 12.0, 0), gumball=True)
 
 # drag it: an outline follows, nothing is built until the button comes up

@@ -248,10 +248,12 @@ def opening_dims(walls, run, s, half):
 
 # -- moving -------------------------------------------------------------------------------------------
 class Move(object):
-    """The result: pts {wall id: new vertices}, moved {run key: shift to its left} and notes."""
+    """The result: pts {wall id: new vertices}, moved {run key: shift to its left} and notes. carried: walls that moved as a
+    whole, their windows with them; pivot {wall id: the point of its line that moved} (pushing.py)."""
 
     def __init__(self):
         self.pts, self.moved, self.notes = {}, {}, []
+        self.carried, self.pivot = set(), {}
 
 
 def _touch(end, u, body, run):

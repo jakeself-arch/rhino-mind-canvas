@@ -10,8 +10,9 @@ it started changes nothing.
 Hover labels: rest the mouse on an assembly for a moment: it is outlined and a label shows its
 assembly and main sizes.
 
-Windows and doors: a click selects just that one, a drag slides it along its wall (viewport/press.py), whether it was
-selected or not. With Shift or Ctrl held, over the gumball, or with several things selected the mouse is Rhino's.
+Walls, windows and doors: a click selects just that one and a drag moves it (viewport/press.py), whether it was selected or
+not. A window slides along its wall; a wall goes sideways with what is joined to it. The dots on a selected wall are its ends and
+corners. With Shift or Ctrl held, over the gumball, or with several things selected the mouse is Rhino's.
 
 Dimensions: one selected wall, window or door shows its distances to the walls around it
 (viewport/dims.py); click a number to type a new one, click a lock to hold it.
@@ -39,6 +40,8 @@ ARROW_PX = 44           # arrow length on screen
 HIT_PX = 11             # a click this close to an arrow's tip grabs it
 REST_S = 0.35           # the mouse rests this long before the hover pick
 MOVE_PX = 4
+CATCH_PX = 10           # a dragged wall catches corners, lines and right angles this close
+DOT_PX = 9              # a click this close to a dot grabs it
 MAX_SHAPES = 16         # handles for at most this many selected assemblies
 PARALLEL = 0.97         # arrows pointing (almost) at the camera are hidden
 MESSAGE_S = 3.4         # how long a message stays
@@ -212,7 +215,7 @@ def refresh(doc=None):
                 if st["handles"]:
                     for d in ds[:MAX_SHAPES]:
                         sh = shapes.shape_of(doc, lib, d)
-                        if sh is not None and sh.handles:
+                        if sh is not None and (sh.handles or sh.dots):
                             out.append(sh)
                 if st["dims_on"] and len(ds) == 1 and not st.get("off"):
                     labels = dims.build(doc, lib, ds[0], st["dims_mode"], _clicked_at(doc))
@@ -381,6 +384,18 @@ def handle_at(vp, shapes_, xy):
     return (best[1], best[2]) if best else None
 
 
+def dot_at(vp, shapes_, xy):
+    """(shape, dot) under the screen point, or None."""
+    best = None
+    for sh in shapes_:
+        for q in sh.dots:
+            x, y = screen(vp, q.point)
+            dd = ((x - xy[0]) ** 2 + (y - xy[1]) ** 2) ** 0.5
+            if dd <= DOT_PX and (best is None or dd < best[0]):
+                best = (dd, sh, q)
+    return (best[1], best[2]) if best else None
+
+
 def axis_param(h, ray):
     """Distance (model units) along the handle's axis from its anchor to the point closest to the
     mouse ray; None when the ray runs (almost) along the axis."""
@@ -428,7 +443,7 @@ def on_move(e):
             st["dim_hot"] = hot
             e.View.Redraw()
     if st["handles"] and st["shapes"]:
-        hit = handle_at(e.View.ActiveViewport, st["shapes"], xy)
+        hit = handle_at(e.View.ActiveViewport, st["shapes"], xy) or dot_at(e.View.ActiveViewport, st["shapes"], xy)
         hot = hit[1] if hit else None
         if hot is not st["hot"]:
             st["hot"] = hot
@@ -467,7 +482,7 @@ def on_down(e):
         return
     hit = handle_at(e.View.ActiveViewport, st["shapes"], xy) if st["shapes"] else None
     if hit is None:
-        _press_down(e, st, xy)
+        _dot_down(e, st, xy) or _press_down(e, st, xy)
         return
     e.Cancel = True
     sh, h = hit
@@ -520,15 +535,34 @@ def _hovered(st, view, xy):
     return None if d is None or d.IsDeleted else d
 
 
+def _dot_down(e, st, xy):
+    """The button goes down on an end or a corner of the selected wall."""
+    from .. import library
+    from . import press
+    hit = dot_at(e.View.ActiveViewport, st["shapes"], xy) if st["shapes"] else None
+    if hit is None:
+        return False
+    sh, q = hit
+    doc, ray = e.View.Document, _ray(e.View, xy)
+    d = doc.Objects.FindId(sh.driver.Id)
+    body = press.dot(doc, library.get(), d, q.k, ray) if d is not None and ray is not None else None
+    if body is None:
+        return False
+    e.Cancel = True
+    st["press"] = {"id": d.Id, "xy": xy, "at": xy, "view": e.View, "drag": None, "body": body, "tried": True, "add": True}
+    st["hover"] = None
+    return True
+
+
 def _press_down(e, st, xy):
-    """The button goes down on a window or door: this click is ours. Nothing happens until it moves or comes up."""
-    from .. import meta, props
+    """The button goes down on a wall, window or door: this click is ours. Nothing happens until it moves or comes up."""
+    from .. import library, props
     from . import press
     if e.ShiftKeyDown or e.CtrlKeyDown or _over_gumball(e):
         return
     doc = e.View.Document
     d = _hovered(st, e.View, xy) or driver_at(e.View, xy)
-    if d is None or meta.get(d, meta.TYPE) not in press.KINDS:
+    if d is None or not press.takes(doc, library.get(), d):
         return
     some = props.selected(doc)
     if len(some) > 1 and any(x.Id == d.Id for x in some):
@@ -549,12 +583,13 @@ def _press_move(e, st, xy):
         p["tried"] = True
         doc = e.View.Document
         d = doc.Objects.FindId(p["id"])
-        p["body"] = press.drag(doc, library.get(), d, _ray(e.View, p["xy"])) if d is not None else None
+        p["body"] = press.drag(doc, library.get(), d, _ray(e.View, p["xy"]), e.View.ActiveViewport.CameraLocation) if d is not None else None
         if p["body"] is None:
             return
         st["hover"] = None
     ray = _ray(e.View, xy)
-    got = p["body"].move(ray, bool(e.ShiftKeyDown)) if ray is not None else None
+    reach = CATCH_PX / pixels_per_unit(e.View.ActiveViewport, p["body"].spot)
+    got = p["body"].move(ray, bool(e.ShiftKeyDown), reach) if ray is not None else None
     if got is not None:
         p["drag"] = got
     p["at"] = xy
@@ -569,8 +604,8 @@ def _press_up(e, st):
         changes, label = dict(got.changes), "{} {}".format(p["body"].label, p["body"].name.lower())
         _later(lambda: _mod().let_go(doc, i, changes, label))
     elif got is not None and got.blocked:
-        say(got.text + ", so it stayed where it was.")
-    else:
+        say(got.text if got.text.endswith(".") else got.text + ", so it stayed where it was.")
+    elif not p.get("add"):                      # a click on a dot changes nothing
         _later(lambda: _mod().pick(doc, i))
     e.View.Redraw()
 
@@ -687,6 +722,23 @@ def _stretch(doc, lib, d, changes, label):
     return rs[0] if rs else None
 
 
+def _reshape(doc, lib, d, changes, label):
+    """A wall dragged by its body, an end or a corner."""
+    from .. import selection, wallnet
+    t0 = time.time()
+    if "curve" in changes:
+        rs, notes = [wallnet.recurve(doc, lib, d, changes["curve"], label)], []
+    else:
+        rs, notes = wallnet.apply(doc, lib, changes["move"], label), changes["move"].notes
+    selection.select(doc, [d.Id], add=True)
+    state()["dirty"] = True
+    doc.Views.Redraw()
+    Rhino.RhinoApp.WriteLine("Mind Canvas: {} ({:.2f}s)".format(label, time.time() - t0))
+    for w in notes + [w for r in rs for w in r.warnings]:
+        Rhino.RhinoApp.WriteLine("  warning: " + w)
+    return rs[0] if rs else None
+
+
 def apply(doc, driver_id, changes, label="Drag", snap=None):
     """Apply a drag's changes to one driver (one undo step) and keep it selected. Returns the
     BuildResult, or None when nothing changed."""
@@ -698,6 +750,8 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
         return None
     if "end" in changes:
         return _stretch(doc, lib, d, changes, label)
+    if "move" in changes or "curve" in changes:
+        return _reshape(doc, lib, d, changes, label)
     cur = props.settings(lib, d)
     cur.update(meta.params(d))
     todo = dict((k, v) for k, v in changes.items() if _differs(cur.get(k), v))
@@ -828,6 +882,12 @@ def _arrow(disp, vp, h, rgb, hot):
     disp.DrawPoint(h.anchor, Rhino.Display.PointStyle.RoundSimple, 6 if hot else 4, col)
 
 
+def _dot(disp, p, rgb, hot):
+    r = 7 if hot else 5
+    disp.DrawPoint(p, Rhino.Display.PointStyle.RoundSimple, r + 2, _c(colors()["halo"]))
+    disp.DrawPoint(p, Rhino.Display.PointStyle.RoundSimple, r, _c(rgb))
+
+
 def on_draw(e):
     guarded("draw", e)
 
@@ -872,10 +932,12 @@ def _draw(e):
             for h in sh.handles:
                 if visible(vp, h):
                     _arrow(disp, vp, h, c["selected"], h is st["hot"])
+            for q in sh.dots:
+                _dot(disp, q.point, c["selected"], q is st["hot"])
         if st["hot"] is not None and st["mouse_xy"] is not None and st["mouse_view"] is not None \
                 and st["mouse_view"].ActiveViewportID == vp.Id:
             x, y = st["mouse_xy"]
-            _tag(disp, [st["hot"].label + (" (click)" if st["hot"].click else " (drag)")], x + 18, y + 14, vp)
+            _tag(disp, [st["hot"].label + (" (click)" if getattr(st["hot"], "click", False) else " (drag)")], x + 18, y + 14, vp)
     hov = st["hover"]
     if st["labels"] and hov is not None and st["dim_hot"] is None and st["hover_view"] is not None \
             and st["hover_view"].ActiveViewportID == vp.Id and st["mouse_xy"] is not None:
