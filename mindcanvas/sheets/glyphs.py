@@ -17,7 +17,7 @@ from . import numbering
 R = 0.25                # callout circle: 1/2 in. across
 TAG_R = 0.1875          # door tag: 3/8 in. across
 SMALL = 3.0 / 32        # smallest text on a sheet
-VIEW_W, VIEW_H = 0.3, 0.32              # section and elevation tags: the triangle
+VIEW_W, VIEW_H = 0.3, 0.16              # section and elevation tags: the triangle
 VIEW_TEXT, VIEW_GAP = (0.2, -0.155, 0.175), 0.05        # half the width, bottom and top of the words; room between
 
 
