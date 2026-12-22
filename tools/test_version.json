@@ -71,17 +71,6 @@
       ]
     },
     {
-      "title": "Windows and doors on their own",
-      "branch": "claude/direct-edit",
-      "at": "9d9a5411ef042c14254068cf1f9a5702b0e4a4db",
-      "test": "tests/test_direct.py",
-      "news": [
-        "Click a window or door and only that one is selected. Drag it along its wall.",
-        "An outline and the distances on both sides follow while you drag. It stops at walls and other openings. One undo puts it back.",
-        "Move, the gumball and Delete work on it too. Models you already have get this when you open them."
-      ]
-    },
-    {
       "title": "Snapping while you draw",
       "branch": "claude/wall-snapping",
       "pull": 25,
@@ -102,6 +91,19 @@
         "Type a value and press Enter, and the keyboard is back in the view. Short names still work: type he and Enter for the height.",
         "The commands that edit walls, floors, roofs, stairs and openings show each change in the model right away, with Undo.",
         "CL opens a list of every command with its key and what it does. Click one to start it."
+      ]
+    },
+    {
+      "title": "Walls you click and drag",
+      "branch": "claude/direct-edit",
+      "at": "548dce9a8b0d1cf3162f53ef14de6141b993e74d",
+      "pull": 27,
+      "test": "tests/test_direct.py",
+      "news": [
+        "The orange line is gone. Click a wall to select it, drag it, or drag its ends and corners. Walls joined to it follow.",
+        "Move, Copy, Mirror, Scale, Paste, Delete and the gumball work on the wall itself. Copies keep their windows and doors, and one undo takes back one thing.",
+        "Models you already have open as they are. Their lines go out of sight and nothing is rebuilt.",
+        "If you go back to an earlier version, the lines show again. Don't copy walls there in a model you want to keep."
       ]
     },
     {

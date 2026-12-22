@@ -1,3 +1,9 @@
+Walls you click and drag
+- The orange line is gone. Click a wall to select it, drag it, or drag its ends and corners. Walls joined to it follow.
+- Move, Copy, Mirror, Scale, Paste, Delete and the gumball work on the wall itself. Copies keep their windows and doors, and one undo takes back one thing.
+- Models you already have open as they are. Their lines go out of sight and nothing is rebuilt.
+- If you go back to an earlier version, the lines show again. Don't copy walls there in a model you want to keep.
+
 Every setting in the panel
 - A running command shows its settings in the panel, and each change counts at once. The command line lists no options any more.
 - Type a value and press Enter, and the keyboard is back in the view. Short names still work: type he and Enter for the height.
