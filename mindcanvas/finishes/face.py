@@ -438,9 +438,11 @@ def _other_zones(ctx, name, run, d):
     from .. import geo
     s = ctx.s
     out = []
-    for c, reg in zip(Z.zones, Z.regions):
+    for i, (c, reg) in enumerate(zip(Z.zones, Z.regions)):
         if c is None or c is ctx:
             continue
+        zone = Z.setup.zones[i] if i < len(Z.setup.zones) else None
+        free = zone.gap if zone is not None and zone.joint == "gap" and name == "exterior" else 0.0     # its shadow gap
         own = c.bands[0].d_ext if name == "exterior" else c.bands[-1].d_int
         if name == "interior" and abs(own - d) < ctx.u(1.0 / 16):
             continue
@@ -461,18 +463,24 @@ def _other_zones(ctx, name, run, d):
                     continue
             a, b = min(u for u, _ in us) - ctx.tol / s, max(u for u, _ in us) + ctx.tol / s
             pad = ctx.u(12) / s
-            a = a - pad if a < 1.0 else a
-            b = b + pad if b > run.length - 1.0 else b
+            near = abs(d) / s + 1.0                 # a corner of the line is this far from the corner of the face
+            a = a - pad if a < near else a
+            b = b + pad if b > run.length - near else b
             if b > 0 and a < run.length:
-                out.append((a, b, q.z0 / s - (1.0 if q.on_base else 0.0), q.z1 / s + (1.0 if q.on_top else 0.0)))
+                out.append((a, b, q.z0 / s - (1.0 if q.on_base else 0.0), q.z1 / s + (1.0 if q.on_top else free)))
     return out
 
 
 def _frames(ctx, s0, s1, n=24):
+    """Frames along a stretch of the wall's line, with one just before and just after every corner in it."""
     from .. import geo
     crv = ctx.curve
-    for i in range(n + 1):
-        ok, t = crv.LengthParameter(min(max(s0 + (s1 - s0) * i / n, 0.0), crv.GetLength()))
+    at = [s0 + (s1 - s0) * i / n for i in range(n + 1)]
+    for t in geo.kink_parameters(crv):
+        k = crv.GetLength(geo.G.Interval(crv.Domain.T0, t))
+        at += [v for v in (k - ctx.tol, k + ctx.tol) if s0 <= v <= s1]
+    for v in at:
+        ok, t = crv.LengthParameter(min(max(v, 0.0), crv.GetLength()))
         yield geo.frame_at(crv, t)
 
 

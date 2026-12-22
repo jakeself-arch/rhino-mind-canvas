@@ -157,6 +157,23 @@ xs = [p for m, g in b.solids if isinstance(g, sd.MeshBricks) and m.role == "bric
 assert abs(min(x for x, y, z in xs if z > 25 / 12.0 and y > 20.6) * 12 + 7.53125) < 1e-3, "the brick stops flush with the siding"
 assert corner(b, -7.3, 244, 36) == ["Siding"] and corner(b, -3, 243, 36) == ["Framing"]
 
+# siding over the upper part leaves the lower one free, right up to a corner of the line
+clear()
+w = sd.add_wall(doc, lib, sd.line((0, 11), (0, 0), (-14, 0)), height=108, assembly=FC,
+                zones=[zone(RE, (0, 36), (84, 66), (180, 36), align="exterior", joint="gap")],
+                extras=[{"component": "siding", "name": "Siding (exterior)", "options": {"style": "Vertical Shiplap 1x6", "face": "exterior"}}])
+sd.add_opening(doc, lib, w, "Window - Fixed", 236, width=60, height=60, sill=20)
+b = sd.Built(doc, lib, w)
+own = [g for p, g in b.solids if p.role == "siding"]
+low = [v for g in own for v in g.v if v[2] < 35 / 12.0]
+assert own and not low, ("siding in front of the earth", len(low), low[:3])
+assert abs(min(v[2] for g in own for v in g.v) * 12 - 36.75) < 0.1, "the shadow gap stays open"
+
+# the metal that lines a window in a stone or brick base stops with the stone
+b = wall(((0, 0), (20, 0)), [zone(LS, (0, 30))], [(120, 60, 60, 20)])
+lined = [g.box() for p, g in b.solids if p.role == "closure"]
+assert len(lined) == 2 and max(q[5] for q in lined) * 12 < 30.01, lined
+
 # -- walls that meet ---------------------------------------------------------------------------------------------------
 A, B = ((0, 0), (20, 0)), ((20, 0), (20, -15))
 at = lambda h: (lambda z: RE if h is not None and z < h else FC)

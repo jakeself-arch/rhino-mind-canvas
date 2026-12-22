@@ -1588,12 +1588,15 @@ class Veneer(object):
             cmat = cl.get("material", "Aluminum")
             y_seal = mo.wy(self.y_face) - u(cl.get("recess", "1/2"))   # wall coordinates from here on
             z_lo = op.z0 if op.door else op.rz0
+            zone = op.zone_z or (z_lo, op.z1 + tc)          # in a wall zone: only as far as its brick
             for s in (-1, 1):
                 xa, xb = sorted((s * hw, s * (hw + tc)))
                 out.append(Part(og.prism_z(op, [(xa, op.y_fe), (xb, op.y_fe), (xb, y_seal), (xa, y_seal)],
-                                           z_lo, op.z1 + tc, ctx.tol), cmat, role="closure", extra=dict(tag)))
-            out.append(Part(og.prism_x(op, [(op.y_fe, op.z1), (y_seal, op.z1), (y_seal, op.z1 + tc), (op.y_fe, op.z1 + tc)],
-                                       -hw, hw, ctx.tol), cmat, role="closure", extra=dict(tag)))
+                                           max(z_lo, zone[0]), min(op.z1 + tc, zone[1]), ctx.tol), cmat, role="closure",
+                                extra=dict(tag)))
+            if op.z1 < zone[1] and not op.open_top:
+                out.append(Part(og.prism_x(op, [(op.y_fe, op.z1), (y_seal, op.z1), (y_seal, op.z1 + tc), (op.y_fe, op.z1 + tc)],
+                                           -hw, hw, ctx.tol), cmat, role="closure", extra=dict(tag)))
             x_in, z_head = hw + tc, op.z1 + tc
         else:
             y_seal = op.y_fe
