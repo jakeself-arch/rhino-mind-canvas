@@ -1,0 +1,29 @@
+{
+  "_comment": "Heavy walls for the lower part of a wall (MCZones: several wall types in one wall), layers EXTERIOR -> INTERIOR. They work as walls of their own too. The limestone is laid by the masonry layer as 24 x 12 blocks.",
+
+  "Ext - Concrete, 10\"": {
+    "kind": "wall",
+    "default_height": "10'",
+    "default_reference": "interior_face",
+    "layers": [
+      {"name": "Concrete", "component": "solid", "material": "Concrete", "thickness": "10", "core": true}
+    ]
+  },
+
+  "Ext - Limestone Veneer / 2x6 Wood": {
+    "kind": "wall",
+    "default_height": "10'",
+    "default_reference": "core_exterior",
+    "layers": [
+      {"name": "Limestone", "component": "masonry", "material": "Limestone", "thickness": "3-5/8",
+       "options": {"brick": {"name": "Limestone", "length": "23-5/8", "height": "11-5/8", "depth": "3-5/8", "coursing": [1, 12]},
+                   "bond": "running", "joint": "3/8", "tooling": "flush", "weeps": 24, "base": "ledge"}},
+      {"name": "Air Space", "component": "void", "thickness": "1"},
+      {"name": "WRB", "component": "membrane", "material": "Weather Resistive Barrier", "thickness": "1/32"},
+      {"name": "Sheathing", "component": "solid", "material": "OSB Sheathing", "thickness": "7/16"},
+      {"name": "Framing", "component": "framing", "material": "Wood Framing", "thickness": "5-1/2", "core": true,
+       "options": {"system": "wood", "spacing": 16, "cavity_fill": "Mineral Wool Batt"}},
+      {"name": "Gypsum", "component": "solid", "material": "Gypsum Board", "thickness": "1/2"}
+    ]
+  }
+}

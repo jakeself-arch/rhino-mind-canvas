@@ -274,6 +274,9 @@ class WallSection(Section):
         self.loc_all = kit.Choice([(r, props.label(r)) for r in props.wallkind.REFERENCES], "center", self.set_location)
         self.add(kit.label("Location line"), self.loc.control, self.loc_all.control)
         self.add(kit.Button("Flip wall", lambda: launch.command("MCFlip"), tip="Swap the finish side (FP)").control)
+        from . import zonerows
+        self.zones = zonerows.ZoneRows(self, _section("Wall types by height"))
+        self.add(self.zones.control)
         self.actions()
 
     def set_location(self, v):
@@ -311,6 +314,7 @@ class WallSection(Section):
         self.loc.set(None if mixed else v)
         self.loc_all.set([(r, props.label(r)) for r in f.choices], None if mixed else v)
         self.loc.control.Visible, self.loc_all.control.Visible = not core, core
+        self.zones.refresh(ds)
 
 
 class OpeningSection(Section):

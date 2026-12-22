@@ -15,6 +15,7 @@
   "JN": "MCJoin",
   "FP": "MCFlip",
   "SP": "MCSplit",
+  "WZ": "MCZones",
   "TD": "MCTempDims",
   "TC": "MCMeasureTo",
   "WS": "MCStyles",

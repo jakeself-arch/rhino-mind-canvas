@@ -35,10 +35,12 @@ def wall_frame(doc, driver, point, lib=None):
             bay = grid.bays[hit[0]]
             u, y = bay.local(point)
             frame = bay.frame(min(max(u, 0.0), bay.c), ctx.base_z)
-    d_ext = max(b.d_ext for b in ctx.bands)
-    d_int = min(b.d_int for b in ctx.bands)
-    z0 = min(ctx.z_range(b)[0] for b in ctx.bands)
-    z1 = max(ctx.z_range(b)[1] for b in ctx.bands)
+    zoned = getattr(ctx, "zoned", None)     # a wall of several wall types: all of them
+    rows = [(c, b) for c in (zoned.zones if zoned is not None else [ctx]) if c is not None for b in c.bands]
+    d_ext = max(b.d_ext for _, b in rows)
+    d_int = min(b.d_int for _, b in rows)
+    z0 = min(c.z_range(b)[0] for c, b in rows)
+    z1 = max(c.z_range(b)[1] for c, b in rows)
     return frame, {"d_ext": d_ext, "d_int": d_int, "z0": z0, "z1": z1, "t": t}
 
 

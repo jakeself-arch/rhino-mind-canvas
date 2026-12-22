@@ -1,0 +1,6 @@
+{
+  "_comment": "Stone (see core.json for the format).",
+
+  "Limestone":               {"color": [214, 204, 180], "render": {"gloss": 0.03},
+                              "section": {"fill": "hatch", "hatch": "Hatch1", "scale": 0.15}, "print": {"weight": 0.3}}
+}

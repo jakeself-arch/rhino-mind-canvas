@@ -37,6 +37,10 @@ lintel, sealant + backer rod at the frame. Opening options live in the opening t
 
 `layout(ctx, band)` gives the cached Veneer (coursing + geometry), used by veneer.py
 (flashing, shelf angles) to land on the same bed joints.
+
+Wall zones (mindcanvas/zones): the coursing starts at the lowest point the brick covers and runs through every
+step; courses are cut to the strips (_trim). Where a joined end changes with the height, the wall is laid out
+once per slice and each layout keeps its own courses (joins.geom.slabs).
 """
 
 import math
@@ -313,13 +317,14 @@ class MOpening(object):
         self.bearing = u(m.get("bearing", 6))
         need = (op.z1 + op.joint) if self.ext else op.rz1
         self.k_head = None
-        for c in v.courses[1:]:
+        for c in () if op.open_top else v.courses[1:]:
             if c.z >= need - u(1.0 / 32):
                 self.k_head = c.index
                 break
         if self.k_head is None:
             self.z_top = v.z1 + u(12)
-            ctx.warn("Opening '{}' reaches the top of the brick; no lintel.".format(op.name))
+            if not op.open_top:
+                ctx.warn("Opening '{}' reaches the top of the brick; no lintel.".format(op.name))
         else:
             self.z_top = v.courses[self.k_head].z
             gap = self.z_top - need
@@ -337,7 +342,7 @@ class MOpening(object):
             else:
                 ctx.warn("No room for a {} course over '{}'.".format(op.head, op.name))
         # sill
-        sill = "none" if op.door else str(m.get("sill", "rowlock")).lower()
+        sill = "none" if op.door or op.open_bottom else str(m.get("sill", "rowlock")).lower()
         self.rowlock = None
         if op.door:
             z_bot = op.z0
@@ -438,6 +443,9 @@ class Veneer(object):
         self._legs = None
         self._mos = None
         self._span_cache = {}
+        self.region = ctx.region_of(band)      # what the brick covers of its wall (None: all of it)
+        self._corners = None
+        self.keep = None                       # (z0, z1): only the courses in between (one slice of several)
 
     # -- brick + coursing ------------------------------------------------
     def _brick(self, o):
@@ -633,8 +641,8 @@ class Veneer(object):
                 right = []
         return [r for r in (left, right) if r]
 
-    def _lower(self, run, a, b, h):
-        """Pieces inside [a, b] cut down to height h (split at the jambs)."""
+    def _lower(self, run, a, b, h, up=0.0):
+        """Pieces inside [a, b] cut down to height h, `up` above the course's bottom (split at the jambs)."""
         eps = self.eps
         out = []
         for p in run:
@@ -643,7 +651,10 @@ class Veneer(object):
                 continue
             if p[0] < a - eps:
                 out.append([p[0], a, "cut", p[3]] + p[4:])
-            out.append([max(p[0], a), min(p[1], b), "cut", p[3], h])
+            top = min(up + h, p[5] + p[4] if len(p) > 5 else p[4] if len(p) > 4 else 1e9)
+            low = max(up, p[5] if len(p) > 5 else 0.0)
+            if top - low > eps:
+                out.append([max(p[0], a), min(p[1], b), "cut", p[3], top - low] + ([low] if low else []))
             if p[1] > b + eps:
                 out.append([b, p[1], "cut", p[3]] + p[4:])
         return out
@@ -661,6 +672,97 @@ class Veneer(object):
             else:
                 runs = [self._lower(r, a, b, mode[1]) for r in runs]
         return [r for r in runs if r]
+
+    # -- wall zones ----------------------------------------------------------------
+    def strips_on(self, leg):
+        """[(a, b, z0, z1)] of the region along a leg (lengths from its start; it reaches past the leg's ends
+        where the strip goes on), None without a region."""
+        if self.region is None:
+            return None
+        if not hasattr(leg, "strips"):
+            crv = self.curve
+            L, n = crv.GetLength(), leg.crv.GetLength()
+            ok, t = crv.ClosestPoint(leg.crv.PointAt(leg.crv.Domain.Mid))
+            mid = crv.GetLength(G.Interval(crv.Domain.T0, t)) if t - crv.Domain.T0 > 1e-12 else 0.0
+            at = mid - leg.crv.GetLength(G.Interval(leg.crv.Domain.T0, leg.crv.Domain.Mid))
+            out, far = [], 1e9
+            for q in self.region.strips:
+                s0, s1 = (q.s0, q.s1) if self.sign > 0 else (L - q.s1, L - q.s0)
+                for turn in ((0.0, L, -L) if crv.IsClosed else (0.0,)):
+                    a, b = s0 - at + turn, s1 - at + turn
+                    if b <= self.eps or a >= n - self.eps:
+                        continue
+                    out.append((-far if a <= self.eps else a, far if b >= n - self.eps else b, q.z0, q.z1))
+            leg.strips = sorted(out)
+        return leg.strips
+
+    def _on(self, leg, crv):
+        """strips_on(leg) as lengths along crv, an offset of the leg's curve."""
+        rows = self.strips_on(leg)
+        if rows is None or leg.straight:
+            return rows
+        k = crv.GetLength() / leg.crv.GetLength()         # curved legs: evenly spread
+        return [(a if a < 0 else a * k, b if b > 1e8 else b * k, z0, z1) for a, b, z0, z1 in rows]
+
+    def _holes(self, rows):
+        """The stretches between the strips."""
+        out, x = [], -1e9
+        for a, b, _, _ in rows:
+            if a > x + self.eps:
+                out.append((x, a))
+            x = max(x, b)
+        if x < 1e8:
+            out.append((x, 1e9))
+        return out
+
+    def _stop(self, leg, c, at_start):
+        """The line x = a + b*y a course stops on at a corner of the wall where the other side has another wall type
+        at this height, None where the brick goes round the corner or the leg ends anywhere else."""
+        if self.region is None or not leg.straight or not isinstance(leg.start if at_start else leg.end, Corner):
+            return None
+        if self._corners is None:
+            from ..zones import build as zones
+            self._corners = [k for _, k in zones.corners(self.ctx)]
+        P = leg.crv.PointAtStart if at_start else leg.crv.PointAtEnd
+        first = at_start == (self.sign > 0)            # the leg comes after the corner on the wall's own line
+        zm = c.zb + 0.5 * c.h
+        for k in self._corners:
+            if abs(k.P[0] - P.X) + abs(k.P[1] - P.Y) > 1e-6 * max(1.0, leg.length):
+                continue
+            for z0, z1, after, off, _ in k.rule(self.ctx.zone_ids, True):
+                if z0 <= zm <= z1 and after != first:
+                    return JoinEnd._local(leg, k.line(after, off))
+        return None
+
+    def _trim(self, leg, crv, c, runs, j):
+        """The runs of a course cut to the strips of the region: gone where the zone has nothing, cut where a line
+        goes through the course."""
+        rows = self._on(leg, crv)
+        if rows is None:
+            return runs
+        out, low = list(self._holes(rows)), self.ctx.u(0.5)
+        part = []
+        for a, b, z0, z1 in rows:
+            zb, zt = max(c.zb, z0), min(c.top, z1)
+            if zt - zb < low and zt - zb < c.h - self.eps:
+                out.append((a, b))
+            elif zb > c.zb + self.eps or zt < c.top - self.eps:
+                part.append((a, b, zt - zb, zb - c.zb))
+        gone = []
+        for a, b in sorted(out):
+            if gone and a <= gone[-1][1] + self.eps:
+                gone[-1] = (gone[-1][0], max(b, gone[-1][1]))
+            else:
+                gone.append((a, b))
+        for a, b in gone:
+            runs = [r2 for r in runs for r2 in self._remove(r, a, b, j)]
+        for a, b, h, up in part:
+            runs = [self._lower(r, a, b, h, up) for r in runs]
+        return [r for r in runs if r]
+
+    def mine(self, c):
+        """This layout builds the course (several share the brick where a joined end changes with the height)."""
+        return self.keep is None or self.keep[0] - self.eps <= c.zb + 0.5 * c.h < self.keep[1] - self.eps
 
     def _weep_zones(self, crv, c, lo, hi):
         """[(start, end, spacing)] where weeps go in a course: the base course, and the first
@@ -821,6 +923,9 @@ class Veneer(object):
             else:
                 anchor = min(sa + sb * y_f, sa + sb * y_b)
             scorner = True
+            stop = self._stop(leg, c, True) if through is None else None
+            if stop is not None:
+                (sa, sb), sg = stop, 0.0
         if leg.end is None:
             ea, eb, eg, ecorner = leg.length, 0.0, 0.0, False
         else:
@@ -829,6 +934,9 @@ class Veneer(object):
             ea, eb = k.end_line(leg.length, y_f, y_b, thr if k.lap else False)
             eg = 0.0 if (k.lap and thr) else j
             ecorner = True
+            stop = self._stop(leg, c, False) if through is None else None
+            if stop is not None:
+                (ea, eb), eg = stop, 0.0
         ks, ke = math.sqrt(1 + sb * sb), math.sqrt(1 + eb * eb)
         r.update(sa=sa, sb=sb, sg=sg * ks, ea=ea, eb=eb, eg=eg * ke, anchor=anchor,
                  scorner=scorner, ecorner=ecorner, y_f=y_f, y_b=y_b,
@@ -933,8 +1041,8 @@ class Veneer(object):
         return "brick_closure"
 
     # -- geometry ----------------------------------------------------------
-    def parts(self):
-        out = self._pieces()
+    def parts(self, out=None):
+        out = self._pieces() if out is None else out
         units_ = [p for p in out if isinstance(p, brickmesh.Unit)]
         return ((brickmesh.parts(units_, self.ctx.s, self.ctx.warn) if units_ else [])
                 + [p for p in out if not isinstance(p, brickmesh.Unit)])
@@ -945,13 +1053,16 @@ class Veneer(object):
         out = []
         for leg in self.legs:
             for c in self.courses:
+                if not self.mine(c):
+                    continue
                 if leg.straight:
                     self._straight_course(leg, c, detail, out)
                 else:
                     self._curved_course(leg, c, detail, out)
         if detail:
             out.extend(self._bed_joint_units())
-        out.extend(self._opening_parts(detail))
+        if self.keep is None or self.keep[2]:
+            out.extend(self._opening_parts(detail))
         return out
 
     def _weep_slots(self, centers, start, end, spacing=None):
@@ -983,7 +1094,7 @@ class Veneer(object):
             return
         j = leg.j or self.j0
         first, last = pcs[0], pcs[-1]
-        runs = self._apply_openings(leg.crv, c, pcs, j)
+        runs = self._trim(leg, leg.crv, c, self._apply_openings(leg.crv, c, pcs, j), j)
         y_f, y_b = b["y_f"], b["y_b"]
         slanted = b["sb"] != 0 or b["eb"] != 0
         bplanes = [(b["sa"] + b["sg"], b["sb"], 1), (b["ea"] - b["eg"], b["eb"], -1)]
@@ -997,16 +1108,16 @@ class Veneer(object):
                 if slanted:
                     poly = _clip_all(poly, bplanes)
                 if poly:
-                    out.append(self._leg_part(leg, poly, zb, h, mat, self._role(kind, bb - a, w, c)))
+                    out.append(self._leg_part(leg, poly, zb + _up(p), h, mat, self._role(kind, bb - a, w, c)))
         if not detail:
             return
         y_j = y_f - self.recess
         zones = self._weep_zones(leg.crv, c, b["lo"], b["hi"])
         for run in runs:
-            gaps = [(p[1], q[0], min(p[4] if len(p) > 4 else c.h, q[4] if len(q) > 4 else c.h))
+            gaps = [(p[1], q[0], min(p[4] if len(p) > 4 else c.h, q[4] if len(q) > 4 else c.h), max(_up(p), _up(q)))
                     for p, q in zip(run, run[1:])]
             weeps = self._course_weeps([0.5 * (g[0] + g[1]) for g in gaps], zones)
-            for gi, (a, bb, h) in enumerate(gaps):
+            for gi, (a, bb, h, up) in enumerate(gaps):
                 if bb - a <= self.eps:
                     continue
                 weep = gi in weeps
@@ -1015,9 +1126,9 @@ class Veneer(object):
                     poly = _clip_all(poly, bplanes)
                 if poly:
                     if weep:
-                        out.append(self._leg_part(leg, poly, zb, h, self.weep_material, "weep"))
+                        out.append(self._leg_part(leg, poly, zb + up, h, self.weep_material, "weep"))
                     else:
-                        out.append(self._leg_part(leg, poly, zb, h, self.mortar, "mortar_head",
+                        out.append(self._leg_part(leg, poly, zb + up, h, self.mortar, "mortar_head",
                                                   poly == whole and h == c.h and self._buried(leg.crv, c, a, bb)))
         ends = []
         if runs and runs[0][0] is first and b["sb"] == 0 and first[0] - b["sa"] > self.eps:
@@ -1032,7 +1143,9 @@ class Veneer(object):
                                       [(b["ea"] - b["eg"], b["eb"], 1), (b["ea"], b["eb"], -1)]))
         for poly in ends:
             if poly:
-                out.append(self._leg_part(leg, poly, zb, c.h, self.mortar, "mortar_head"))
+                p = first if poly is ends[0] and runs[0][0] is first else last
+                h = p[4] if len(p) > 4 else c.h
+                out.append(self._leg_part(leg, poly, zb + _up(p), h, self.mortar, "mortar_head"))
 
     def _buried(self, crv, c, a, b):
         """Is only the front of the head joint a..b ever seen? It has a whole brick on both sides; true when
@@ -1088,7 +1201,7 @@ class Veneer(object):
         if not pcs:
             return
         first, last = pcs[0], pcs[-1]
-        runs = self._apply_openings(ci, c, pcs, j)
+        runs = self._trim(leg, ci, c, self._apply_openings(ci, c, pcs, j), j)
         wrap = leg.closed and len(runs) == 1 and runs[0] is pcs
         if leg.closed and len(runs) > 1 and runs[0][0] is first and runs[-1][-1] is last:
             runs = [runs[-1] + runs[0]] + runs[1:-1]
@@ -1099,7 +1212,7 @@ class Veneer(object):
             for p in run:
                 a, b, kind, w = p[:4]
                 h = p[4] if len(p) > 4 else c.h
-                fr = self._chord_frame(ci, Li, a, b, leg.closed, d, leg.concave, zb)
+                fr = self._chord_frame(ci, Li, a, b, leg.closed, d, leg.concave, zb + _up(p))
                 if fr is None:
                     continue
                 o, X, Y, l = fr
@@ -1145,7 +1258,7 @@ class Veneer(object):
         cuts = self._bed_cuts()
         out = []
         for c in self.courses:
-            if c.bed <= self.eps:
+            if c.bed <= self.eps or not self.mine(c):
                 continue
             z = c.z + 0.5 * c.bed
             here = [q for q in cuts if q[3] < z < q[4]]
@@ -1158,11 +1271,14 @@ class Veneer(object):
                                           area=face_len * (c.bed + c.h) / len(found)))
         return out
 
-    def _leg_ends(self, leg):
+    def _leg_ends(self, leg, c):
         """(a, b), (a, b): the lines x = a + b*y a straight leg's bed joints stop on (free end, miter, join)."""
         ends = []
         for k, at_start in ((leg.start, True), (leg.end, False)):
-            if k is None:
+            stop = self._stop(leg, c, at_start)
+            if stop is not None:
+                ends.append(stop)
+            elif k is None:
                 ends.append((0.0 if at_start else leg.length, 0.0))
             elif isinstance(k, JoinEnd):
                 ends.append(k.ab)
@@ -1189,6 +1305,10 @@ class Veneer(object):
         taken = []
         crv = leg.crv if leg.straight else leg.inner(y_f)
         L = crv.GetLength()
+        rows = self._on(leg, crv)
+        if rows is not None:
+            taken += self._holes(rows) + [(a, b) for a, b, z0, z1 in rows
+                                          if c.z < z0 - self.eps or c.zb > z1 + self.eps]
         for mo, x0, x1, _, _ in cuts:              # x0 = -x1: jambs or lintel ends
             for a, b, m in self.spans(crv):
                 if m is not mo:
@@ -1203,7 +1323,7 @@ class Veneer(object):
                 if leg.closed and hi > L:
                     taken.append((0.0, hi - L))
         if leg.straight:
-            (sa, sb), (ea, eb) = self._leg_ends(leg)
+            (sa, sb), (ea, eb) = self._leg_ends(leg, c)
             lo = min(sa + sb * y_f, sa + sb * y_b)
             hi = max(ea + eb * y_f, ea + eb * y_b)
             out = []
@@ -1480,6 +1600,8 @@ class Veneer(object):
             z_lo = op.z0 if not mo.rowlock else op.z0 - u(0.25)
             x_in, z_head = hw, op.z1
         z_hi = min(z_hi_j, op.z1 + j)
+        if op.zone_z is not None:                  # in a wall zone: only as far as its brick
+            z_lo, z_hi = max(z_lo, op.zone_z[0]), min(z_hi, op.zone_z[1])
         rr = 0.5 * min((hw + j - x_in) * 1.25, u("5/8"))
         for s in (-1, 1):
             xa, xb = sorted((s * x_in, s * (hw + j)))
@@ -1499,6 +1621,11 @@ class Veneer(object):
             rod = [(y_seal - ds - rr + rr * math.cos(a), zc + rz * math.sin(a)) for a in [i * math.pi / 8 for i in range(16)]]
             out.append(Part(og.prism_x(op, rod, -hw - j, hw + j, ctx.tol), backer, role="backer_rod", extra=dict(tag)))
         return [p for p in out if p.geometry is not None]
+
+def _up(p):
+    """How far a piece stands above its course's bottom."""
+    return p[5] if len(p) > 5 else 0.0
+
 
 def layout(ctx, band):
     cache = ctx.__dict__.setdefault("_mc_masonry", {})
@@ -1529,6 +1656,21 @@ def exposed_side(ctx, band):
     return -1 if (outer and not inner) else 1
 
 
+def layouts(ctx, band):
+    """The Parts of the brick: one layout, or one per height slice of the wall's joined ends."""
+    from ..joins import geom as jgeom
+    v = layout(ctx, band)
+    slabs = jgeom.slabs(ctx, v.z0, v.z1)
+    if len(slabs) < 2:
+        return (v if slabs[0][0] is ctx else layout(slabs[0][0], band)).parts()
+    out = []
+    for i, (c, za, zb) in enumerate(slabs):
+        w = layout(c, band)
+        w.keep = (za if i else -1e18, zb if i + 1 < len(slabs) else 1e18, i == 0)
+        out += w._pieces()
+    return v.parts(out)
+
+
 @register
 class Masonry(Component):
     name = "masonry"
@@ -1539,4 +1681,4 @@ class Masonry(Component):
             solids = openings.cut(ctx, ctx.solids(band.d_ext, band.d_int, z0, z1), band, z0)
             return [Part(s, band.material, role="masonry") for s in solids]
         from . import veneer
-        return layout(ctx, band).parts() + veneer.accessories(ctx, band)
+        return layouts(ctx, band) + veneer.accessories(ctx, band)

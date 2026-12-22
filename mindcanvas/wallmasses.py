@@ -804,7 +804,8 @@ def _remap_openings(doc, wall, d, f, tol):
     """Keep the wall's openings in place along it when its driver is re-derived."""
     from .openings import core
     ops = core.hosted(doc, wall.Id)
-    if not ops:
+    zones = d.params.get("zones")
+    if not ops and not zones:
         return
     s_in = units.inch_scale(doc)
     old = wall.Geometry
@@ -813,9 +814,8 @@ def _remap_openings(doc, wall, d, f, tol):
     Lold, Lnew = old.GetLength(), new.GetLength()
     same_mass = (sig is None or old.IsClosed or new.IsClosed
                  or (_len(_sub(tuple(sig["ci"]), f.ci)) < tol and _len(_sub(tuple(sig["cj"]), f.cj)) < tol))
-    for o in ops:
-        prm = meta.params(o)
-        st = units.parse_length(prm.get("station", 0)) * s_in
+
+    def moved(st):
         if same_mass:
             ok, t = old.LengthParameter(min(max(st, 0.0), Lold))
             P = old.PointAt(t)
@@ -825,7 +825,14 @@ def _remap_openings(doc, wall, d, f, tol):
             dist = from_i - float(sig.get("ext", [0, 0])[0])
             from_i_new = dist + d.ext[0]
             new_st = from_i_new if d.start == "i" else Lnew - from_i_new
-        new_st = min(max(new_st, 0.0), Lnew)
+        return min(max(new_st, 0.0), Lnew)
+    if zones:                            # and the steps between its wall types
+        from .zones import model
+        d.params["zones"] = model.mapped(zones, lambda v: moved(v * s_in) / s_in)
+    for o in ops:
+        prm = meta.params(o)
+        st = units.parse_length(prm.get("station", 0)) * s_in
+        new_st = moved(st)
         if abs(new_st - st) > units.to_model(doc, 1.0 / 64):
             ch = {"station": round(new_st / s_in, 4)}
             if prm.get("ro"):

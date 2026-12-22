@@ -13,7 +13,8 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
 1/8"), pitches to 1/2 in 12 (fine: 1/8). Handles:
 
     wall           Height (top, up), Base (bottom, down; the top stays), Flip (click the arrow out
-                   of the exterior face)
+                   of the exterior face); walls of several wall types: every stretch of a line
+                   between them (up, down) and every step in it (along the wall)
     curtain wall   Height, Base
     window / door  left / right edges (width; the other edge stays), head (height), sill (windows;
                    the head stays), center (slides along the wall)
@@ -179,10 +180,58 @@ def _wall(doc, lib, d):
 
     shape.handles.append(Handle("flip", "Flip", G.Point3d(o.X, o.Y, zm), fr.YAxis, do_flip, click=True))
     shape.handles += _ends(doc, d, info, zm, b_in, s)
+    shape.handles += _zones(doc, lib, d, shape, s)
     T = (info.y_ext - info.y_int) / s
     shape.lines = [meta.get(d, meta.ASSEMBLY) or "Wall",
                    "{} thick, {} high{}".format(fmt(T), fmt(h_in), ", base {}".format(fmt(b_in)) if abs(b_in) > 1e-6 else "")]
+    if st.get("zones"):
+        shape.lines.append("{} wall types, bottom up: {}".format(
+            len(st["zones"]) + 1, ", ".join(z.get("style", "") for z in st["zones"])))
     return shape
+
+
+def _zones(doc, lib, d, shape, s):
+    """Handles on the lines between a wall's wall types: up and down on every stretch, along the wall on every step.
+    The lines join the wall's outline."""
+    from ..zones import edit, model
+    try:
+        w = edit.Wall(doc, lib, d)
+        if not w.raw:
+            return []
+        shape.outline += w.drawn()
+    except Exception:
+        return []
+    out = []
+
+    def tried(fn, text):
+        """A drag that can't be: nothing changes, and the tag says why."""
+        try:
+            raw = fn()
+        except model.ZoneError as ex:
+            return Drag({}, w.drawn(), str(ex))
+        return Drag({"zones": raw}, w.drawn(raw), text)
+
+    for i, z in enumerate(model.parse(w.raw)):
+        steps = [q for q in z.line.steps if q[0] < w.length - 1e-6]
+        for k, (a, h) in enumerate(steps):
+            b = steps[k + 1][0] if k + 1 < len(steps) else w.length
+            if h >= w.height - model.MIN_H:              # along the wall's top: nothing to grab but the step beside it
+                h = w.height
+            else:
+                def lift(t, fine, i=i, at=0.5 * (a + b), h=h):
+                    new = w.snap_height(h + t / s, at, fine, w.name(i))
+                    return tried(lambda: model.move(w.raw, i, at, new, w.length, w.height), "Line at " + fmt(new))
+                out.append(Handle("zone{}.{}".format(i, k), "Wall type line", w.point(0.5 * (a + b), h), G.Vector3d.ZAxis, lift))
+            if k:
+                p0, p1 = min(steps[k - 1][1], w.height), h
+                P = w.point(a, 0.5 * (p0 + p1))
+                Q = w.point(min(a + 1.0, w.length), 0.5 * (p0 + p1))
+
+                def along(t, fine, i=i, a=a):
+                    new = w.snap_station(a + t / s, fine)
+                    return tried(lambda: model.slide(w.raw, i, a, new, w.length), "Step at {} from the wall's start".format(fmt(new)))
+                out.append(Handle("step{}.{}".format(i, k), "Step", P, Q - P, along))
+    return out
 
 
 def _ends(doc, d, info, z, base_in, s):

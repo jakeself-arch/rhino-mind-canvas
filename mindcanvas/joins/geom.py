@@ -1,6 +1,8 @@
 """Geometry of joined walls: layer outlines that stop at their join cuts, T notches, the
 centerline of a framing band, and the infill of a wall up to the roof over it."""
 
+import copy
+
 import Rhino
 
 from .. import geo, hgeo
@@ -94,9 +96,70 @@ def outline(ctx, d_a, d_b):
     return joined[0]
 
 
+def slabs(ctx, z0, z1):
+    """[(context, z0, z1)]: the heights between which the wall's ends stop on the same cuts (Joins.slices)."""
+    J = getattr(ctx, "joins", None)
+    if J is None or not J.slices or ctx.curve.IsClosed:
+        return [(ctx, z0, z1)]
+    inside = sorted(set(z for rows in J.slices.values() for a, b, _ in rows for z in (a, b) if z0 + ctx.tol < z < z1 - ctx.tol))
+    zs = [z0] + inside + [z1]
+    out = []
+    for za, zb in zip(zs, zs[1:]):
+        mid = 0.5 * (za + zb)
+        E = dict(J.ends)
+        for name, rows in J.slices.items():
+            q = next((r for r in rows if r[0] <= mid <= r[1]), rows[0] if mid < rows[0][0] else rows[-1])
+            if q[2] is None:
+                E.pop(name, None)
+            else:
+                E[name] = q[2]
+        if out and out[-1][0].joins.ends == E:
+            out[-1] = (out[-1][0], out[-1][1], zb)
+            continue
+        c = copy.copy(ctx)
+        for k in ("_mc_framing", "_mc_masonry"):
+            c.__dict__.pop(k, None)
+        c.joins = copy.copy(J)
+        c.joins.ends, c.joins.slices = E, {}
+        out.append((c, za, zb))
+    return out
+
+
+def longest(ctx, d, reach):
+    """The context with every joined end run to where its longest slice stops at offset d: for the plan of studs.
+    reach: end name -> (z0, z1) of the layer there; slices outside don't count."""
+    J = getattr(ctx, "joins", None)
+    if J is None or not J.slices or ctx.curve.IsClosed:
+        return ctx
+    c = copy.copy(ctx)
+    c.joins = copy.copy(J)
+    c.joins.ends, c.joins.slices = dict(J.ends), {}
+    for name, rows in J.slices.items():
+        z0, z1 = reach[name]
+        here = [r for r in rows if r[1] > z0 + ctx.tol and r[0] < z1 - ctx.tol] or rows
+        cut = max((r[2] for r in here), key=lambda q: 0.0 if q is None else q.ext(d))
+        if cut is None:
+            c.joins.ends.pop(name, None)
+        else:
+            c.joins.ends[name] = cut
+    return c
+
+
 def band_solids(ctx, d_a, d_b, z0, z1, notch=True):
     """Solids of the band d_a..d_b from z0 to z1: stopped at the wall's join cuts and notched
     around walls joining it (T)."""
+    layers = slabs(ctx, z0, z1)
+    if len(layers) > 1 or layers[0][0] is not ctx:
+        solids = []
+        for c, za, zb in layers:
+            solids += band_solids(c, d_a, d_b, za, zb, False)
+        if len(solids) > 1:
+            one = G.Brep.CreateBooleanUnion(solids, ctx.tol)
+            if one:
+                solids = list(one)
+                for b in solids:
+                    b.MergeCoplanarFaces(ctx.tol)
+        return notched(ctx, solids, d_a, d_b) if notch else solids
     if ends(ctx):
         regions = G.Brep.CreatePlanarBreps(outline(ctx, d_a, d_b), ctx.tol)
         if not regions:
@@ -241,8 +304,8 @@ def _framing_infill(ctx, rc, band, z_bot, min_h):
     return parts
 
 
-def roof_infill(ctx):
-    """Every layer of a wall filled from its top up to the rafter bottom line of the roof over it
+def roof_infill(ctx, bands=None):
+    """Every layer of a wall (or the given ones) filled from its top up to the rafter bottom line of the roof over it
     (gable ends, the walls of shed roofs). Pieces lower than 1" are left out. Under a roof with an
     attic ceiling the layers on the interior side of the core stop at the wall top (the ceiling)."""
     J = getattr(ctx, "joins", None)
@@ -257,7 +320,7 @@ def roof_infill(ctx):
         # under an attic ceiling the layers inside the structure (gypsum, ...) stop at the ceiling
         cores = [b.index for b in ctx.bands if b.spec.get("core")]
         attic = bool(getattr(rc, "ceiling_bands", None)) and cores
-        for band in ctx.bands:
+        for band in ctx.bands if bands is None else bands:
             if band.component == "void" or band.thickness <= ctx.tol:
                 continue
             if attic and band.index > max(cores):
