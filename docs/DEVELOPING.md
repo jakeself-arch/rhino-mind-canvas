@@ -596,6 +596,35 @@ Every piece that decides something is plain Python, so tests drive it without cl
 - Tests: `tests/test_viewui.py`, `test_palette.py`, `test_laylink.py`, `test_dress.py` (Rhino;
   captures `docs/captures/viewui_*.png`, `palette_tiles.png`, `dress_stories.png`).
 
+## Drawing sets (`mindcanvas/sheets/`)
+User guide and test steps: docs/SHEETS.md. A drawing is linework from `drawing.pipeline` baked once on a "board" beside
+the model (root layer `MindCanvas Drawing Set`), shown by ordinary details on ordinary layouts.
+- **Rules without Rhino**: `model` (Drawing), `numbering`, `marks`, `tables`, `links`, `diff`, `check`, `levels`,
+  `placing`. **With Rhino**: `store` (reads and writes user text), `board`, `layouts`, `views`, `symbols`, `refresh`,
+  `setup`, `edit`, `snapshot`, `watch`.
+- **Refresh** (`refresh.run`): scan the model, compare each drawing's fingerprint (`watch.fingerprint`), draw what
+  changed off screen, then change the document. Lines are matched by a key of their shape, so an unchanged line keeps its
+  object and whatever was done to it by hand.
+- **Undo and Redo**: Rhino records neither layouts nor their names. `watch.undo_pages` closes the layouts of an undone step
+  on the next Idle and notes them (`store.undone`); after a Redo `recover.run`, called by every refresh and by `setup`,
+  makes them again. Never open an undo record from Idle after an Undo: it ends Redo.
+- **A new kind of object** joins tags and schedules by a function in `mindcanvas/kinds/<kind>.py`:
+
+      def schedule_kinds():
+          from ..sheets.kinds import Column, Item, Kind
+          def read(doc, lib, levels):          # one Item for each thing
+              return [Item(id, sig, at=(x, y, z), cells={"size": ...}, obj=rhino_object)]
+          return [Kind("railing", "railing", "Railing schedule", [Column("mark", "Mark", 0.6), Column("size", "Size", 1.4)],
+                       read, scheme="letter", tag_on=("plan",))]
+
+  `kinds.register(Kind(...))` does the same from anywhere else.
+- **UI**: `sheets/panel.py` `register()` adds the commands to `uicommands`; put `"mindcanvas.sheets"` in the list of
+  `shell.add_modules()`.
+- `pipeline.make(..., clips=, anchor=)`: cut planes of its own and a fixed origin for a drawing; both default to the old
+  behavior.
+- **Tests**: `tests/offline/test_sheets.py`, `test_sheet_commands.py`, pictures with `sheet_picture.py <folder>`; in Rhino
+  `tests/test_sheets.py`.
+
 ## Library files
 Add your own files rather than editing someone else's: `library/materials/<topic>.json`,
 `library/profiles/<topic>.json`, `library/framing/<system>.json`, `library/assemblies/<topic>.json`,

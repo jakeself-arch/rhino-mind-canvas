@@ -156,9 +156,11 @@ class _Proj(object):
 
 
 def make(doc, view=None, style=None, tone_on=None, stipple_on=None, say=None, interactive=False,
-         window=None):
+         window=None, clips=None, anchor=None):
     """Build the 2D drawing of `view` (default: active view) at `style`'s scale.
-    `window`: optional world points; the page is cropped to their projected box."""
+    `window`: optional world points; the page is cropped to their projected box.
+    `clips`: [(plane, "cut" | "depth")] to cut with, in place of the view's own clipping planes.
+    `anchor`: a world point; the drawing's `anchor` says where it lies on the page."""
     say = say or (lambda m: None)
     cancel = Cancel(interactive)
     T = {}
@@ -173,7 +175,7 @@ def make(doc, view=None, style=None, tone_on=None, stipple_on=None, say=None, in
     dwg = model2d.Drawing(st)
     dwg.title = "{} - {}".format(vp.Name, st.name)
 
-    cps = clip_planes(doc, vp)
+    cps = clip_planes(doc, vp) if clips is None else list(clips)
     planes = [p for p, r in cps]
     cut_planes = [p for p, r in cps if r != "depth"]
     cam = vp.CameraLocation
@@ -367,6 +369,10 @@ def make(doc, view=None, style=None, tone_on=None, stipple_on=None, say=None, in
     dwg.translate(m - box[0], m - box[1])
     dwg.size = (box[2] - box[0] + 2 * m, box[3] - box[1] + 2 * m)
     dwg.clip = (m, m, dwg.size[0] - m, dwg.size[1] - m)
+    dwg.depths = (lo, hi, d_ref)
+    if anchor is not None:
+        ax, ay = proj.page(anchor)
+        dwg.anchor = (ax + m - box[0], ay + m - box[1])
     T["total"] = time.time() - t_all
     dwg.timing = dict((k, round(v, 3) if isinstance(v, float) else v) for k, v in T.items())
     dwg.stats = dict(sc.stats)
