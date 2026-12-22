@@ -41,6 +41,7 @@ from . import wall as wallkind
 G = Rhino.Geometry
 KIND = "roof"
 LODS = ("schematic", "design", "detail")
+BATCHES = True                          # a setting changed on several of them is one rebuild (props.apply)
 SHAPES = rshape.SHAPES
 
 DEFAULTS = {
@@ -118,8 +119,8 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     from .. import joins
     joins.attach_roof(ctx, driver_obj)        # wall_depth / wall_ext / wall_int from the walls under it
     sname, sysd, pname, prof, msg = rbuild.rafter_member(lib, ctx, ctx.structure)
-    metal = sysd.get("type") == "metal"
-    ctx.faces = rshape.faces(ctx, st, metal)
+    ctx.metal = sysd.get("type") == "metal"
+    ctx.faces = rshape.faces(ctx, st, ctx.metal)
     for f in ctx.faces:
         f.zt = f.zb.up(ctx.structure.thickness)
         f.lines[c] = (f.zb, f.zt)
@@ -154,6 +155,12 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     ctx.z_hi = max(zs)
     ctx.height = ctx.z_hi - z_plate
     return ctx
+
+
+def update_params(doc, driver, changes, lib=None):
+    """engine.update_params: checked before anything changes; {"edge": [i, inches]} reshapes it."""
+    from .. import outline
+    return outline.update_params(doc, driver, changes, lib)
 
 
 def build(ctx):

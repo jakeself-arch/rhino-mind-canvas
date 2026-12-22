@@ -273,7 +273,8 @@ def _batches(doc, drivers):
     """Walls driven by a wall mass are re-derived one by one, kinds that apply their own changes too; everything
     else rebuilds as one batch."""
     from . import kinds, wallmasses
-    if any(getattr(kinds.get(meta.get(d, meta.TYPE)), "update_params", None) for d in drivers):
+    mods = [kinds.get(meta.get(d, meta.TYPE)) for d in drivers]
+    if any(getattr(m, "update_params", None) and not getattr(m, "BATCHES", False) for m in mods):
         return False
     return not any(meta.get(d, meta.TYPE) == "wall" and wallmasses.mass_of(doc, d) is not None for d in drivers)
 

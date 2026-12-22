@@ -7,6 +7,7 @@ volumes, so what an assembly is made of can be measured without Rhino and compar
 
 Curves are polylines and arcs (brickdoc.Arc); faces are planar, so an arc is a run of short facets. Counts in STATS:
 how many solids, trims and booleans Rhino would have been asked for."""
+import itertools
 import math
 import os
 import random
@@ -773,6 +774,8 @@ def install():
     docutil.ensure_driver_layer = lambda d: 0
     docutil.ensure_material_layer = lambda d, l, m: 0
     _install_geometry()
+    serial = itertools.count(1)
+    bd.Obj.RuntimeSerialNumber = property(lambda o: o.__dict__.setdefault("serial", next(serial)))
 
     def block(ctx, name, geoms, material):
         d = doc.InstanceDefinitions.Find(name)
