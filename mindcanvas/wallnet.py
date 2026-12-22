@@ -319,7 +319,9 @@ def apply(doc, lib, move, label="Move wall"):
                 d = doc.Objects.FindId(_guid(i))
                 doc.Objects.Replace(d.Id, curve_of(doc, pts, d.Geometry.PointAtStart.Z))
                 if i in move.pivot:
-                    _move_zones(doc, i, lambda st, i=i: pushing.restation(old[i].pts, move.pts[i], st, move.pivot[i])[0])
+                    where = lambda st, i=i: pushing.restation(old[i].pts, move.pts[i], st, move.pivot[i])[0]
+                    _move_zones(doc, i, where)
+                    _move_grid(doc, lib, i, where)
                 elif i not in move.carried:
                     _move_zones(doc, i, lambda st, i=i: runs.restation(old[i].pts, move.pts[i], st)[0])
             for op, st in todo:
@@ -354,6 +356,19 @@ def recurve(doc, lib, d, curve, label="Bend wall"):
         if r.lost:
             raise ValueError("A window would no longer fit in it")
     return r
+
+
+def _move_grid(doc, lib, i, where):
+    """A curtain wall's own grid lines, and what is told by them, stay where they are too."""
+    from .curtainwall import edit, settings
+    d = doc.Objects.FindId(_guid(i))
+    if meta.get(d, meta.TYPE) != "curtain_wall":
+        return
+    name, prm = meta.get(d, meta.ASSEMBLY), meta.params(d)
+    new = edit.carried(settings.merged(lib.assembly(name), prm), where, d.Geometry.GetLength() / units.inch_scale(doc),
+                       prm.get("flip"))
+    if new:
+        meta.write_driver(doc, d, "curtain_wall", name, dict(prm, **new))
 
 
 def _move_zones(doc, i, where):

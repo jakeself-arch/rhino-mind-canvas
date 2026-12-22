@@ -125,6 +125,15 @@ def _door(lib, op):
     return prm
 
 
+def _mirrored_bays(doc, lib, d, prm, new):
+    from .curtainwall import edit
+    from .kinds import curtainwall
+    try:
+        return edit.mirrored(curtainwall.make_context(doc, lib, d, meta.get(d, meta.ASSEMBLY), prm), new)
+    except (ValueError, KeyError):          # it can't be built: its rebuild says why and puts it back
+        return new
+
+
 def settle(doc, lib, d, xf):
     """A wall or curtain wall after a transform. Returns {door id: attributes before} of the doors it changed."""
     was = {}
@@ -134,6 +143,8 @@ def settle(doc, lib, d, xf):
     if mirrors(xf) and not meta.get(d, "mc.mass"):
         if not d.Geometry.IsClosed:             # a closed one has its outside outside anyway
             new = dict(prm, flip=not prm.get("flip"))
+            if meta.get(d, meta.TYPE) == "curtain_wall":
+                new = _mirrored_bays(doc, lib, d, prm, new)
         for op in core.hosted(doc, d.Id):
             if _is_door(lib, op):
                 was[str(op.Id)] = op.Attributes.Duplicate()
@@ -208,10 +219,24 @@ def is_copy(doc, o, source):
     """Is this added driver a copy? source: the id it carries."""
     if o is None or not meta.is_driver(o):
         return False
-    if source:
-        return source != str(o.Id)
-    # from a file of an older version: it is whole when its parts name it
+    if source == str(o.Id):
+        return False
+    # it is whole when its parts name it: an older version built it, which writes no id
     return not (grouping.opening_parts(doc, o) if core.is_opening(o) else meta.parts_of(doc, o.Id))
+
+
+def adopt(doc, lib):
+    """A model comes back from an older version, which doesn't know what a copied wall is: it left a line that carries another
+    wall's id, and parts that name that wall. They become walls. Returns the Copies, or None when there are none."""
+    ds = [(d, meta.get(d, meta.SELF)) for d in meta.all_drivers(doc)]
+    if not any(s and is_copy(doc, d, s) for d, s in ds):
+        return None
+    added = [(d.Id, meta.DRIVER_KIND, s) for d, s in ds if s]
+    for kind, key in ((meta.PART_KIND, None), (meta.MASS_KIND, "mc.wall")):
+        for o in doc.Objects.FindByUserString(meta.KIND, kind, True) or []:
+            a = o.Attributes
+            added.append((o.Id, kind, a.GetUserString(key) if key else a.GetUserString(grouping.OPENING_TEXT) or a.GetUserString(meta.DRIVER)))
+    return Copies(doc, lib, added, []).run()
 
 
 class Copies(object):
@@ -223,6 +248,7 @@ class Copies(object):
         self.notes, self.results, self.made, self.picked = [], [], [], []
         self.driven = []                        # solids that drive a copy
         self.parts, self.hosts, self.lines, self.masses = {}, [], [], {}
+        self.whole = set()                      # originals that are in `added` too: a file was read, not a copy made
         for i, what, source in added:
             o = _find(doc, i)
             if o is None or getattr(o.Attributes, "IsInstanceDefinitionObject", False):
@@ -233,6 +259,20 @@ class Copies(object):
                 self.masses.setdefault(source, []).append(o)
             elif is_copy(doc, o, source):
                 (self.lines if core.is_opening(o) else self.hosts).append((o, source or ""))
+            elif meta.is_driver(o):
+                self.whole.add(str(o.Id))
+        if self.whole:
+            self._only_copied()
+
+    def _only_copied(self):
+        """The original's own parts are among the parts as well. The copied ones are in the groups Rhino made for the copy."""
+        groups = set(g for o, _ in self.hosts + self.lines for g in grouping.groups_in(o.Attributes))
+        groups -= set(g for i in self.whole for g in grouping.groups_in(self.doc.Objects.FindId(System.Guid(i)).Attributes))
+        for s, ps in self.parts.items():
+            self.parts[s] = [p for p in ps if p.Attributes.GetUserString(meta.DRIVER) not in self.whole and s not in self.whole
+                             or groups & set(grouping.groups_in(p.Attributes))]
+        for s, ms in self.masses.items():       # a solid that still has its wall is no copy
+            self.masses[s] = [m for m in ms if s not in self.whole]
 
     def run(self):
         self._strays()
@@ -264,7 +304,7 @@ class Copies(object):
         """Lines nobody sees that were copied without their wall (SelCrv, Copy): not a copy of the wall."""
         for rows in (self.hosts, self.lines):
             for o, s in list(rows):
-                if s and not self.parts.get(s) and pathlines.is_hidden(s):
+                if s and s not in self.whole and not self.parts.get(s) and pathlines.is_hidden(s):
                     self.doc.Objects.Delete(o, True)
                     rows.remove((o, s))
 
