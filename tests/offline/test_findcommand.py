@@ -82,7 +82,7 @@ line weights: MCDisplaySetup | measure: _Dim | dimension: _Dim | dimension the k
 centerline: MCMeasureTo | corner: MCJoin | clean up a corner: MCJoin | flip the door: MCFlip | door opens the wrong way: MCFlip
 trees: MCEntourage | people: MCEntourage | remove a wall: MCDelete | erase: MCDelete | new house: MCHouse | ceiling height: MCHouse
 add a level: MCHouse | square footage: MCSchedule | how much brick: MCLightBrick | excel: MCSchedule | update: MCGetUpdates | slow: MCTiming
-stud spacing: MCFraming | 2x6 studs: MCFraming | curve to wall: MCWall | lines into walls: MCWall | eyedropper: MCPickStyle
+stud spacing: MCFraming | 2x6 studs: MCFraming | curved wall: MCDrawWall | arc wall: MCDrawWall | draw walls with curves: MCDrawWall | curve to wall: MCWall | lines into walls: MCWall | eyedropper: MCPickStyle
 copy settings: MCMatch | change scale: MCEditDrawing | hatch: MCDisplaySetup | toolbar is gone: MCUI | help: MCCommands
 w: MCDrawWall | wall: MCDrawWall | op: MCOpening | sp: MCSplit | wz: MCZones | roof: MCDrawRoof | floor: MCDrawFloor
 """.replace("\n", " | ")

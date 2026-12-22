@@ -13,7 +13,7 @@ import re
 
 WORDS = {
     # draw
-    "MCDrawWall": "partition exterior interior outside inside brick stone stud masonry concrete; wall; draw wall; new wall; brick wall; stone wall; exterior wall",
+    "MCDrawWall": "partition exterior interior outside inside brick stone stud masonry concrete; wall; draw wall; new wall; brick wall; stone wall; exterior wall; curved wall; arc wall; round wall; draw curved wall",
     "MCDrawCurtain": "glass glazing storefront mullion facade; glass wall; window wall; storefront; glazing",
     "MCOpening": "door window doorway entry slider sliding casement garage glass hole; door; window; add door; add window; hole in wall; front door",
     "MCDrawFloor": "slab deck joist truss concrete foundation patio platform; floor; slab; deck; floor slab; concrete slab",
@@ -23,7 +23,7 @@ WORDS = {
     "MCWallMass": "solid box massing volume block push pull; box to walls; solid to walls; massing",
     "MCOpeningMass": "window door solid box void push pull; box to window; solid to window",
     "MCDress": "massing story stories box volume building; massing to walls; solids to walls and floors",
-    "MCWall": "convert lines line polyline arc spline curve curved trace sketch; curve to wall; line to wall; convert lines; curved wall",
+    "MCWall": "convert lines line polyline arc spline curve curved trace sketch; curve to wall; line to wall; convert lines",
     "MCCurtainWall": "convert line lines arc glass glazing curved; curve to curtain wall; curved glass",
     "MCFloor": "convert slab boundary outline shape polyline; curve to floor; outline to floor",
     "MCRoof": "convert boundary outline footprint polyline; curve to roof; outline to roof",
