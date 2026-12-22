@@ -1,7 +1,5 @@
 """MCLibrary: reload the library, list its contents and open its folder."""
 
-import System
-
 from .. import library
 from . import ui
 
@@ -16,5 +14,5 @@ def run():
             ui.say("  " + n)
     for w in lib.warnings:
         ui.say("warning: " + w)
-    System.Diagnostics.Process.Start("explorer.exe", library.LIBRARY_DIR)
+    library.open_folder()
     return ui.Result.Success

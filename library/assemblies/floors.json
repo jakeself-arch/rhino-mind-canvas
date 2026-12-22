@@ -1,5 +1,5 @@
 {
-  "_comment": "Floor assemblies (kind 'floor'), layers TOP -> BOTTOM. The driver is a closed horizontal boundary = outside face of the rim (the outside face of the wall framing below). base_offset = elevation of the framing bottom (the top of the wall plates it bears on) above the curve; 'reference' moves that datum (framing_bottom | framing_top | top | bottom). Components: solid / membrane / void (slab over the boundary; option inset = inches inward, e.g. a ceiling that stops at the inside face of the walls), joists (the framing: system wood | metal - one line swaps them -, joist, spacing, rim / rim_plies, blocking, blocking_spacing, cavity_fill + fill_depth, fit), deck (composite metal deck: profile, fill = concrete in the flutes). Span: params 'span' = short (default: joists across the short way) | long | <degrees of the joist direction>.",
+  "_comment": "Floor assemblies (kind 'floor'), layers TOP -> BOTTOM. The driver is a closed horizontal boundary = outside face of the rim (the outside face of the wall framing below). base_offset = elevation of the framing bottom (the top of the wall plates it bears on) above the curve; 'reference' moves that datum (framing_bottom | framing_top | top | bottom). Components: solid / membrane / void (slab over the boundary; option inset = inches inward, e.g. a ceiling that stops at the inside face of the walls), joists (the framing: system wood | metal | truss (open web floor trusses) - one line swaps them -, joist, spacing, rim / rim_plies, blocking, blocking_spacing, cavity_fill + fill_depth, fit), deck (composite metal deck: profile, fill = concrete in the flutes). Span: params 'span' = short (default: joists across the short way) | long | <degrees of the joist direction>.",
 
   "Floor - 2x10 Wood Joists, Plywood": {
     "kind": "floor",
@@ -47,6 +47,50 @@
       {"name": "Framing",  "component": "joists", "material": "Cold-Formed Steel", "thickness": 10, "core": true,
        "options": {"system": "metal", "spacing": 24, "gauge": 16}},
       {"name": "Ceiling",  "component": "solid",  "material": "Gypsum Board",      "thickness": "5/8",
+       "options": {"inset": 6}}
+    ]
+  },
+
+  "Floor - 18\" Open Web Truss, OSB": {
+    "kind": "floor",
+    "layers": [
+      {"name": "Subfloor", "component": "solid",  "material": "OSB Sheathing", "thickness": "23/32"},
+      {"name": "Framing",  "component": "joists", "material": "Wood Framing",  "thickness": 18, "core": true,
+       "options": {"system": "truss", "spacing": 24}},
+      {"name": "Ceiling",  "component": "solid",  "material": "Gypsum Board",  "thickness": "5/8",
+       "options": {"inset": 6}}
+    ]
+  },
+
+  "Floor - 20\" Open Web Truss, OSB": {
+    "kind": "floor",
+    "layers": [
+      {"name": "Subfloor", "component": "solid",  "material": "OSB Sheathing", "thickness": "23/32"},
+      {"name": "Framing",  "component": "joists", "material": "Wood Framing",  "thickness": 20, "core": true,
+       "options": {"system": "truss", "spacing": 24}},
+      {"name": "Ceiling",  "component": "solid",  "material": "Gypsum Board",  "thickness": "5/8",
+       "options": {"inset": 6}}
+    ]
+  },
+
+  "Floor - 22\" Open Web Truss, OSB": {
+    "kind": "floor",
+    "layers": [
+      {"name": "Subfloor", "component": "solid",  "material": "OSB Sheathing", "thickness": "23/32"},
+      {"name": "Framing",  "component": "joists", "material": "Wood Framing",  "thickness": 22, "core": true,
+       "options": {"system": "truss", "spacing": 24}},
+      {"name": "Ceiling",  "component": "solid",  "material": "Gypsum Board",  "thickness": "5/8",
+       "options": {"inset": 6}}
+    ]
+  },
+
+  "Floor - 24\" Open Web Truss, OSB": {
+    "kind": "floor",
+    "layers": [
+      {"name": "Subfloor", "component": "solid",  "material": "OSB Sheathing", "thickness": "23/32"},
+      {"name": "Framing",  "component": "joists", "material": "Wood Framing",  "thickness": 24, "core": true,
+       "options": {"system": "truss", "spacing": 24}},
+      {"name": "Ceiling",  "component": "solid",  "material": "Gypsum Board",  "thickness": "5/8",
        "options": {"inset": 6}}
     ]
   }

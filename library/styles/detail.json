@@ -1,5 +1,5 @@
 {
-  "_comment": "Design and detail presets. Detail scales draw every component (bricks, joints, ties, tracks) with material hatches; depth falloff is gentler because a wall section is shallow.",
+  "_comment": "Design and detail presets. Detail scales draw every component (bricks, joints, tracks) with material hatches; depth falloff is gentler because a wall section is shallow.",
 
   "1/2\" = 1'-0\"": {
     "extends": "base", "option": "Half", "scale": 24, "lod": "design",

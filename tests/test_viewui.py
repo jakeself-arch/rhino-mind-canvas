@@ -148,7 +148,7 @@ class _Args(object):
 def handle_math(doc, lib, ids):
     s = units.inch_scale(doc)
     w = shapes.shape_of(doc, lib, _drv(doc, ids["wall"]))
-    check([h.key for h in w.handles] == ["height", "base", "flip"], "wall handles: height, base, flip")
+    check([h.key for h in w.handles] == ["height", "base", "flip", "start", "end"], "wall handles: height, base, flip, both ends")
     check(w.handle("height").at(13.4 * s, False).changes == {"height": 133.0}, "height drag snaps to 1\"")
     check(w.handle("height").at(13.4 * s, True).changes == {"height": 133.375}, "Shift: 1/8\" steps")
     check(w.handle("height").at(-500 * s, False).changes == {"height": 12.0}, "a wall stays at least 1' high")
@@ -328,6 +328,7 @@ def run(doc, lib=None, captures=False):
         say("-- masses follow")
         mass_follow(doc, lib, view)
         if captures:
+            overlay.state()["capture"] = True      # screenshots normally leave the overlay out
             view.ActiveViewport.SetCameraLocations(G.Point3d(_ft(doc, 10), 0, _ft(doc, 5)), G.Point3d(_ft(doc, -5), _ft(doc, -30), _ft(doc, 14)))
             doc.Objects.UnselectAll()
             doc.Objects.Select(ids["wall"], True)
@@ -371,6 +372,7 @@ def run(doc, lib=None, captures=False):
             say("capture", _capture(view, "viewui_wall_band.png", draw_band))
     finally:
         overlay._busy, overlay._later = busy, later
+        overlay.state()["capture"] = False
     say("{} checks failed; {:.1f}s".format(len(FAILS), time.time() - t0))
     for f in FAILS:
         say("  FAIL " + f)

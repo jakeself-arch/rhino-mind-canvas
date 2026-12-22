@@ -11,18 +11,22 @@ level only; ACTIONS[kind] are the buttons that run the full edit commands.
     apply(doc, lib, drivers, field, value, snap)   change it on every driver, rebuild them
 """
 
-from . import engine, masses, meta, units
+from . import engine, masses, meta, safe, timing, units
 from .curtainwall import settings as cwsettings
 from .kinds import floor as floorkind
 from .kinds import stair as stairkind
 from .kinds import wall as wallkind
 from .openings import core as opcore
 from .roofs import shape as rshape
+from .cabinets import catalog as cabcat
+from .cabinets import edit as cabedit
+from .cabinets import layout as cablayout
 
 LODS = ("schematic", "design", "detail")
 KIND_NAMES = {"wall": ("wall", "walls"), "curtain_wall": ("curtain wall", "curtain walls"),
               "floor": ("floor", "floors"), "roof": ("roof", "roofs"),
-              "opening": ("window / door", "windows / doors"), "stair": ("stair", "stairs")}
+              "opening": ("window / door", "windows / doors"), "stair": ("stair", "stairs"),
+              "cabinet": ("run of cabinets", "runs of cabinets")}
 DEFAULT_REFERENCE = {"wall": "center", "curtain_wall": "glass", "floor": "framing_bottom"}
 SNAP_KEYS = ("assembly", "width", "height", "sill", "head")   # opening changes that move the head
 
@@ -74,18 +78,36 @@ FIELDS = {
               Field("laps", "Laps (closed curve)", "number"),
               Field("style", "Style", "choice", stairkind.STYLES),
               Field("max_riser", "Max riser", "length")],
+    "cabinet": [_assembly("Style"), Field("run", "Run", "choice", cabcat.RUN_NAMES),
+                Field("length", "Length", "length"),
+                Field("max_width", "Widest cabinet", "length"), Field("count", "Equal cabinets (0 = auto)", "number"),
+                Field("base_height", "Base height", "length"), Field("base_depth", "Base depth", "length"),
+                Field("base_fill", "Base cabinets are", "choice", [t.key for t in cabcat.fills(cabcat.BASE)]),
+                Field("uppers", "Wall cabinets", "bool"),
+                Field("upper_fill", "Wall cabinets are", "choice", [t.key for t in cabcat.fills(cabcat.UPPER)]),
+                Field("shelf_count", "Open shelves (0 = auto)", "number"),
+                Field("upper_bottom", "Wall cabinets start at", "length"),
+                Field("upper_height", "Wall cabinet height", "length"), Field("upper_depth", "Wall cabinet depth", "length"),
+                Field("align_uppers", "Line up with the base", "bool"),
+                Field("tall_height", "Tall cabinet height", "length"),
+                Field("corner", "Inside corners", "choice", cabcat.CORNERS),
+                Field("left_end", "Left end", "choice", cabcat.ENDS), Field("right_end", "Right end", "choice", cabcat.ENDS),
+                Field("side", "Side of the line", "choice", cabcat.SIDES),
+                Field("dims", "Dimensions", "choice", cabcat.DIMS), _lod()],
 }
 GENERIC = [_assembly(), _lod()]
 
 ACTIONS = {
     "wall": [("Layers...", "MCLayers"), ("Framing...", "MCFraming"), ("Joins...", "MCJoin"),
-             ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
+             ("Split by height...", "MCZones"), ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "curtain_wall": [("Grid editor...", "MCCurtainGrid"), ("All settings...", "MCEditCurtainWall"),
                      ("Add door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "floor": [("Span, spacing, framing...", "MCEditFloor"), ("Section cut", "MCSectionCut")],
     "roof": [("Ridge, framing...", "MCEditRoof"), ("Section cut", "MCSectionCut")],
     "opening": [("Snap / remove...", "MCEditOpening")],
     "stair": [("Stair settings...", "MCEditStair"), ("Section cut", "MCSectionCut")],
+    "cabinet": [("Cabinets...", "MCCabinets"), ("Place / change", "MCCabinetPiece"), ("Style...", "MCCabinetStyle"),
+                ("Section cut", "MCSectionCut")],
 }
 
 
@@ -120,13 +142,8 @@ def assembly_of(doc, obj):
 
 def selected(doc):
     """Assemblies of the selected objects (assembly_of), in selection order."""
-    out, seen = [], set()
-    for o in doc.Objects.GetSelectedObjects(False, False) or []:
-        d = assembly_of(doc, o)
-        if d is not None and not d.IsDeleted and d.Id not in seen:
-            seen.add(d.Id)
-            out.append(d)
-    return out
+    from . import selection
+    return selection.drivers(doc)
 
 
 def by_kind(drivers):
@@ -170,10 +187,14 @@ def settings(lib, driver):
         s = dict(stairkind.DEFAULTS, floors=1, laps=1)
         s.update(stairkind.settings(asm, prm))
         s.update(prm)
+    elif kind == "cabinet":
+        s = dict(cablayout.settings(prm), length=cabedit.run_length(driver, driver.Document))
     else:
         s = dict(prm)
     for k, v in prm.items():
         s.setdefault(k, v)
+    if kind == "wall" and asm.get("zones"):
+        s.setdefault("zones", asm["zones"])
     s.setdefault("height", asm.get("default_height", 120))
     s.setdefault("base_offset", 0)
     s.setdefault("reference", asm.get("default_reference", DEFAULT_REFERENCE.get(kind, "center")))
@@ -213,40 +234,72 @@ def common(lib, drivers, field):
     return first, any(v != first for v in vals[1:])
 
 
+def watched(doc, drivers):
+    """What an edit of these can change: them, and the walls their windows / doors sit in."""
+    ids = [d.Id for d in drivers]
+    for d in drivers:
+        if meta.get(d, meta.TYPE) == "opening":
+            h = opcore.host_of(doc, d)
+            if h is not None:
+                ids.append(h.Id)
+    return ids
+
+
 def apply(doc, lib, drivers, field, new, snap=True):
-    """Set one field on every driver (skipping those that already have it); returns BuildResults."""
+    """Set one field on every driver (skipping those that already have it); returns BuildResults. One undo
+    step; when one of them cannot be built they all stay as they were (safe.EditFailed)."""
     todo = [d for d in drivers if value(lib, d, field) != new]
     if not todo:
         return []
-    undo = doc.BeginUndoRecord("Mind Canvas: " + field.label)
-    try:
+    with safe.edit(doc, "Mind Canvas: " + field.label, watched(doc, todo), lib), \
+            timing.span("panel edit", "{}, {}".format(field.label, kind_label(meta.get(todo[0], meta.TYPE), len(todo)))):
         if meta.get(todo[0], meta.TYPE) == "opening":
             return _apply_openings(doc, lib, todo, field, new, snap)
+        if len(todo) > 1 and _batches(doc, todo):
+            return _apply_batch(doc, lib, todo, field, new)
         out = []
         for d in todo:
             d = doc.Objects.FindId(d.Id)
             if d is None or d.IsDeleted:
                 continue
-            name, prm = meta.get(d, meta.ASSEMBLY), meta.params(d)
-            try:
-                if field.type == "assembly":
-                    out.append(engine.set_assembly(doc, d, new, lib))
-                else:
-                    out.append(engine.update_params(doc, d, companions(lib, d, field.key, new), lib))
-            except Exception:
-                meta.write_driver(doc, doc.Objects.FindId(d.Id), meta.get(d, meta.TYPE), name, prm)
-                engine.build(doc, d.Id, lib)    # back to how it was
-                raise
+            if field.type == "assembly":
+                out.append(engine.set_assembly(doc, d, new, lib))
+            else:
+                out.append(engine.update_params(doc, d, companions(lib, d, field.key, new), lib))
         return out
-    finally:
-        doc.EndUndoRecord(undo)
+
+
+def _batches(doc, drivers):
+    """Walls driven by a wall mass are re-derived one by one, kinds that apply their own changes too; everything
+    else rebuilds as one batch."""
+    from . import kinds, wallmasses
+    if any(getattr(kinds.get(meta.get(d, meta.TYPE)), "update_params", None) for d in drivers):
+        return False
+    return not any(meta.get(d, meta.TYPE) == "wall" and wallmasses.mass_of(doc, d) is not None for d in drivers)
+
+
+def _apply_batch(doc, lib, todo, field, new):
+    with engine._quiet():
+        for d in todo:
+            d = doc.Objects.FindId(d.Id)
+            kind, name, prm = meta.get(d, meta.TYPE), meta.get(d, meta.ASSEMBLY), meta.params(d)
+            if field.type == "assembly":
+                name = new
+                kind = lib.assembly(new).get("kind", kind)
+                prm.pop("layers", None)
+            else:
+                prm.update(companions(lib, d, field.key, new))
+            meta.write_driver(doc, d, kind, name, prm)
+    return engine.build_many(doc, [doc.Objects.FindId(d.Id) for d in todo], lib)
 
 
 def companions(lib, driver, key, new):
     """The change plus what it needs to build: a flat roof turned into a shed / gable gets a
     6 in 12 pitch when it has none; a stair going up the other way swaps its side too, so it stays
-    where it is (as MCEditStair's Flip)."""
+    where it is (as MCEditStair's Flip); another kind of cabinet run brings its own sizes."""
     changes = {key: new}
+    if meta.get(driver, meta.TYPE) == "cabinet" and key == "run":
+        changes.update(cabedit.preset_changes())
     if meta.get(driver, meta.TYPE) == "stair" and key == "flip":
         side = settings(lib, driver).get("side", "left")
         changes["side"] = "right" if side == "left" else "left"

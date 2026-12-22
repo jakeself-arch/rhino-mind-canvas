@@ -13,12 +13,14 @@ polylines (the assembly at the new value) and the dimension tag text. Lengths sn
 1/8"), pitches to 1/2 in 12 (fine: 1/8). Handles:
 
     wall           Height (top, up), Base (bottom, down; the top stays), Flip (click the arrow out
-                   of the exterior face)
+                   of the exterior face); walls of several wall types: every stretch of a line
+                   between them (up, down) and every step in it (along the wall)
     curtain wall   Height, Base
     window / door  left / right edges (width; the other edge stays), head (height), sill (windows;
                    the head stays), center (slides along the wall)
     floor          Elevation (up / down)
     roof           Plate height, Overhang (out of an eave), Pitch (at the ridge / high side)
+    cabinets       Length (the cabinets share it again), Depth, heights, Side (click) (viewport/cabinets.py)
 """
 
 import math
@@ -177,10 +179,89 @@ def _wall(doc, lib, d):
         return Drag({"flip": not flip}, [], "Flip: exterior to the other side")
 
     shape.handles.append(Handle("flip", "Flip", G.Point3d(o.X, o.Y, zm), fr.YAxis, do_flip, click=True))
+    shape.handles += _ends(doc, d, info, zm, b_in, s)
+    shape.handles += _zones(doc, lib, d, shape, s)
     T = (info.y_ext - info.y_int) / s
     shape.lines = [meta.get(d, meta.ASSEMBLY) or "Wall",
                    "{} thick, {} high{}".format(fmt(T), fmt(h_in), ", base {}".format(fmt(b_in)) if abs(b_in) > 1e-6 else "")]
+    if st.get("zones"):
+        shape.lines.append("{} wall types, bottom up: {}".format(
+            len(st["zones"]) + 1, ", ".join(z.get("style", "") for z in st["zones"])))
     return shape
+
+
+def _zones(doc, lib, d, shape, s):
+    """Handles on the lines between a wall's wall types: up and down on every stretch, along the wall on every step.
+    The lines join the wall's outline."""
+    from ..zones import edit, model
+    try:
+        w = edit.Wall(doc, lib, d)
+        if not w.raw:
+            return []
+        shape.outline += w.drawn()
+    except Exception:
+        return []
+    out = []
+
+    def tried(fn, text):
+        """A drag that can't be: nothing changes, and the tag says why."""
+        try:
+            raw = fn()
+        except model.ZoneError as ex:
+            return Drag({}, w.drawn(), str(ex))
+        return Drag({"zones": raw}, w.drawn(raw), text)
+
+    for i, z in enumerate(model.parse(w.raw)):
+        steps = [q for q in z.line.steps if q[0] < w.length - 1e-6]
+        for k, (a, h) in enumerate(steps):
+            b = steps[k + 1][0] if k + 1 < len(steps) else w.length
+            if h >= w.height - model.MIN_H:              # along the wall's top: nothing to grab but the step beside it
+                h = w.height
+            else:
+                def lift(t, fine, i=i, at=0.5 * (a + b), h=h):
+                    new = w.snap_height(h + t / s, at, fine, w.name(i))
+                    return tried(lambda: model.move(w.raw, i, at, new, w.length, w.height), "Line at " + fmt(new))
+                out.append(Handle("zone{}.{}".format(i, k), "Wall type line", w.point(0.5 * (a + b), h), G.Vector3d.ZAxis, lift))
+            if k:
+                p0, p1 = min(steps[k - 1][1], w.height), h
+                P = w.point(a, 0.5 * (p0 + p1))
+                Q = w.point(min(a + 1.0, w.length), 0.5 * (p0 + p1))
+
+                def along(t, fine, i=i, a=a):
+                    new = w.snap_station(a + t / s, fine)
+                    return tried(lambda: model.slide(w.raw, i, a, new, w.length), "Step at {} from the wall's start".format(fmt(new)))
+                out.append(Handle("step{}.{}".format(i, k), "Step", P, Q - P, along))
+    return out
+
+
+def _ends(doc, d, info, z, base_in, s):
+    """Handles at the two ends of a straight wall: drag to make it longer or shorter."""
+    from .. import wallmasses
+    raw = info.raw
+    ok, pl = raw.TryGetPolyline()
+    if not ok or len(list(pl)) != 2 or wallmasses.mass_of(doc, d) is not None:
+        return []
+    a, b = raw.PointAtStart, raw.PointAtEnd
+    t = b - a
+    L = t.Length
+    t = t * (1.0 / L)
+    left = G.Vector3d.CrossProduct(G.Vector3d.ZAxis, t)
+    y0, y1 = info.y_ext, info.y_int
+    if info.curve.PointAtStart.DistanceTo(a) > info.curve.PointAtStart.DistanceTo(b):
+        y0, y1 = -y0, -y1
+    mid = left * (0.5 * (y0 + y1))
+    out = []
+    for key, end, p, axis in (("start", 0, a, -t), ("end", -1, b, t)):
+        def at(tt, fine, end=end, p=p, axis=axis):
+            by = max(snap(tt / s, length_step(fine)), MIN_WALL_IN - L / s)
+            q, far = p + axis * (by * s), (b if end == 0 else a)
+            box = [[G.Point3d(far.X, far.Y, z0) + left * y, G.Point3d(q.X, q.Y, z0) + left * y]
+                   for y in (y0, y1) for z0 in (info.base_z, info.base_z + info.height)]
+            box.append([G.Point3d(q.X, q.Y, info.base_z) + left * y0, G.Point3d(q.X, q.Y, info.base_z + info.height) + left * y0,
+                        G.Point3d(q.X, q.Y, info.base_z + info.height) + left * y1, G.Point3d(q.X, q.Y, info.base_z) + left * y1])
+            return Drag({"end": end, "by": round(by, 4)}, box, "Length " + fmt(L / s + by))
+        out.append(Handle(key, "Length", G.Point3d(p.X, p.Y, z) + mid, axis, at))
+    return out
 
 
 def _curtain_wall(doc, lib, d):
@@ -414,7 +495,13 @@ def _roof(doc, lib, d):
     return shape
 
 
-BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof}
+def _cabinet(doc, lib, d):
+    from . import cabinets
+    return cabinets.shape(doc, lib, d)
+
+
+BUILDERS = {"wall": _wall, "curtain_wall": _curtain_wall, "opening": _opening, "floor": _floor, "roof": _roof,
+            "cabinet": _cabinet}
 
 
 def shape_of(doc, lib, driver):

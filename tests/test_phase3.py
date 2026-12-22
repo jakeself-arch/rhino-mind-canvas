@@ -191,7 +191,7 @@ def wall_section(doc, lib, walls):
     mats = set(rg.material for rg in dwg.regions)
     print("   cut materials:", sorted(mats))
     assert s["regions"] >= 30, s
-    assert any(rg.spec.get("fill") == "black" for rg in dwg.regions), "no steel / flashing / ties cut"
+    assert any(rg.spec.get("fill") == "black" for rg in dwg.regions), "no steel / flashing cut"
     assert any(m.startswith("Brick") for m in mats), mats
     assert s["hatch"] > 20, "material hatches missing: {}".format(s["hatch"])
     n, origin, _ = bake.bake(doc, dwg, key="test b")

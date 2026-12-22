@@ -1,0 +1,49 @@
+# Trying the test version
+
+One version with the new toolbar and panel, cabinets, siding and trim, lighter brick, the house starter, drawing sets, and one-click updates.
+Its first run in Rhino on Dec 21 found faults, and they are fixed from 0.2.0-test.10 on. Steps that need a hand on the mouse are still untried.
+If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
+
+## Install
+If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0.2.0-test.10 on, `GU` does it with a click.
+1. Open [install_rhino_mind.py](https://github.com/jakeself-arch/rhino-mind-canvas/blob/test-version/tools/install_rhino_mind.py) and press the download
+   button at the top right of the file. Your project folder stays as it is.
+2. Open Rhino 8. Run `_RunPythonScript` and pick the file in Downloads. It ends with "is installed".
+3. Type `MCSetup`. The first line should say that a test version is running, and the toolbar and panel open.
+
+## Let it check itself
+4. Open a new, empty model in feet and type `MCTest`. It builds and clears things for several minutes, and Rhino is busy
+   meanwhile: it also times the old, heavy brick against the light one. Then it copies a report. Paste that into the
+   chat, whatever it says.
+
+## By hand, in another new model
+5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles, named views and
+   six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Ctrl+Y brings back everything but the sheets, and `RS` puts those back.
+   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more and choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
+6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
+   middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
+7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. The floor should have open web trusses.
+   `VW` > `SectionA` cuts through it.
+8. **Styles:** `WS`, change a layer's thickness. Every wall with that style follows.
+9. **Cabinets:** `CB`, click along an inside wall past a window, Enter. Then `CP`, `Type`, `Sink`, click a base cabinet. `CE` on the run and
+   change a width.
+10. **Shelves:** `CB`, `Run`, `Shelves`, click three points around a corner, Enter.
+11. **Siding and trim:** `SD` and click an outside face of a wall with a window, then `TM` on an inside face. Move the window: both follow.
+12. **Light brick:** open **a copy** of a model with brick. Type `_TestMaxSpeed` and note the time. Type `LB`, Enter, copy the line it prints, and
+    run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the old bricks back, Ctrl+Y the light ones.
+    Move a window in that wall: the brick follows.
+13. **Sheets:** in the model from step 5, type `SH`, Enter. The empty plans and elevations fill in on the same sheets, and new sheets come for
+    the sections and the schedules. On the plan sheet, the section and exterior elevation tags are short solid black triangles with the number
+    and sheet beside them. Move a window, go back to the plan sheet, which now says **Out of date**, and type `RS`: only some
+    drawings are drawn again. Type `PC` to see what it finds before printing.
+14. **Updates:** `GU` opens the window. It should show the version you run and say that it is the newest.
+15. **Your own work:** in the copy from step 12, change one wall.
+
+## Going back
+`GU`, **Go back**, restart Rhino. That returns to the version you had before. After the first install that is your project folder, as it was.
+There `GU` offers to switch to the newer version again.
+
+## The longer lists
+[Toolbar and panel](TESTING-UI.md) from step 6, [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
+[siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5,
+[drawing sets](SHEETS.md#testing-it-in-rhino-8) from step 4 (`MCTest` has done step 3 and leaves that file open). Skip their steps about branches.

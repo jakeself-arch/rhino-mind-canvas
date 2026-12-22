@@ -1,0 +1,50 @@
+Fixes from the first run in Rhino
+- The toolbar, the panel and the updates window open.
+- Sheets show their drawings at the right scale, with tags, texts and fills in the right place.
+- What you draw goes into the model, also with a sheet in front.
+- A window or door only clears the insulation in its own wall. Drawing the same kitchen again reuses its blocks.
+- One undo of HS also takes its views and levels away. AD, Section explains itself when the line has no length in plan.
+
+Drawing sets
+- SH makes a set of sheets from the model: cover, plans, elevations, sections and schedules, on ordinary Rhino layouts.
+- Section and exterior elevation tags are short solid black triangles. Interior elevation tags are the same triangle in black outline.
+- RS draws again only what changed and keeps what you moved or added by hand. It also puts sheets back after an undo and redo.
+- Callouts and sheet numbers follow each other. Doors and windows get tags and schedules.
+- PC lists what is wrong before you print. There are no automatic dimensions.
+
+Lighter brick
+- Brick walls look the same with far fewer objects, so models with brick should be easier to work in. Metal ties are gone.
+- LB changes the brick walls that are already in a model, in one undo step.
+
+House starter
+- HS sets up a new house file: feet and inches, levels, layers, dimension styles and named views.
+- It starts with 10' ceilings and 18" open web floor trusses. 12' ceilings and trusses up to 24" are a choice away, and wall heights and levels follow.
+- A new house also gets six empty sheets: a cover, the plans and the elevations. Draw walls, and SH fills them and adds the sections and schedules.
+- VW opens a plan, elevation or section.
+- HS, SaveTemplate puts it in File, New.
+
+Siding and trim
+- SD puts wood siding on a wall face you click: shiplap, lap, board and batten, shakes, slats and more.
+- TM does the same with trim: kerfed, steel, shadow reveals, flat stock and more. You can draw your own profile.
+- Both follow corners, gables, windows and doors.
+
+Cabinets
+- CB draws a run of cabinets along a wall. It divides equally and leaves windows free.
+- Eight styles to switch by picture. Edit a style once and every run follows.
+- Open shelves: floating, brackets, hanging, metal frame, cubbies and plate racks.
+- CD adds dimensions that follow every change.
+
+One-click updates
+- MCGetUpdates opens a window that shows the version you are running, gets a newer one and says what changed.
+- Go back returns to the version you had before.
+- If the window can't open, MCGetUpdates does the same in the command line, so a faulty version can always be left.
+- MCTest checks the updates window too.
+- Your project folder is never touched. Rhino runs its own copy, so the branch your folder is on no longer matters.
+- Your own saved styles and profiles stay with you through every update.
+
+New toolbar and panel
+- A toolbar with short keys sits at the bottom of the view. Tools stay on until Esc.
+- A panel follows the selection. Wall styles live in a tab beside it, and one edit updates every wall with that style.
+- Select a wall to see its distances. Click one, type a new one and the wall moves. A lock keeps a distance.
+- Ctrl+K finds any command. A right click opens the actions for what you clicked.
+- The Draw option of stairs, curtain walls, floors and roofs works again.

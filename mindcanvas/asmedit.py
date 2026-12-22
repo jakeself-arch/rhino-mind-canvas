@@ -17,6 +17,7 @@ import copy
 import json
 
 from . import asmfields, components, engine, meta, stack, units
+from .components import masonry
 
 COMPONENTS_BY_KIND = {
     "wall": None,                                      # every registered wall component
@@ -331,10 +332,15 @@ class AssemblyModel(object):
         return copy.deepcopy(self.resolved(i).get("options") or {})
 
     def option_fields(self, i):
-        spec = self.resolved(i)
-        comp = spec.get("component", "solid")
-        return asmfields.build_fields(self.lib, self.kind, comp, spec.get("options") or {},
+        comp = self.resolved(i).get("component", "solid")
+        return asmfields.build_fields(self.lib, self.kind, comp, self._shown(i),
                                       asmfields.layer_schema(self.kind, comp))
+
+    def _shown(self, i):
+        """The layer's options without those that no longer do anything."""
+        spec = self.resolved(i)
+        old = masonry.OLD_OPTIONS if spec.get("component") == "masonry" else ()
+        return dict((k, v) for k, v in (spec.get("options") or {}).items() if k not in old)
 
     @staticmethod
     def _field_type(fields, key, value):
@@ -371,7 +377,7 @@ class AssemblyModel(object):
         return True
 
     def advanced_options(self, i):
-        return asmfields.advanced(self.resolved(i).get("options") or {})
+        return asmfields.advanced(self._shown(i))
 
     def set_advanced_options(self, i, text):
         try:
@@ -481,6 +487,8 @@ class AssemblyModel(object):
         name = (name or "").strip()
         if not name:
             raise EditError("Give the assembly a name.")
+        if self.lib.is_model_entry(name):
+            return self._save_in_model(name)
         if name in self.lib.data["assemblies"] and not self.lib.is_user_entry("assemblies", name):
             raise EditError("'{}' is a library assembly; choose another name.".format(name))
         bad = [p for p in self.problems() if "not in the library" not in p]
@@ -493,6 +501,19 @@ class AssemblyModel(object):
         self.source = name
         self.dirty = False
         return path
+
+    def _save_in_model(self, name):
+        """A style this model has its own version of is saved there (styles.py), not in the library."""
+        import Rhino
+        from . import styles
+        new = copy.deepcopy(self.data)
+
+        def change(m):
+            m.data = new
+            m.dirty = True
+        styles.edit(Rhino.RhinoDoc.ActiveDoc, self.lib, name, change)
+        self.source, self.dirty = name, False
+        return "this model"
 
     def apply(self, doc, drivers):
         """Give drivers of this kind the (saved) assembly (a per-wall stack is dropped); returns

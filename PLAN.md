@@ -29,7 +29,7 @@ mindcanvas/            Python package (the engine)
     base.py            Component base class, Part, LayerBand, BuildContext
     solid.py           continuous layer (sheathing, gypsum, rigid insulation, membrane, void)
     framing.py         studs/plates/tracks/cavity fill (phase 1)
-    masonry.py         bricks, mortar, ties, flashing, weeps (phase 2)
+    masonry.py         bricks, mortar, flashing, weeps (phase 2)
     sweep.py           a profile swept along a wall face: trims, cornices (phase 8)
   kinds/               assembly kinds (how a driver becomes layer bands)
     wall.py
@@ -95,11 +95,11 @@ docs/                  findings, user guide
   drivers are oriented clockwise so the exterior is outside. `flip` reverses this.
 - **Layer bands**: the wall kind turns the assembly stack into bands `(d_ext, d_int)` measured
   from the driver, then hands each band to its component's `build()`. The `BuildContext`
-  exposes the whole stack so components that span layers (brick ties) can find their neighbors.
+  exposes the whole stack so components that span layers (flashing) can find their neighbors.
 - **Material layers**: `MindCanvas::<Material>` with color, render material and section style.
-- **Repetition**: identical members (same stud length, every brick) are block instances.
+- **Repetition**: identical members (same stud length) are block instances; bricks are one mesh per wall (docs/LIGHT-BRICK.md).
 - **Level of detail**: `schematic` (solid layers) / `design` (studs, mullions) /
-  `detail` (bricks, mortar, ties, fasteners). Components degrade gracefully.
+  `detail` (bricks, mortar, fasteners). Components degrade gracefully.
 
 ## Roadmap
 | Phase | Scope | Status |
@@ -107,7 +107,7 @@ docs/                  findings, user guide
 | 0 | Foundation: package, library, units, solid component, wall kind, engine, MCWall/MCUpdate, live, install | Done |
 | 0.5 | Drawing spike: perspective clipping + section styles, Make2D in perspective, depth banding, tone hatch | Done |
 | 1 | Framed walls: wood + metal, swappable systems, plates/tracks, corners, cavity fill, bridging | Done (`MCFraming`; known: track legs overlap sheathing by steel thickness, fill passes through bridging, mitered plates) |
-| 2 | Brick veneer: bricks, bonds, mortar, ties, flashing, weeps, shelf angle | Done (two-sided brick via MCLayers verified; known: curved-segment corners approximate, shelf angle/flashing not tied to modeled structure) |
+| 2 | Brick veneer: bricks, bonds, mortar, flashing, weeps, shelf angle | Done (metal ties taken out later: hidden, and heavy; two-sided brick via MCLayers verified; known: curved-segment corners approximate, shelf angle/flashing not tied to modeled structure) |
 | 3 | Drawing system: display mode, MCDrawing, line weights, MCToneHatch, MCStipple, scale presets | Done (MCDrawing/MCSectionCut/MCDisplaySetup/MCDrawingTag; tone + stipple are MCDrawing options; outputs in docs/drawings/) |
 | — | **Review checkpoint with user** | Done (user approved, Phase 4 started) |
 | 4 | Openings: windows/doors, headers, jambs, sills, lintels, soldier courses | Done (`MCOpening`/`MCEditOpening`; PR jakeself-arch/rhino-mind-canvas#1) |
@@ -120,14 +120,24 @@ docs/                  findings, user guide
 | 9 | Mass drivers core + opening masses: a box crossing a wall = the rough opening (width x height; depth ignored); gumball scale / move / face drag rebuilds in live mode; numeric edits resize the box | Done (`MCOpeningMass`; `mindcanvas/masses.py`; PR jakeself-arch/rhino-mind-canvas#6; user approved the merge 2026-10-16) |
 | — | **Review checkpoint with user**: try the gumball workflow before Phase 10 | Done (user approved Phase 9, asked for Phase 10) |
 | 10 | Wall masses: box / extruded footprint -> wall line, base, height (thickness arbitrary); the finished exterior face on the mass's outer face (user, 2026-10-16), a flip arrow, closed rings orient themselves, open groups: exterior away from the group | Done (`MCWallMass`; `mindcanvas/wallmasses.py`; branch `phase10-wall-masses`, PR jakeself-arch/rhino-mind-canvas#7) |
+| SH | Drawing sets on layouts (user request 2026-12-21; no automatic dimensions): sheet setup, refresh of changed drawings only, linked callouts, tags and schedules, check before printing | Built, checked outside Rhino only (`mindcanvas/sheets/`, docs/SHEETS.md); test in Rhino next |
 | 11 | Roof masses: triangular extrusion = gable (base = plate line, slopes = pitch, extrusion direction = ridge, bottom = plate height), wedge = shed, box = flat; overhang / rake stay settings; auto-join to wall masses | |
 | 12 | Visual assembly editor: drawn layer section (material colors + hatches), click a layer to edit, drag to reorder, drag an edge to change thickness (snaps 1/16" or library sizes), per-key option widgets instead of raw JSON, live sample-wall preview | Done, awaiting review (`MCAssemblyEditor` / panel open it; `mindcanvas/asmview.py`, `asmfields.py`, `preview.py`, `eto/visual.py`, `eto/sectionview.py`; branch `claude/phase12-visual-editor-725423`, PR jakeself-arch/rhino-mind-canvas#8) |
+| HOUSE | House starter template (user request 2026-12-21): levels, layers, dimension styles, views and starting styles from one values file; works in new and existing files, saves itself as a Rhino template | Built (`MCHouse`, `MCView`; `mindcanvas/house/`, `library/house.json`; docs/HOUSE.md); checked offline, first Rhino test open. Sheets come from the drawing set tools |
 | 13 | Profile editor: named fields for parametric profiles (stud, track, mullion) with a live drawing; custom profiles on a "profile board" in Rhino, re-captured automatically when edited | |
+| CAB | Cabinets (user request 2026-12-21): runs that divide equally, styles edited once for every run, open shelves of 11 types, quick dimensions, elevation window; for architecture, no shop drawings | Built (`MCCabinet`, `MCCabinetPiece`, `MCCabinets`, `MCCabinetStyle`, `MCCabinetDim`; kind `cabinet`; docs/CABINETS.md); checked offline, first Rhino test open. Appliances, sinks, tile attach later through `cabinets/fixtures.py` |
 | CW | Visual curtain-grid editor (user request 2026-10-18, ArchiCAD-style): the elevation in a window, drag / add / delete grid lines and transoms (transoms in some bays only), paint panels, doors (single + pair) in bays with a draggable head, 3D preview, auto apply | Done (`MCCurtainGrid`; `curtainwall/gridedit.py`, `gridio.py`, `eto/cwgrid*.py`; branch `cw-grid-editor`, built on `phase10-wall-masses`) |
 | UI | Viewport editing + picking by sight (user request 2026-10-20, from a brainstorm): drag handles on the selected assemblies, hover labels, ghost previews in MCOpening / MCWall Draw; the assembly palette (drawn tiles, built on Phase 12); layer = assembly; dress massing solids (one solid = one story, floors where they stack, no roofs) | Done (`MCHandles`, `MCPalette`, `MCPaintAssembly`, `MCAssemblyLayers`, `MCDress`; `mindcanvas/viewport/`, `eto/palette.py`, `eto/tiles.py`, `laylink.py`, `dress.py`; branch `claude/ui-smoothness-visual-design-4af79f`, includes Phase 12) |
+| UI 2 | Modern UI after Rayon (user request 2026-12-21, approved mockup and design guide): bottom toolbar with keys, Properties panel, wall styles, temporary dimensions with locks, Ctrl+K search, right-click actions, tools that stay on | Written, **not run in Rhino yet** (branch `claude/rayon-ui`; `docs/UI.md`, test steps in `docs/TESTING-UI.md`) |
 
 ## Resume here
 _Updated at every milestone. A new session should read this section, `docs/DEVELOPING.md`, then continue._
+
+**2026-12-21: the new UI** on branch `claude/rayon-ui` (from main 1661122), written in the cloud without Rhino. Offline tests pass;
+next is the user's pass through `docs/TESTING-UI.md` on their laptop. Speed comes first: the timing log (`MCTiming`) from a real
+model decides what moves to C#. Nothing is ported yet. Rule from the user: this is not a copy of Revit (direct, light, few dialogs,
+no type hierarchy). Cabinets (`claude/cabinet-suite`, PR 16) and trim / siding (`claude/trim-siding`) are separate branches that
+plug in as `docs/UI.md` describes.
 
 **2026-10-20: viewport editing + picking by sight** on branch `claude/ui-smoothness-visual-design-4af79f`
 (from main 797b2ed, with Phase 12 / PR jakeself-arch/rhino-mind-canvas#8 merged in because the
@@ -391,7 +401,7 @@ every layer filled up to the rafter bottom line: gable ends, shed side and high 
 polyline corners work as before); three walls at one point: the closest pair wins; joined walls must
 overlap in height; an L or T cut applies over each wall's whole height (only a T host's notch is
 limited to the joining wall's height); curved hosts are linearized at the T point; brick
-ties, base flashing and shelf angles still end at the driver ends; masonry in a T host is not
+base flashing and shelf angles still end at the driver ends; masonry in a T host is not
 notched; roof infill only on straight walls (curved walls warned) and stops at the rafter bottom
 line (no rake plate, exterior layers do not continue up to the roof deck at the rake); exterior
 layers at eaves stop at the lowest rafter-bottom point over them (a < 1" wedge is left out);

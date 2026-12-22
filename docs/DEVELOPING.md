@@ -62,7 +62,7 @@ class Framing(Component):
   (`ctx.solids(band.d_ext, band.d_int)`); `"design"` → members; `"detail"` → everything.
 - Cross-layer access: `ctx.bands`, `ctx.band(name)`, `ctx.neighbor(band, ±1)`.
   Assembly-level `extras` (list of specs with `component`, `name`, `material`, `options`) are built
-  with a zero-thickness pseudo band — use them for things spanning several layers (ties, flashing).
+  with a zero-thickness pseudo band — use them for things spanning several layers (flashing).
 - `ctx.warn(msg)` for non-fatal problems. Raise only when nothing sensible can be built.
 
 ## Per-wall layer stacks
@@ -74,6 +74,44 @@ expand with `lib.resolve_layer(spec)`. Consequences for components:
 - Don't assume a layer's position (e.g. brick may be the interior-most layer) or a fixed
   name (duplicates get " (2)"); find neighbors through `ctx.bands`.
 - Assembly `extras` come from the assembly and may not match an edited stack — be defensive.
+
+## Wall types by height
+`mindcanvas/zones/`; use and limits: `docs/WALL-ZONES.md`. The driver stays one wall with its own assembly, which is the **top** part.
+`params["zones"]` (or `"zones"` of an assembly) lists the parts below it from the bottom up:
+`{"style", "line": [[station, height], ...], "align", "shift", "joint", "gap"}`, inches, stations along the line as drawn. An empty list
+switches off the zones of the assembly.
+
+- `model.py` is plain numbers: parsing, the strips a wall falls into, and every edit. `edit.py` is the one place that changes a wall.
+- `build.py` makes a copy of the `BuildContext` for every part, with its own bands and a `region` (strips in model units). A component that
+  reads `ctx.region` builds to it (masonry, framing, veneer); what doesn't is cut to it afterwards (`build.cutters`). `ctx.region is None`
+  means a plain wall, and then nothing of this runs.
+- Parts with the same studs (`_core`) share the core and everything inside it: those layers are built once, in the context of the lowest.
+- `Corner` decides who runs through at a bend of the wall's line, by height. Between walls, `Joins.slices` cuts the corner into heights at
+  which nothing changes, and each slice is an ordinary corner.
+- Openings: every part gets a copy clipped to it (`zone_z`, `open_top`, `open_bottom`). Ask those before you add a head, a sill or a lining.
+- Every part of the model carries `zone` (its style) in its extras, so schedules can tell them apart.
+- Tests: `tests/offline/soliddoc.py` gives solids that answer "is this point inside?". `test_zones_build.py` asks that all over
+  a wall. `zone_sheets.py` draws pictures from the same solids: look at them after a change, they have found faults the points missed.
+
+## Light brick
+`components/masonry.py` lays out the courses and makes a `components/brickmesh.Unit` (plain Python faces) of every brick, joint
+and weep; `brickmesh.parts` merges them into one mesh per material, plus one per opening for its rowlocks and soldiers. A new
+kind of brick or joint made through `Veneer._part_local` or `_place_section` gets this for free. Bed joints come from the legs
+(`_bed_joint_units`), without Booleans. Metal ties are not modeled.
+- Bricks are closed solids, although nobody sees their backs: Rhino only fills the cut of a closed solid.
+- A head joint in a plain stretch of wall (`Veneer._buried`) keeps only its front face. These are a mesh of their own, role
+  `mortar_head`, with `mc.x.depth` (inches). `drawing/scene.py` knows their depth, `cut.whole_joints` makes the ones a section
+  goes through whole. All other joints are closed solids in the `mortar` mesh.
+- What a mesh holds is in `mc.x.units` = {role: [count, in³, in²]}, which `schedule.takeoff` spreads out again.
+- `brickmesh.mesh` has three ways to make a mesh and checks the face count of each. When none works it raises `LightError`,
+  before the wall's old parts are touched.
+- `drawing/cut.regions` splits the cut of one mesh into a region per solid (`islands`), and `tone` reads the mesh's faces.
+- Older models: their walls hold a block per brick, joint and tie until they are rebuilt. `brickswap.swap` (`MCLightBrick`)
+  exchanges only the bricks, new ones first. The options `build` and `ties` (`masonry.OLD_OPTIONS`) and the extra `brick_ties`
+  are still read and do nothing.
+- Tests: `tests/old_brick.py` builds the old brick, to convert and to measure against. `tests/offline/test_light_brick.py` compares
+  the two brick by brick and checks that no missing face could be seen, `tests/test_light_brick.py` runs in Rhino.
+  `tests/brickparts.py` counts the single bricks in the meshes, `tests/offline/brick_sheets.py` draws both and prints the counts.
 
 ## Openings (windows, doors)
 `mindcanvas/openings/` (`core.py` drivers + placement + cutters, `geom.py` section sweeps and
@@ -245,7 +283,7 @@ params), never from generated parts, so build order never matters.
   `joins.geom.band_solids`). Components that build their own geometry along `ctx.curve` must use
   `joins.geom.centerline(ctx, d)` / `outline(ctx, d_a, d_b)` / `band_solids(...)` instead
   (framing does: centerline, tracks, cavity; masonry: `JoinEnd` on the first / last leg and bed
-  joints). Brick ties, base flashing and shelf angles still run to the driver ends.
+  joints). Base flashing and shelf angles still run to the driver ends.
 - **Roof infill** (`geom.roof_infill`, built by the wall kind): every layer from its top up to the
   roof's rafter bottom line where that is > 1" higher (framing: gable studs on the stud grid +
   cavity fill), per face, clipped at a gable's ridge. Exterior layers are lowered first to the
@@ -297,6 +335,14 @@ params), never from generated parts, so build order never matters.
   The rail is `joins.geom.centerline(ctx, d)` of the face, the profile plane X = out of the face, Y = up;
   `Brep.CreateFromSweep` miters polyline corners; holes are swept and subtracted; openings cut it
   via `op.cutter`. `mindcanvas/trims.py` adds / removes per-wall trims (`MCTrim`).
+- **Siding and trim styles** (`mindcanvas/finishes/`, `docs/SIDING-AND-TRIM.md`; see `finishes/__init__.py` for the
+  modules): extras of a wall with component `siding` / `trimset` that name a style of `library/finishes/`; the
+  model's own styles are document text `mindcanvas` / `finishes`. The layout is pure Python in inches (u, z on a
+  face, y out of the wall). `kinds/wall.make_context` calls `finishes.attach` (a cladding that siding replaces
+  becomes `siding_backing`) and `fit_openings`. `finishes.edit.commit` computes everything, then swaps only parts
+  tagged `mc.x.finish`. `finishes/panel.register()` puts both in the Styles tab, toolbar and search: call it once
+  after `styles.py` and `uicommands.py` are loaded. Tests: `python tests/offline/test_finishes_patterns.py`,
+  `test_finishes_model.py`, `test_finishes_command.py`; in Rhino `tests/test_finishes.py`.
 - **Assembly editor model** (`mindcanvas/asmedit.py`): edits a copy of an assembly; layer edits
   expand presets first (a shared preset is never changed); `save_as` refuses library names;
   `apply` needs a saved model.
@@ -467,6 +513,34 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
   inside radius must exceed 0); the last riser is the upper floor's edge (the stair ends with the top
   tread at the path's end); headroom is only checked between laps of a closed curve.
 
+## Cabinets
+Kind `cabinet` (`kinds/cabinet.py`), code in `mindcanvas/cabinets/`; use and sizes: `docs/CABINETS.md`.
+The driver is a horizontal line / polyline = the back of the cabinets; `side` = where they stand, looking along the
+line as drawn. The assembly is the STYLE (`library/assemblies/cabinets.json`, no layers). Params: any key of
+`catalog.SETTINGS` (a `run` preset changes the defaults), `pieces` (`{id, row, type, at, width, pin}`; `at` = center in
+inches along the line as drawn), `own_style` (a detached run's copy, tagged `from`; ignored once the run has another style).
+
+- **Pure Python** (inches, tested offline): `layout.solve(points, params, openings)` -> `Run` (units, corners, warnings);
+  `shapes.run_solids(run, style)` -> `Placed` groups of solids (`box` / `prism` / `cyl` / `poly`) in the cabinet's own frame
+  (x right seen from the front, y = 0 at the wall and negative toward the room); `pieces` (edits: params in, params out);
+  `dims`, `pick` (clicks), `elevation` (the window's picture and logic).
+- **Open shelves** (`shelving.py`): `Type.boards` marks the ones made of long boards; `shapes.cabinet` returns nothing for them and
+  `shelving.boards` builds them for the whole run, through neighbors and "shelf" corners. `shelving.levels` is the one place that
+  knows shelf heights (geometry, elevation, dimensions, previews). Shelf cabinets (`shelving.unit`) stand in their own width.
+- **Rhino side**: `build.parts` turns each group into a block instance. The block's name carries a hash of its solids, so equal
+  cabinets share definitions and an edit only makes the sizes that are new. `edit` holds every change of the model:
+  `commit` solves first, writes, builds, and puts the run back when that fails.
+- `engine.update_params` hands over to a kind's own `update_params` when it has one (cabinets: "length" is the line's).
+  `engine._bake` adds `LinearDimension` parts with `AddLinearDimension`; `schedule` skips annotations.
+- **With the new UI's modules** (`styles.py`, `uicommands.py`): `edit.register_ui()` adds the Styles list and the toolbar / search
+  entries, and style edits are saved in the model through `styles.edit`. Without them they go to the user library.
+- **Colors, fonts**: `cabinets/look.py` asks `theme.py` (the design guide's tokens) by purpose and falls back to the older
+  windows' colors without it.
+- **Fixtures**: `fixtures.register(name, fn)`; see the module's docstring.
+- **Tests**: `tests/offline/test_cabinets.py`, `test_cabinet_ui.py` (scripted commands and windows), `cabinet_render.py` (draws the
+  pictures of the docs; numpy + Pillow), `tests/test_cabinets.py` in Rhino.
+- **Not yet**: curved runs, angled ceilings, appliances and sinks.
+
 ## Inspector, match, aliases (fast UI)
 - **`mindcanvas/props.py`** is the inspector's logic (no Eto): `FIELDS[kind]` (key, label, type
   `assembly | length | number | choice | bool`, choices) and `ACTIONS[kind]` (buttons -> commands);
@@ -498,6 +572,17 @@ components, no LOD. MCEditStair's Flip swaps `side` too, so the footprint stays 
 - Tests: `tests/test_inspector.py` (Rhino) and `python tests/offline/test_match_aliases.py`.
   Eto views can be checked without screen grabs: render `form.ControlObject.Content` with WPF
   `RenderTargetBitmap` to a PNG.
+
+## The new UI (toolbar, panel, styles, temporary dimensions)
+Read [UI.md](UI.md) first: modules, how another kind of object plugs in, the rules. Beyond it:
+- `python3 tests/offline/run_all.py` runs every offline test (plain Python 3, a stand-in for Rhino in `tests/offline/fake`;
+  `fakedoc.py` is a document, `fakeinput.py` scripts the command line). In Rhino: `tests/run_ui_test.py` in an empty model.
+- `eto/inspector.py` is the older window; `MCInspector` and double-click now open `eto/workspace.py`. Its `enable_double_click`
+  is still what the UI uses.
+- `dev.maybe_reload` reloads only when a source file changed, and closes and reopens the UI around it.
+- `launch.command(name)` never runs anything inside a click: the command starts on the next Idle, after the running one has
+  stopped (a message to our own prompts, "!" for the others).
+- Rhino scripts can't register docked panels or custom undo of windows; the panel is a tool window placed at the view's right.
 
 ## Visual assembly editor (Phase 12)
 `MCAssemblyEditor` / the panel's "Edit assembly" open `eto/visual.py` (`VisualAssemblyEditor`). The
@@ -596,6 +681,35 @@ Every piece that decides something is plain Python, so tests drive it without cl
 - Tests: `tests/test_viewui.py`, `test_palette.py`, `test_laylink.py`, `test_dress.py` (Rhino;
   captures `docs/captures/viewui_*.png`, `palette_tiles.png`, `dress_stories.png`).
 
+## Drawing sets (`mindcanvas/sheets/`)
+User guide and test steps: docs/SHEETS.md. A drawing is linework from `drawing.pipeline` baked once on a "board" beside
+the model (root layer `MindCanvas Drawing Set`), shown by ordinary details on ordinary layouts.
+- **Rules without Rhino**: `model` (Drawing), `numbering`, `marks`, `tables`, `links`, `diff`, `check`, `levels`,
+  `placing`. **With Rhino**: `store` (reads and writes user text), `board`, `layouts`, `views`, `symbols`, `refresh`,
+  `setup`, `edit`, `snapshot`, `watch`.
+- **Refresh** (`refresh.run`): scan the model, compare each drawing's fingerprint (`watch.fingerprint`), draw what
+  changed off screen, then change the document. Lines are matched by a key of their shape, so an unchanged line keeps its
+  object and whatever was done to it by hand.
+- **Undo and Redo**: Rhino records neither layouts nor their names. `watch.undo_pages` closes the layouts of an undone step
+  on the next Idle and notes them (`store.undone`); after a Redo `recover.run`, called by every refresh and by `setup`,
+  makes them again. Never open an undo record from Idle after an Undo: it ends Redo.
+- **A new kind of object** joins tags and schedules by a function in `mindcanvas/kinds/<kind>.py`:
+
+      def schedule_kinds():
+          from ..sheets.kinds import Column, Item, Kind
+          def read(doc, lib, levels):          # one Item for each thing
+              return [Item(id, sig, at=(x, y, z), cells={"size": ...}, obj=rhino_object)]
+          return [Kind("railing", "railing", "Railing schedule", [Column("mark", "Mark", 0.6), Column("size", "Size", 1.4)],
+                       read, scheme="letter", tag_on=("plan",))]
+
+  `kinds.register(Kind(...))` does the same from anywhere else.
+- **UI**: `sheets/panel.py` `register()` adds the commands to `uicommands`; put `"mindcanvas.sheets"` in the list of
+  `shell.add_modules()`.
+- `pipeline.make(..., clips=, anchor=)`: cut planes of its own and a fixed origin for a drawing; both default to the old
+  behavior.
+- **Tests**: `tests/offline/test_sheets.py`, `test_sheet_commands.py`, pictures with `sheet_picture.py <folder>`; in Rhino
+  `tests/test_sheets.py`.
+
 ## Library files
 Add your own files rather than editing someone else's: `library/materials/<topic>.json`,
 `library/profiles/<topic>.json`, `library/framing/<system>.json`, `library/assemblies/<topic>.json`,
@@ -624,3 +738,18 @@ Only edit the files your brief assigns to you. If you need a change in a shared 
 (`engine.py`, `geo.py`, `components/base.py`, `kinds/wall.py`, `docutil.py`, `cmd/ui.py`),
 make the smallest additive change possible (new helper function, no signature changes) and
 say so in your final report.
+
+## Levels and house files
+`mindcanvas/house/` (`MCHouse`) writes the file's levels to document text; read them, don't make your own:
+- `house.levels(doc)` → `[{"name", "z", "wall", "ceiling"}]`, inches, bottom to top (`wall` = plate height, `ceiling` = clear height); `[]` in a file without them.
+- `house.wall_height(doc)` → the wall height of the level the active view draws on, or `None`. A tool that draws walls
+  uses it as its default height after the user's last choice, as `cmd/wall.py` does.
+- `house.views.names(doc)` → the plans, elevations and sections; `house.views.show(doc, name, view)` opens one. Cut planes
+  carry `mc.section` = the view's name and `mc.clip` = `cut`, like MCSectionCut's.
+- `house/sheets.py` is the only place that knows the drawing set (`mindcanvas/sheets`). It calls `setup.make()` with a stand-in
+  house while the model is empty; `sheets.tools()` is `None` without the package.
+- A new starting value goes in `library/house.json`, and what it makes goes through the ledger (`apply._each`), so a second
+  run never touches what the user changed or deleted.
+- Dimension styles made in code: call `ClearAllFieldOverrides()` before `DimStyles.Add`. Without it the style is written
+  to the .3dm as an override of nothing and is gone when the file is opened (seen with rhino3dm).
+- `tests/offline/test_house.py` runs against rhino3dm (`python -m pip install rhino3dm`) and writes and reopens a real .3dm.

@@ -25,7 +25,8 @@ STATE_KEY = "mindcanvas.inspector"
 MOUSE_KEY = "mindcanvas.dblclick"
 VARIES = "(varies)"
 CREATE = [("wall", "Wall", "MCWall"), ("curtain_wall", "Curtain wall", "MCCurtainWall"),
-          ("floor", "Floor", "MCFloor"), ("roof", "Roof", "MCRoof"), ("stair", "Stair", "MCStair")]
+          ("floor", "Floor", "MCFloor"), ("roof", "Roof", "MCRoof"), ("stair", "Stair", "MCStair"),
+          ("cabinet", "Cabinets", "MCCabinet")]
 EDITABLE_ASSEMBLIES = ("wall", "floor", "roof", "curtain_wall")   # the assembly editor's kinds
 FIELD_WIDTH = 170    # fixed, so long assembly names don't widen the window
 TEXT_WIDTH = 290     # wrapping labels: a width to wrap at (the scrollable would let them run on)
@@ -418,16 +419,17 @@ def open_inspector():
 
 # -- double-click ---------------------------------------------------------------------------
 def open_editor_for(doc):
-    """What a double-click on an assembly opens: the grid editor for a curtain wall, else the
-    inspector. Returns the command / window name."""
+    """What a double-click on an assembly opens: the grid editor for a curtain wall, else the Properties
+    panel (eto/workspace.py). Returns the command / window name."""
     ds = props.selected(doc)
     if not ds:
         return None
     if meta.get(ds[0], meta.TYPE) == "curtain_wall" and len(ds) == 1:
         run_command("MCCurtainGrid")
         return "MCCurtainGrid"
-    open_inspector()
-    return "inspector"
+    from . import workspace
+    workspace.open_panel("properties")
+    return "properties"
 
 
 def enable_double_click():

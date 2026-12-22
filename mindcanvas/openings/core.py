@@ -187,7 +187,7 @@ def create(doc, host_obj, type_name, params=None, point=None, lib=None):
     prm.setdefault("station", 0.0)
     z = host_obj.Geometry.PointAtStart.Z
     p0 = G.Point3d(0, 0, z)
-    oid = doc.Objects.AddCurve(G.LineCurve(p0, G.Point3d(units.to_model(doc, prm["width"]), 0, z)))
+    oid = docutil.in_model(doc, doc.Objects.AddCurve(G.LineCurve(p0, G.Point3d(units.to_model(doc, prm["width"]), 0, z))))
     obj = doc.Objects.FindId(oid)
     write(doc, obj, type_name, prm, host_obj.Id)
     return doc.Objects.FindId(oid)
@@ -257,6 +257,11 @@ class Opening(object):
     Y toward the exterior, Z up. Local coordinates (x, y, z): x along X (the unit spans
     -W/2..W/2), y = signed offset like LayerBand d (positive = exterior), z = world elevation.
     """
+
+    # set on the copies that the parts of a wall with zones work with (zones/build.py)
+    zone_z = None               # (z0, z1) of the part where the opening is
+    open_bottom = False         # it goes on below the part: no sill here
+    open_top = False            # it goes on above the part: no header or lintel here
 
     def __init__(self, ctx, obj, place):
         self.obj = obj
@@ -456,7 +461,8 @@ def cut(ctx, breps, band, z_lo=None):
     """Cut every opening of the context out of a band's solids (rough opening in the backup,
     unit + sealant joint in the cladding)."""
     ops = getattr(ctx, "openings", None) or []
-    if not ops:
+    zoned = getattr(ctx, "region", None) is not None
+    if not ops and not zoned:
         return list(breps)
     if z_lo is None:
         z_lo = ctx.z_range(band)[0]
@@ -464,4 +470,7 @@ def cut(ctx, breps, band, z_lo=None):
     for op in ops:
         x0, x1, z0, z1 = op.hole(ctx, band, z_lo)
         cutters.append(op.cutter(ctx, x0, x1, z0, z1))
+    if zoned:                                # and what other wall types of the same wall take up
+        from ..zones import build as zonebuild
+        cutters += zonebuild.cutters(ctx, band)
     return subtract(ctx, breps, cutters, "'{}'".format(band.name))

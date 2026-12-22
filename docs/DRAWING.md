@@ -38,7 +38,7 @@ same scale to print them at true size. Re-running `MCDrawing` replaces the previ
 | 1/4" = 1'-0" | Quarter | 1:48 | design | light brick hatch, batt insulation, studs white |
 | 1/2" = 1'-0" | Half | 1:24 | design | material hatches, steel black |
 | 3/4" = 1'-0" | ThreeQuarter | 1:16 | detail | as 1-1/2" |
-| 1-1/2" = 1'-0" | OneAndHalf | 1:8 | detail | every component; brick, batt, gypsum, concrete hatches; steel, ties, flashing, WRB black |
+| 1-1/2" = 1'-0" | OneAndHalf | 1:8 | detail | every component; brick, batt, gypsum, concrete hatches; steel, flashing, WRB black |
 | 3" = 1'-0" | Three | 1:4 | detail | as 1-1/2" with heavier pens |
 
 Below a preset's `min_part_mm`, parts are too small to read on paper. They are left out of the

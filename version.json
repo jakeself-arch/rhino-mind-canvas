@@ -1,0 +1,54 @@
+{
+  "version": "0.2.0-test.11",
+  "made": "2026-12-22",
+  "parts": [
+    {
+      "title": "New toolbar and panel",
+      "branch": "claude/rayon-ui",
+      "pull": 17,
+      "commit": "c0882f5d54"
+    },
+    {
+      "title": "One-click updates",
+      "branch": "claude/one-click-updates",
+      "pull": 19,
+      "commit": "d8ff2b5fdf"
+    },
+    {
+      "title": "Cabinets",
+      "branch": "claude/cabinet-suite",
+      "pull": 16,
+      "commit": "400cb1bcf8"
+    },
+    {
+      "title": "Siding and trim",
+      "branch": "claude/trim-and-siding",
+      "pull": 18,
+      "commit": "a59b637601"
+    },
+    {
+      "title": "Lighter brick",
+      "branch": "claude/light-brick",
+      "pull": 21,
+      "commit": "4149a8d968"
+    },
+    {
+      "title": "House starter",
+      "branch": "claude/house-starter",
+      "pull": 20,
+      "commit": "e7b4a59e2e"
+    },
+    {
+      "title": "Drawing sets",
+      "branch": "claude/drawing-set",
+      "pull": 22,
+      "commit": "6b76d761e1"
+    },
+    {
+      "title": "Fixes from the first run in Rhino",
+      "branch": "claude/test-version-fixes",
+      "pull": 23,
+      "commit": "b3532fd202"
+    }
+  ]
+}

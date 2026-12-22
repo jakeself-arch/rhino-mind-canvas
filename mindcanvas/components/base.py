@@ -94,6 +94,10 @@ class BuildContext(object):
         self.openings = []            # openings.core.Opening records hosted by this assembly
         self.joins = None             # joins.find.Joins of a wall (ends, notches, backers, z_top)
         self.join_partners = set()    # ids of assemblies joined to this one (rebuilt with it)
+        self.zoned = None             # zones.build.Zoned of a wall with several wall types on each other
+        self.region = None            # what this context covers of its wall (zones.build.Region), None = all
+        self.regions = {}             # band index -> Region of its own (a layer that starts above a shadow gap)
+        self.reveals = {}             # band index -> [(s0, s1, z0, z1, d)]: cut back to offset d there
 
     # -- units ------------------------------------------------------------
     def u(self, value):
@@ -136,7 +140,25 @@ class BuildContext(object):
         else:
             dz = self.u(top)
         z1 = self.base_z + self.height + dz
+        if self.region is not None:
+            reg = self._region(band, self.base_z - z0, dz)
+            return (reg.z0, reg.z1) if reg.strips else (self.base_z, self.base_z)
         return z0, z1
+
+    def _region(self, band, dz0, dz1):
+        return (self.regions.get(band.index) or self.region).with_ends(dz0, dz1)
+
+    def region_of(self, band):
+        """What a layer covers in a wall zone, its ends at the wall's base and top moved like z_range does
+        (None: the whole wall)."""
+        if self.region is None:
+            return None
+        reg, self.region = self.region, None
+        try:
+            z0, z1 = self.z_range(band)
+        finally:
+            self.region = reg
+        return self._region(band, self.base_z - z0, z1 - self.base_z - self.height)
 
     # -- geometry shortcuts -------------------------------------------
     def solids(self, d_a, d_b, z0=None, z1=None):

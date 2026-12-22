@@ -1,0 +1,31 @@
+{
+  "_comment": "Cabinet finishes, hardware and counters (see core.json for the format). Finishes start with 'Cabinet ', hardware with 'Cabinet Pull', counters with 'Counter': the cabinet styles list them by these names. Add your own the same way.",
+
+  "Cabinet Paint - White":        {"color": [244, 243, 238], "render": {"gloss": 0.25}, "section": {"fill": "white"}, "print": {"weight": 0.18}},
+  "Cabinet Paint - Sage":         {"color": [150, 163, 142], "render": {"gloss": 0.2}, "section": {"fill": "white"}, "print": {"weight": 0.18}},
+  "Cabinet Paint - Navy":         {"color": [44, 62, 88], "render": {"gloss": 0.2}, "section": {"fill": "white"}, "print": {"weight": 0.18}},
+  "Cabinet Paint - Charcoal":     {"color": [58, 60, 62], "render": {"gloss": 0.15}, "section": {"fill": "white"}, "print": {"weight": 0.18}},
+  "Cabinet Paint - Clay":         {"color": [190, 154, 130], "render": {"gloss": 0.2}, "section": {"fill": "white"}, "print": {"weight": 0.18}},
+  "Cabinet Wood - White Oak":     {"color": [205, 174, 130], "render": {"gloss": 0.15},
+                                   "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.1}, "print": {"weight": 0.18}},
+  "Cabinet Wood - Walnut":        {"color": [112, 78, 54], "render": {"gloss": 0.15},
+                                   "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.1}, "print": {"weight": 0.18}},
+  "Cabinet Wood - Cherry":        {"color": [160, 92, 60], "render": {"gloss": 0.2},
+                                   "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.1}, "print": {"weight": 0.18}},
+  "Cabinet Interior":             {"color": [226, 212, 186], "render": {"gloss": 0.1}, "section": {"fill": "white"}, "print": {"weight": 0.13}},
+
+  "Cabinet Pull - Brushed Nickel": {"color": [150, 150, 146], "render": {"gloss": 0.7}, "section": {"fill": "solid", "color": [0, 0, 0]}, "print": {"weight": 0.13}},
+  "Cabinet Pull - Brass":          {"color": [184, 146, 74], "render": {"gloss": 0.7}, "section": {"fill": "solid", "color": [0, 0, 0]}, "print": {"weight": 0.13}},
+  "Cabinet Pull - Matte Black":    {"color": [34, 34, 34], "render": {"gloss": 0.2}, "section": {"fill": "solid", "color": [0, 0, 0]}, "print": {"weight": 0.13}},
+
+  "Counter - White Quartz":       {"color": [238, 238, 234], "render": {"gloss": 0.5},
+                                   "section": {"fill": "hatch", "hatch": "Plus", "scale": 0.1}, "print": {"weight": 0.25}},
+  "Counter - Soapstone":          {"color": [74, 80, 82], "render": {"gloss": 0.3},
+                                   "section": {"fill": "hatch", "hatch": "Plus", "scale": 0.1}, "print": {"weight": 0.25}},
+  "Counter - Travertine":         {"color": [214, 200, 176], "render": {"gloss": 0.3},
+                                   "section": {"fill": "hatch", "hatch": "Plus", "scale": 0.1}, "print": {"weight": 0.25}},
+  "Counter - Butcher Block":      {"color": [188, 142, 90], "render": {"gloss": 0.2},
+                                   "section": {"fill": "hatch", "hatch": "Hatch2", "scale": 0.1}, "print": {"weight": 0.25}},
+
+  "Cabinet Dimensions":           {"color": [0, 0, 0], "section": {"fill": "none"}, "print": {"weight": 0.13}}
+}

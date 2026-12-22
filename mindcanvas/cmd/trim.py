@@ -1,11 +1,13 @@
-"""MCTrim: add a swept profile (base, chair rail, crown, water table, captured profiles) to the
-interior or exterior face of selected walls, or remove them."""
+"""MCTrim: click wall faces to give them a trim style: base, casings, crown, corners (cmd/finish.py).
+
+Option SingleProfile: sweep one profile (base, chair rail, crown, water table, captured profiles) along
+the interior or exterior face of selected walls, or remove it."""
 
 import scriptcontext
 import Rhino
 
 from .. import library, trims
-from . import ui
+from . import finish, ui
 
 RI = Rhino.Input
 STICKY = "mindcanvas.trim.settings"
@@ -15,6 +17,11 @@ ACTIONS = ["Add", "Remove"]
 
 
 def run():
+    r = finish.Session("trim").run()
+    return run_single() if r == "single" else r
+
+
+def run_single():
     doc = ui.doc()
     lib = library.get()
     names = trims.profiles(lib)

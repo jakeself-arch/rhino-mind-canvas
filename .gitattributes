@@ -1,0 +1,10 @@
+# Left out of the downloads that MCGetUpdates installs (pictures and experiments).
+docs/captures export-ignore
+docs/drawings export-ignore
+docs/spike-output export-ignore
+docs/**/*.png export-ignore
+spikes export-ignore
+
+# Lists that several branches add to: keep the lines of both sides.
+WHATS_NEW.txt merge=union
+tests/in_rhino.txt merge=union

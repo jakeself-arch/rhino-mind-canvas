@@ -18,6 +18,7 @@ OWN = {
     "roof": (),
     "opening": ("station", "ro"),
     "stair": ("landings", "start", "side", "flip"),
+    "cabinet": ("pieces", "side", "left_end", "right_end"),
 }
 MASS_OWN = ("height", "base_offset")
 
@@ -33,6 +34,9 @@ def matched_params(kind, src, dst, keep=()):
             out[k] = copy.deepcopy(v)
     if kind == "curtain_wall":
         _curtain_wall(src, dst, out)
+    if kind == "wall" and src.get("zones"):
+        from .zones import model
+        out["zones"] = model.levelled(src["zones"])       # steps sit at places along the source's own line
     return out
 
 

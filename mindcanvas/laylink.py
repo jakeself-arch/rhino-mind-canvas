@@ -13,6 +13,8 @@ Watched (enable(), turned on by MCSetup and MCAssemblyLayers): an object added t
     a closed curve on a floor / roof layer          -> a floor / roof (its elevation as drawn)
     a curve on a stair layer                        -> a stair (default settings: the curve is
                                                        its left side, up from the curve's start)
+    a line on a cabinet layer                       -> a run of cabinets (default settings, on the
+                                                       right of the line as drawn)
     a closed solid on a wall layer                  -> a wall mass (wallmasses.make)
     a driver of that kind (or its wall mass)        -> takes the layer's assembly
                                                        (engine.set_assembly)
@@ -32,7 +34,7 @@ from . import docutil, meta
 
 ROOT = "MC Assemblies"
 GROUPS = [("wall", "Walls"), ("curtain_wall", "Curtain walls"), ("floor", "Floors"), ("roof", "Roofs"),
-          ("stair", "Stairs")]
+          ("stair", "Stairs"), ("cabinet", "Cabinets")]
 KIND_KEY = "mc.kind"
 ASM_KEY = "mc.assembly"
 STATE_KEY = "mindcanvas.laylink"
@@ -63,6 +65,9 @@ def main_color(lib, kind, name):
     if kind == "stair":
         m = lib.data["materials"].get(asm.get("material") or "Concrete")
         return tuple(m["color"]) if m and m.get("color") else (160, 160, 160)
+    if kind == "cabinet":
+        m = lib.data["materials"].get(asm.get("front_material"))
+        return tuple(m["color"]) if m and m.get("color") else (235, 235, 230)
     for spec in asm.get("layers") or []:
         try:
             spec = lib.resolve_layer(spec)
