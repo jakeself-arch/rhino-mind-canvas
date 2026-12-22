@@ -12,7 +12,7 @@ Schematic LOD: every layer is a plain slab (joists: one framing slab).
 
 import Rhino
 
-from .. import geo, hgeo, profiles, units
+from .. import geo, hgeo, pieces, profiles, units
 from ..components import framing as wallframing
 from ..components.base import Part
 from . import joists as jmod
@@ -69,21 +69,18 @@ def solid(ctx, band):
 
 
 # -- joists -------------------------------------------------------------------------------------
-def _member_block(ctx, name, loops, length, material, plane):
-    return ctx.block(name, [geo.extrude_profile(loops[0], plane, length)], material)
-
-
 def joists(ctx, band):
     lay = layout(ctx, band)
     if ctx.lod == "schematic":
         breps, crv = slab(ctx, band.d_int, band.d_ext)
         return [Part(b, lay.material, role="framing") for b in breps]
-    parts = _rim(ctx, lay) + _joists(ctx, lay)
+    kit = pieces.Kit(ctx, "MC Floor", "the floor")
+    for p in _rim(ctx, lay):
+        kit.put(p)
+    _joists(ctx, lay, kit)
     if ctx.lod == "detail":
-        blk, rects = _blocking(ctx, lay)
-        parts += blk
-        parts += _cavity(ctx, lay, rects)
-    return parts
+        _cavity(ctx, lay, _blocking(ctx, lay, kit), kit)
+    return kit.parts()
 
 
 def _rim(ctx, lay):
@@ -101,131 +98,117 @@ def _rim(ctx, lay):
     return out
 
 
-def _truss_block(ctx, lay, L_in):
-    p = lay.joist
-    name = "MC Truss {} [{}] L{:.4f}".format(lay.joist_name.replace('"', "in"),
-                                             "x".join("{:g}".format(v) for v in truss.sizes(p).values()), L_in)
-    s, hw = ctx.s, 0.5 * lay.w
-    solids = [hgeo.prism_xz([(x * s, z * s) for x, z in poly], -hw, hw, ctx.tol) for _, poly in truss.members(L_in, p)]
-    return ctx.block(name, [b for b in solids if b is not None], lay.material)
-
-
-def _joists(ctx, lay):
+def _joists(ctx, lay, kit):
+    s, member = ctx.s, lay.name("joist", lay.joist_name)
+    short = lay.joist_name.replace('"', "in")
     if lay.joist.get("type") == "truss":
-        member, blocks, out = lay.name("joist", lay.joist_name), {}, []
-        for y, x0, x1 in lay.joists:
-            L_in = round((x1 - x0) / ctx.s, 4)
-            if L_in not in blocks:
-                blocks[L_in] = _truss_block(ctx, lay, L_in)
-            out.append(Part(material=lay.material, role="joist", block=blocks[L_in], extra={"length": L_in, "member": member},
-                            xform=lay.frame.placed(y, x0) * G.Transform.Translation(0, 0, lay.z0)))
-        return out
-    loops = profiles.build(lay.joist, ctx.s)
-    zc = lay.z0 + lay.t + 0.5 * lay.D
-    plane = G.Plane(G.Point3d(0, 0, 0), G.Vector3d.YAxis, G.Vector3d.ZAxis)   # extrudes along +x
-    member = lay.name("joist", lay.joist_name)
-    blocks, out = {}, []
+        p, hw, z = lay.joist, 0.5 * lay.w, lay.z0
+        head = "MC Truss {} [{}]".format(short, "x".join("{:g}".format(v) for v in truss.sizes(p).values()))
+
+        def make(L_in):
+            return [hgeo.prism_xz([(x * s, y * s) for x, y in poly], -hw, hw, ctx.tol) for _, poly in truss.members(L_in, p)]
+    else:
+        loops, z = profiles.build(lay.joist, s), lay.z0 + lay.t + 0.5 * lay.D
+        plane = G.Plane(G.Point3d(0, 0, 0), G.Vector3d.YAxis, G.Vector3d.ZAxis)       # extrudes along +x
+        head = "MC Joist {} [{}]".format(short, wallframing._dims(lay.joist))
+
+        def make(L_in):
+            return geo.extrude_profile(loops[0], plane, L_in * s)
     for y, x0, x1 in lay.joists:
-        L_in = round((x1 - x0) / ctx.s, 4)
-        idx = blocks.get(L_in)
-        if idx is None:
-            bname = "MC Joist {} [{}] L{:.4f}".format(lay.joist_name.replace('"', "in"), wallframing._dims(lay.joist), L_in)
-            idx = _member_block(ctx, bname, loops, L_in * ctx.s, lay.material, plane)
-            blocks[L_in] = idx
-        xf = lay.frame.placed(y, x0) * G.Transform.Translation(0, 0, zc)
-        out.append(Part(material=lay.material, role="joist", block=idx, xform=xf,
-                        extra={"length": L_in, "member": member}))
-    return out
+        L_in = round((x1 - x0) / s, 4)
+        kit.add("{} L{:.4f}".format(head, L_in), lambda L=L_in: make(L), lay.frame.xform, (x0, y, z), lay.material, "joist",
+                {"length": L_in, "member": member})
 
 
-def _blocking(ctx, lay):
-    """Rows of blocking between joists (wood: joist stock; metal: C pieces + a flat strap under the
-    bottom flanges). Returns (parts, world plan rectangles of the blocks)."""
-    if not lay.opt("blocking", True):
-        return [], []
-    rows = lay.rows()
-    if not rows:
-        return [], []
-    w, D, t = lay.w, lay.D, lay.t
-    z0 = lay.z0 + t
+def _blocking(ctx, lay, kit):
+    """Rows of blocking between joists (wood: joist stock; metal: C pieces + a flat strap under the bottom flanges).
+    Returns the world plan rectangles of the blocks."""
+    rows = lay.rows() if lay.opt("blocking", True) else []
+    w, D, s = lay.w, lay.D, ctx.s
+    z0 = lay.z0 + lay.t
     member = lay.name("blocking", lay.joist_name)
-    out, rects, blocks = [], [], {}
-    gap_pad = ctx.u(1.0 / 16) if lay.metal else 0.0
+    rects = []
+    pad = ctx.u(1.0 / 16) if lay.metal else 0.0
+    head = "MC Blocking {} [{}]".format(lay.joist_name.replace('"', "in"), wallframing._dims(lay.joist))
     if lay.metal:
-        loops = profiles.build(lay.joist, ctx.s)
+        loops = profiles.build(lay.joist, s)
         plane = G.Plane(G.Point3d(0, 0, 0), -G.Vector3d.XAxis, G.Vector3d.ZAxis)   # extrudes along +y
+
+    def make(L):
+        if not lay.metal:
+            return hgeo.prism_xz([(-0.5 * w, 0), (0.5 * w, 0), (0.5 * w, D), (-0.5 * w, D)], 0.0, L, ctx.tol)
+        b = geo.extrude_profile(loops[0], plane, L)
+        b.Translate(G.Vector3d(0, 0, 0.5 * D))
+        return b
+
     for x in rows:
         pairs = lay.neighbors(x, 0.5 * w)
         for ya, yb in pairs:
-            L = (yb - ya) - w - 2 * gap_pad
+            L = (yb - ya) - w - 2 * pad
             if L < ctx.u(2):
                 continue
-            L_in = round(L / ctx.s, 4)
-            idx = blocks.get(L_in)
-            if idx is None:
-                if lay.metal:
-                    geom = geo.extrude_profile(loops[0], plane, L)
-                    geom.Translate(G.Vector3d(0, 0, 0.5 * D))
-                else:
-                    geom = hgeo.prism_xz([(-0.5 * w, 0), (0.5 * w, 0), (0.5 * w, D), (-0.5 * w, D)], 0.0, L, ctx.tol)
-                bname = "MC Blocking {} [{}] L{:.4f}".format(lay.joist_name.replace('"', "in"),
-                                                            wallframing._dims(lay.joist), L_in)
-                idx = ctx.block(bname, [geom], lay.material)
-                blocks[L_in] = idx
-            y0 = ya + 0.5 * w + gap_pad
-            xf = lay.frame.placed(y0, x) * G.Transform.Translation(0, 0, z0)
-            out.append(Part(material=lay.material, role="blocking", block=idx, xform=xf,
-                            extra={"length": L_in, "member": member}))
+            L_in = round(L / s, 4)
+            kit.add("{} L{:.4f}".format(head, L_in), lambda L=L: make(L), lay.frame.xform, (x, ya + 0.5 * w + pad, z0), lay.material,
+                    "blocking", {"length": L_in, "member": member}, group="blocking")
             hw = 0.5 * w + ctx.u(1.0 / 16)
             rects.append(G.PolylineCurve([lay.frame.world(xx, yy) for xx, yy in (
                 (x - hw, ya), (x + hw, ya), (x + hw, yb), (x - hw, yb), (x - hw, ya))]))
         if lay.metal and pairs and lay.sys.get("strap"):
-            sp = ctx.lib.profile(lay.sys["strap"])
-            sw, st = ctx.u(sp["width"]), ctx.u(sp["depth"])
-            runs = []
-            for ya, yb in pairs:
-                if runs and abs(runs[-1][1] - ya) < 1e-9:
-                    runs[-1][1] = yb
-                else:
-                    runs.append([ya, yb])
-            for ya, yb in runs:
-                y0, y1 = ya - 0.5 * w, yb + 0.5 * w
-                b = hgeo.prism_xz([(x - 0.5 * sw, z0 - st), (x + 0.5 * sw, z0 - st), (x + 0.5 * sw, z0), (x - 0.5 * sw, z0)],
-                                  y0, y1, ctx.tol)
-                if b is not None:
-                    b.Transform(lay.frame.xform)
-                    out.append(Part(b, lay.material, role="bridging",
-                                    extra={"length": round((y1 - y0) / ctx.s, 4),
-                                           "member": lay.name("strap", lay.sys["strap"])}))
-    return out, rects
+            _straps(ctx, lay, kit, x, pairs, z0)
+    return rects
 
 
-def _cavity(ctx, lay, block_rects):
+def _straps(ctx, lay, kit, x, pairs, z0):
+    sp, w = ctx.lib.profile(lay.sys["strap"]), lay.w
+    sw, st = ctx.u(sp["width"]), ctx.u(sp["depth"])
+    runs = []
+    for ya, yb in pairs:
+        if runs and abs(runs[-1][1] - ya) < 1e-9:
+            runs[-1][1] = yb
+        else:
+            runs.append([ya, yb])
+    for ya, yb in runs:
+        L = yb - ya + w
+        L_in = round(L / ctx.s, 4)
+        kit.add("MC Strap {:g}x{:g} L{:.4f}".format(sw / ctx.s, st / ctx.s, L_in),
+                lambda L=L: hgeo.prism_xz([(-0.5 * sw, -st), (0.5 * sw, -st), (0.5 * sw, 0), (-0.5 * sw, 0)], 0.0, L, ctx.tol),
+                lay.frame.xform, (x, ya - 0.5 * w, z0), lay.material, "bridging",
+                {"length": L_in, "member": lay.name("strap", lay.sys["strap"])}, group="straps")
+
+
+def _cavity(ctx, lay, block_rects, kit):
+    """Insulation between the joists and the blocking: one object."""
     fill = lay.opts.get("cavity_fill")
     if not fill or not lay.joists:
-        return []
+        return
     depth = min(ctx.u(lay.opts.get("fill_depth") or 1e6), lay.D)
     z0 = lay.z0 + lay.t
     outer = G.PolylineCurve([lay.frame.world(x, y) for x, y in lay.inner + [lay.inner[0]]])
     cutters = lay.plan_rects(ctx.u(0.25)) + list(block_rects)
     try:
-        pieces = G.Curve.CreateBooleanDifference(outer, cutters, ctx.tol) or []
+        found = G.Curve.CreateBooleanDifference(outer, cutters, ctx.tol) or []
     except Exception:
-        pieces = []
-    if not pieces:
+        found = []
+    if not found:
         ctx.warn("Cavity fill between the joists failed; skipped.")
-        return []
-    out = []
-    for crv in pieces:
-        if not crv.IsClosed:
-            continue
-        a = _area_in2(ctx, crv)
+        return
+    for crv in found:
+        a = _area_in2(ctx, crv) if crv.IsClosed else 0.0
         if a < 4.0:
             continue
-        for r in G.Brep.CreatePlanarBreps(crv, ctx.tol) or []:
-            out.append(Part(geo.extrude_region(r, z0, depth, ctx.tol), fill, role="insulation",
-                            extra={"area": round(a, 2)}))
-    return out
+        ok, pl = crv.TryGetPolyline()
+        pts = [lay.frame.local(p) for p in pl] if ok else []
+        if not pts:                                                  # curved: no two are alike
+            for r in G.Brep.CreatePlanarBreps(crv, ctx.tol) or []:
+                kit.put(Part(geo.extrude_region(r, z0, depth, ctx.tol), fill, role="insulation", extra={"area": round(a, 2)}))
+            continue
+        x, y = min(p.X for p in pts), min(p.Y for p in pts)
+        poly = hgeo.ccw([(p.X - x, p.Y - y) for p in pts[:-1]])
+        k = min(range(len(poly)), key=lambda i: (round(poly[i][0] + poly[i][1], 5), round(poly[i][0], 5)))
+        poly = poly[k:] + poly[:k]                                    # the same outline has the same name wherever it starts
+        kit.add("MC Floor Fill #{}".format(pieces.tag([(px / ctx.s, py / ctx.s) for px, py in poly], depth / ctx.s, fill)),
+                lambda poly=poly: hgeo.prism_plan(poly, 0.0, depth, ctx.tol), lay.frame.xform, (x, y, z0), fill, "insulation",
+                {"area": round(a, 2)}, group="fill")
 
 
 # -- composite metal deck -----------------------------------------------------------------------
@@ -280,6 +263,8 @@ def deck(ctx, band):
             return [Part(b, band.material, role="deck") for b in b1] + [Part(b, fill, role="deck_fill") for b in b2]
     out = []
     area = round(_area_in2(ctx, ctx.curve), 2)
+    if None in breps or None in fill_breps:
+        ctx.warn("A piece of the floor could not be built and was left out: deck.")
     for b in breps:
         if b is not None:
             b.Transform(frame.xform)

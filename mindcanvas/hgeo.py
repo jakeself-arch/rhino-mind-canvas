@@ -318,10 +318,11 @@ def prism_between(poly, bot, top, tol):
     return b
 
 
-def slab_between(poly, below, above, tol):
+def slab_between(poly, below, above, tol, failed=None):
     """Solids over a plan polygon, under every line in `below` and over every line in `above`
     (lines z = a + b x). The polygon is split into x-strips where the envelopes change line, so every
-    piece is a prism_between of two planes; neighbouring pieces are unioned when possible."""
+    piece is a prism_between of two planes; neighbouring pieces are unioned when possible. failed(): called for a
+    piece that has a height and still can't be built."""
     lines = list(below) + list(above)
     x0, y0, x1, y1 = bbox(poly)
     xs = {x0, x1}
@@ -349,6 +350,8 @@ def slab_between(poly, below, above, tol):
         s = prism_between(sub, bot, top, tol)
         if s is not None:
             out.append(s)
+        elif failed is not None and max(top(x) - bot(x) for x, _ in sub) > tol * 4:
+            failed()
     if len(out) > 1:
         try:
             u = G.Brep.CreateBooleanUnion(out, tol)

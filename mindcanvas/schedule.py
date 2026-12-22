@@ -58,7 +58,7 @@ def takeoff(doc, driver_ids=None):
                 row["area_ft2"] += area / 144.0
             continue
         row = row_of(material, meta.get(o, meta.ROLE, "?"))
-        row["count"] += 1
+        row["count"] += int(_num(o, "count")) or 1        # one object can hold many pieces (pieces.py)
         if isinstance(o, Rhino.DocObjects.InstanceObject):
             idx = o.InstanceDefinition.Index
             if idx not in block_volume:
@@ -203,6 +203,19 @@ def _fr_drivers(doc, driver_ids):
     return [d for d in out if d is not None and meta.get(d, meta.TYPE) in FR_KINDS]
 
 
+def _members(o):
+    """[(member, inches, how many)] of a part: one, or everything its object holds (pieces.py)."""
+    many = meta.get(o, meta.EXTRA_PREFIX + "members")
+    if many:
+        return [tuple(m) for m in json.loads(many)]
+    member = meta.get(o, meta.EXTRA_PREFIX + "member") or ""
+    try:
+        member = json.loads(member) if member.startswith('"') else member
+    except ValueError:
+        pass
+    return [(member, _num(o, "length"), 1)]
+
+
 def framing_members(doc, driver_ids=None):
     """Joist / rafter cut list of floors and roofs: one row per role, member and length (1/16")
     with the count and total linear feet."""
@@ -212,18 +225,13 @@ def framing_members(doc, driver_ids=None):
             role = meta.get(o, meta.ROLE)
             if role not in FRAMING_ROLES:
                 continue
-            L = _num(o, "length")
-            Lr = round(L * 16) / 16.0
-            member = meta.get(o, meta.EXTRA_PREFIX + "member") or ""
-            try:
-                member = json.loads(member) if member.startswith('"') else member
-            except ValueError:
-                pass
-            key = (meta.get(d, meta.TYPE), role, member, Lr)
-            r = rows.setdefault(key, {"kind": key[0], "role": role, "member": member, "length": units.format_inches(Lr),
-                                      "length_in": Lr, "count": 0, "total_ft": 0.0})
-            r["count"] += 1
-            r["total_ft"] += L / 12.0
+            for member, L, n in _members(o):
+                Lr = round(L * 16) / 16.0
+                key = (meta.get(d, meta.TYPE), role, member, Lr)
+                r = rows.setdefault(key, {"kind": key[0], "role": role, "member": member, "length": units.format_inches(Lr),
+                                          "length_in": Lr, "count": 0, "total_ft": 0.0})
+                r["count"] += n
+                r["total_ft"] += n * L / 12.0
     return [rows[k] for k in sorted(rows, key=lambda k: (k[0], k[1], k[2], -k[3]))]
 
 

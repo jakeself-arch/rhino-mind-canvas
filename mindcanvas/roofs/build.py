@@ -13,7 +13,7 @@ import math
 
 import Rhino
 
-from .. import geo, hgeo, profiles, units
+from .. import geo, hgeo, pieces, profiles, units
 from ..components.base import Part
 from ..floors import joists as jmod
 from . import shape as rshape
@@ -57,7 +57,7 @@ class Builder(object):
         self.s = ctx.s
         self.u = ctx.u
         self.tol = ctx.tol
-        self.parts = []
+        self.kit = pieces.Kit(ctx, "MC Roof", "the roof")
         rb = ctx.structure
         self.rb = rb
         self.layer = rb.name
@@ -99,52 +99,43 @@ class Builder(object):
     def name(self, role, profile=None):
         return jmod.label(self.sys, role, profile or self.prof_name)
 
-    def block(self, kind, poly, y0, y1, material):
-        """Block index of a section polygon extruded y0..y1 (local; name = hash of the section)."""
-        key = (kind, tuple((round(x / self.s, 4), round(z / self.s, 4)) for x, z in poly), round((y1 - y0) / self.s, 4))
-        bname = "MC Roof {} {} #{}".format(kind, units.format_inches((y1 - y0) / self.s).replace('"', "in"),
-                                         hgeo.tag(key, material))
-        cache = self.ctx.__dict__.setdefault("_mc_roof_blocks", {})
-        if bname not in cache:
-            g = hgeo.prism_xz(poly, y0, y1, self.tol)
-            if g is None:
-                return None
-            cache[bname] = self.ctx.block(bname, [g], material)
-        return cache[bname]
-
-    def add_block(self, face, kind, poly, y0, y1, material, role, extra, dy=0.0, dx=0.0, dz=0.0):
-        idx = self.block(kind, poly, 0.0, y1 - y0, material)
-        if idx is None:
-            return
-        xf = face.frame.placed(dy + y0, dx) * G.Transform.Translation(0, 0, dz)
-        self.parts.append(Part(material=material, role=role, block=idx, xform=xf, extra=extra, layer_name=self.layer))
+    def add_block(self, face, kind, poly, y0, y1, material, role, extra, dy=0.0, dx=0.0, dz=0.0, group=None, layer=None):
+        """A section polygon (local x, z) extruded along y, as a block. group: pieces that share one object."""
+        L = y1 - y0
+        name = "MC Roof {} {} #{}".format(kind, units.format_inches(L / self.s).replace('"', "in"),
+                                          pieces.tag(kind, [(x / self.s, z / self.s) for x, z in poly], L / self.s, material))
+        self.kit.add(name, lambda: hgeo.prism_xz(poly, 0.0, L, self.tol), face.frame.xform, (dx, dy + y0, dz), material, role,
+                     extra, layer or self.layer, None if group is None else (face.index, group))
 
     def add(self, face, breps, material, role, extra=None):
         for b in breps or []:
             if b is None:
+                self.kit.failed(role)
                 continue
             g = b.DuplicateBrep()
             g.Transform(face.frame.xform)
-            self.parts.append(Part(g, material, role=role, extra=dict(extra or {}), layer_name=self.layer))
+            self.kit.put(Part(g, material, role=role, extra=dict(extra or {}), layer_name=self.layer))
 
     def region_slab(self, region, below=(), above=(), x_lo=None, x_hi=None):
         """Solid over a local plan polygon (irregular footprints): its vertical prism kept under
         every line in `below` and over every line in `above` (lines z = a + b x), optionally
         clipped to x_lo <= x <= x_hi in plan. Built from planar faces (hgeo.slab_between): Booleans
         with the footprint's coplanar end faces and Brep.Trim by a plane are not reliable."""
+        poly = self._between(region, x_lo, x_hi)
+        return hgeo.slab_between(poly, below, above, self.tol, lambda: self.kit.failed("slab")) if poly else []
+
+    def _between(self, region, x_lo=None, x_hi=None):
+        """The part of a plan polygon between two lines across the slope ([]: next to nothing)."""
         poly = list(region)
         if x_lo is not None:
             poly = hgeo.clip_halfplane(poly, lambda q: q[0] - x_lo)
         if x_hi is not None and poly:
             poly = hgeo.clip_halfplane(poly, lambda q: x_hi - q[0])
-        if len(poly) < 3 or abs(hgeo.area(poly)) < self.u(0.5) ** 2:
-            return []
-        return hgeo.slab_between(poly, below, above, self.tol)
+        return poly if len(poly) >= 3 and abs(hgeo.area(poly)) >= self.u(0.5) ** 2 else []
 
     def section_or_region(self, face, sec, y0, y1, region, rect, below=(), above=(), x_lo=None, x_hi=None):
         if rect:
-            b = hgeo.prism_xz(sec, y0, y1, self.tol)
-            return [b] if b is not None else []
+            return [hgeo.prism_xz(sec, y0, y1, self.tol)]
         return self.region_slab(region, below, above, x_lo, x_hi)
 
     def interior(self, face):
@@ -225,39 +216,28 @@ class Builder(object):
         pts += [(xb, zb(xb)), (xb, zt(xb)), (xa, zt(xa))]
         return pts
 
-    def metal_member(self, face, xa, xb):
-        """C member along the slope between plumb cuts at xa and xb (local geometry at y = 0)."""
-        p = face.p
+    def metal_member(self, p, run):
+        """C member along the slope between plumb cuts, its bottom starting at (0, 0) (local geometry at y = 0)."""
         c, sn = 1.0 / math.sqrt(1 + p * p), p / math.sqrt(1 + p * p)
-        zc = face.zb.up(0.5 * self.D)
+        zc = hgeo.Line(0.0, p).up(0.5 * self.D)
         m = self.u(2)
-        x0 = xa - m
-        plane = G.Plane(G.Point3d(x0, 0, zc(x0)), G.Vector3d(0, 1, 0), G.Vector3d(-sn, 0, c))
-        L = (xb - x0 + m) / c
-        brep = geo.extrude_profile(self.loops[0], plane, L)
+        plane = G.Plane(G.Point3d(-m, 0, zc(-m)), G.Vector3d(0, 1, 0), G.Vector3d(-sn, 0, c))
+        brep = geo.extrude_profile(self.loops[0], plane, (run + 2 * m) / c)
         res = []
-        for piece in hgeo.keep_below(brep, G.Point3d(xa, 0, 0), G.Vector3d(-1, 0, 0), self.tol):
-            res += hgeo.keep_below(piece, G.Point3d(xb, 0, 0), G.Vector3d(1, 0, 0), self.tol)
+        for piece in hgeo.keep_below(brep, G.Point3d(0, 0, 0), G.Vector3d(-1, 0, 0), self.tol):
+            res += hgeo.keep_below(piece, G.Point3d(run, 0, 0), G.Vector3d(1, 0, 0), self.tol)
         return res
 
     def add_member(self, face, kind, role, member, xa, xb, y, bearings, length_in):
         extra = {"length": round(length_in, 4), "member": member}
+        z = face.zb(xa)
         if self.metal:
-            key = (kind, round((xb - xa) / self.s, 4), round(xa / self.s, 4), round(face.zb.a / self.s, 4),
-                   round(face.p, 6), self.prof_name)
-            bname = "MC Roof {} {} #{}".format(kind, self.prof_name.replace('"', "in"), hgeo.tag(key))
-            cache = self.ctx.__dict__.setdefault("_mc_roof_blocks", {})
-            if bname not in cache:
-                geoms = self.metal_member(face, xa, xb)
-                if not geoms:
-                    return
-                cache[bname] = self.ctx.block(bname, geoms, self.material)
-            xf = face.frame.placed(y)
-            self.parts.append(Part(material=self.material, role=role, block=cache[bname], xform=xf, extra=extra,
-                                   layer_name=self.layer))
+            run, p = xb - xa, face.p
+            name = "MC Roof {} {} #{}".format(kind, self.prof_name.replace('"', "in"), pieces.tag(kind, run / self.s, p * 100, self.prof_name))
+            self.kit.add(name, lambda: self.metal_member(p, run), face.frame.xform, (xa, y, z), self.material, role, extra, self.layer)
             return
-        poly = self.rafter_poly(face, xa, xb, bearings)
-        self.add_block(face, kind, poly, -0.5 * self.b, 0.5 * self.b, self.material, role, extra, dy=y)
+        poly = [(px - xa, pz - z) for px, pz in self.rafter_poly(face, xa, xb, bearings)]
+        self.add_block(face, kind, poly, -0.5 * self.b, 0.5 * self.b, self.material, role, extra, dy=y, dx=xa, dz=z)
 
     def rafters(self, face):
         ft, sft = self.ft, self.sft
@@ -343,7 +323,7 @@ class Builder(object):
             poly = [a, b, (b[0] + lt * sn, b[1] - lt * c), (a[0] + lt * sn, a[1] - lt * c)]
             rel = [(px - x, pz - zt(x)) for px, pz in poly]
             self.add_block(face, "Lookout", rel, ya, yz, self.material, "lookout",
-                           {"length": round((yz - ya) / self.s, 4), "member": member}, dx=x, dz=zt(x))
+                           {"length": round((yz - ya) / self.s, 4), "member": member}, dx=x, dz=zt(x), group=("lookouts", oy))
             x += step
 
     def bird_blocks(self, face):
@@ -373,7 +353,7 @@ class Builder(object):
                     y0, y1 = ya + 0.5 * self.b, yb - 0.5 * self.b
                     rel = [(x - xa, z - zs) for x, z in poly]
                     self.add_block(face, "Bird Block", rel, y0, y1, self.material, "bird_block",
-                                   {"length": round((y1 - y0) / self.s, 4), "member": member}, dx=xa, dz=zs)
+                                   {"length": round((y1 - y0) / self.s, 4), "member": member}, dx=xa, dz=zs, group="blocks")
 
     def rafter_fill(self, face):
         o = self.ctx.options(self.rb)
@@ -398,7 +378,7 @@ class Builder(object):
                 rel = [(x - x0, z - zb(x0)) for x, z in poly]
                 area = (x1 - x0) / face.cos * (y1 - y0) / (self.s * self.s)
                 self.add_block(face, "Fill", rel, y0, y1, fill, "insulation", {"area": round(area, 2)},
-                               dx=x0, dz=zb(x0))
+                               dx=x0, dz=zb(x0), group="fill")
 
     # -- roof-plane layers --------------------------------------------------------------------------
     def plane_layers(self, face):
@@ -510,7 +490,6 @@ class Builder(object):
         ya, yz = y0 - over, y1 + over
         member = "{} Course, {} exposure".format(band.material, units.format_inches(e / self.s))
         x = xs
-        loose = []
         while x < xe - self.u(0.25):
             xz = min(x + eh, xe)
             sh = [(x, bot(x)), (xz, bot(xz)), (xz, bot(xz) + tip * sec), (x, bot(x) + T * sec)]
@@ -518,14 +497,17 @@ class Builder(object):
             if rect:
                 rel = [(px - x, pz - bot(x)) for px, pz in sh]
                 self.add_block(face, "Shingle Course", rel, ya, yz, band.material, "shingle_course", extra,
-                               dx=x, dz=bot(x))
+                               dx=x, dz=bot(x), group="courses")
             else:
-                bt = hgeo.Line(0.0, ((bot(xz) + tip * sec) - (bot(x) + T * sec)) / (xz - x))
-                bt.a = bot(x) + T * sec - bt.b * x
-                loose += self.region_slab(poly, below=[bt], above=[bot], x_lo=x, x_hi=xz)
+                strip = [(px - x, py - y0) for px, py in self._between(poly, x, xz)]
+                if strip:
+                    lo, hi = hgeo.Line(0.0, bot.b), hgeo.Line(T * sec, bot.b + (tip - T) * sec / (xz - x))
+                    name = "MC Roof Shingle Course #{}".format(pieces.tag(
+                        [(px / self.s, py / self.s) for px, py in strip], T / self.s, tip / self.s, lo.b * 100, hi.b * 100, band.material))
+                    self.kit.add(name, lambda strip=strip, lo=lo, hi=hi: hgeo.slab_between(strip, [hi], [lo], self.tol),
+                                 face.frame.xform, (x, y0, bot(x)), band.material, "shingle_course", {"member": member}, self.layer,
+                                 (face.index, "courses"))
             x = xz
-        if loose:
-            self.add(face, loose, band.material, "shingle_course", {"member": member})
 
     def ridge_cap(self):
         if not (self.gable and self.T.get("ridge_cap") and self.ctx.lod == "detail"):
@@ -676,7 +658,7 @@ class Builder(object):
         strip = [a, b, (b[0] - ox * ft, b[1] - oy * ft), (a[0] - ox * ft, a[1] - oy * ft)]
         zb, zt, zs = self.lines_of(face)
         depth = self.D * math.sqrt(1 + face.p * face.p) + self.u(2)
-        res = hgeo.slab_between(hgeo.ccw(strip), [zt], [hgeo.Line(zt.a - depth, zt.b)], self.tol)
+        res = hgeo.slab_between(hgeo.ccw(strip), [zt], [hgeo.Line(zt.a - depth, zt.b)], self.tol, lambda: self.kit.failed("fascia"))
         L = math.hypot(b[0] - a[0], b[1] - a[1])
         self.add(face, res, self.T["fascia_material"], "fascia", {"length": round(L / self.s, 4), "member": "1x Fascia"})
 
@@ -698,9 +680,9 @@ class Builder(object):
                 crv = geo.offset(ctx.curve, -(self.wd + self.wi), self.tol)
                 for r in G.Brep.CreatePlanarBreps(crv, self.tol) or []:
                     amp = G.AreaMassProperties.Compute(crv)
-                    self.parts.append(Part(geo.extrude_region(r, band.d_int, band.thickness, self.tol), band.material,
-                                           role="solid", extra={"area": round(amp.Area / (self.s * self.s), 2) if amp else 0},
-                                           layer_name=band.name))
+                    self.kit.put(Part(geo.extrude_region(r, band.d_int, band.thickness, self.tol), band.material,
+                                      role="solid", extra={"area": round(amp.Area / (self.s * self.s), 2) if amp else 0},
+                                      layer_name=band.name))
         if cj is not None:
             if ctx.lod == "schematic":
                 for f in self.faces:
@@ -728,8 +710,11 @@ class Builder(object):
         breps = self.section_or_region(face, sec, y0, y1, poly, rect,
                                        below=[hgeo.Line(band.d_ext, 0.0), under], above=[hgeo.Line(band.d_int, 0.0)])
         for b in breps:
+            if b is None:
+                self.kit.failed(role)
+                continue
             b.Transform(face.frame.xform)
-            self.parts.append(Part(b, band.material, role=role, layer_name=band.name))
+            self.kit.put(Part(b, band.material, role=role, layer_name=band.name))
 
     def _ceiling_joists(self, face, band):
         ctx = self.ctx
@@ -768,28 +753,21 @@ class Builder(object):
                     continue
                 extra = {"length": round((xe - xs) / self.s, 4), "member": member}
                 if metal:
-                    plane = G.Plane(G.Point3d(xs, 0, z0 + 0.5 * D), G.Vector3d(0, 1, 0), G.Vector3d(0, 0, 1))
-                    brep = geo.extrude_profile(loops[0], plane, xe - xs)
-                    geoms = hgeo.keep_below(brep, G.Point3d(0, 0, zt.a), G.Vector3d(-zt.b, 0, 1), self.tol)
-                    key = (round(xs / self.s, 4), round(xe / self.s, 4), round(z0 / self.s, 4), round(zt.a / self.s, 4),
-                           round(zt.b, 6), name)
-                    bname = "MC Roof Ceiling Joist {} #{}".format(name.replace('"', "in"), hgeo.tag(key))
-                    cache = ctx.__dict__.setdefault("_mc_roof_blocks", {})
-                    if bname not in cache:
-                        cache[bname] = ctx.block(bname, geoms, material)
-                    self.parts.append(Part(material=material, role="ceiling_joist", block=cache[bname],
-                                           xform=face.frame.placed(yc), extra=extra, layer_name=band.name))
+                    def member_at(run=xe - xs, top=zt(xs) - z0):
+                        plane = G.Plane(G.Point3d(0, 0, 0.5 * D), G.Vector3d(0, 1, 0), G.Vector3d(0, 0, 1))
+                        brep = geo.extrude_profile(loops[0], plane, run)
+                        return hgeo.keep_below(brep, G.Point3d(0, 0, top), G.Vector3d(-zt.b, 0, 1), self.tol)
+                    bname = "MC Roof Ceiling Joist {} #{}".format(name.replace('"', "in"), pieces.tag(
+                        (xe - xs) / self.s, (zt(xs) - z0) / self.s, zt.b * 100, name))
+                    self.kit.add(bname, member_at, face.frame.xform, (xs, yc, z0), material, "ceiling_joist", extra, band.name)
                     continue
                 sec = [(xs, z0), (xe, z0), (xe, z0 + D), (xs, z0 + D)]
                 sec = hgeo.clip_halfplane(sec, lambda q: zt(q[0]) - q[1])
                 if len(sec) < 3:
                     continue
                 rel = [(x - xs, z - z0) for x, z in sec]
-                idx = self.block("Ceiling Joist", rel, 0.0, bw, material)
-                if idx is not None:
-                    xf = face.frame.placed(yc - 0.5 * bw, xs) * G.Transform.Translation(0, 0, z0)
-                    self.parts.append(Part(material=material, role="ceiling_joist", block=idx, xform=xf, extra=extra,
-                                           layer_name=band.name))
+                self.add_block(face, "Ceiling Joist", rel, 0.0, bw, material, "ceiling_joist", extra,
+                               dy=yc - 0.5 * bw, dx=xs, dz=z0, layer=band.name)
         fill = o.get("cavity_fill")
         if fill and ctx.lod == "detail":
             depth = min(self.u(o.get("fill_depth") or 1e6), D)
@@ -807,11 +785,8 @@ class Builder(object):
                     y0, y1 = ya + 0.5 * bw, yb - 0.5 * bw
                     rel = [(x - x0, z - z0) for x, z in sec]
                     area = (x1 - x0) * (y1 - y0) / (self.s * self.s)
-                    idx = self.block("Ceiling Fill", rel, 0.0, y1 - y0, fill)
-                    if idx is not None:
-                        xf = face.frame.placed(y0, x0) * G.Transform.Translation(0, 0, z0)
-                        self.parts.append(Part(material=fill, role="insulation", block=idx, xform=xf,
-                                               extra={"area": round(area, 2)}, layer_name=band.name))
+                    self.add_block(face, "Ceiling Fill", rel, y0, y1, fill, "insulation", {"area": round(area, 2)},
+                                   dx=x0, dz=z0, group="ceiling fill", layer=band.name)
 
     # -- run ----------------------------------------------------------------------------------------------
     def run(self):
@@ -839,6 +814,7 @@ class Builder(object):
                 self.edge_nailers(f)
             self.ridge_cap()
         self.ceiling()
-        for p in self.parts:
+        parts = self.kit.parts()
+        for p in parts:
             p.layer_name = p.layer_name or self.rb.name
-        return self.parts
+        return parts
