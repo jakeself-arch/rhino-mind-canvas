@@ -8,6 +8,7 @@ to a wall it does to its path. They are just not drawn: a display conduit skips 
     hide(doc, ids)               new ones, right away (engine.build)
     refresh(doc)                 look again at the whole model (a model opened, undo)
     is_hidden(id)
+    skip(go, but)                a command that asks for a curve doesn't take one nobody can see
 """
 
 import sys
@@ -51,6 +52,13 @@ def is_on():
 def is_hidden(i):
     st = _state()
     return bool(st["on"] and not st["failed"] and str(i) in st["ids"])
+
+
+def skip(go, but=None):
+    """Keep the unseen lines out of a GetObject that asks for curves (but: this kind may be picked, to change its type)."""
+    def ok(o, geom, ci):
+        return not is_hidden(o.Id) or meta.get(o, meta.TYPE, "wall") == but
+    go.SetCustomGeometryFilter(Rhino.Input.Custom.GetObjectGeometryFilter(ok))
 
 
 def _make():

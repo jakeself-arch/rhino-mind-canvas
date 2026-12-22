@@ -12,7 +12,7 @@ skips each step). Risers come from the floor height, treads are fitted to the cu
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import engine, library, meta, pathlines, units
 from ..kinds import stair as stairkind
 from . import chain, ui
 
@@ -116,6 +116,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go)
     go.EnablePreSelect(True, True)
     curves = []
     while True:

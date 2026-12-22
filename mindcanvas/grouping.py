@@ -78,6 +78,12 @@ def own_parts(doc, driver_id):
     return [o for o in meta.parts_of(doc, driver_id) if not o.Attributes.GetUserString(OPENING_TEXT)]
 
 
+def left_of(doc, i):
+    """The own parts of an assembly whose line may be gone."""
+    own = [o for o in doc.Objects.FindByUserString(OPENING_TEXT, str(i), True) or [] if not o.IsDeleted]
+    return own or own_parts(doc, i)
+
+
 def records(doc, host_id):
     """[[type, params], ...]: the windows and doors of a wall, as a copy of it needs them."""
     out = []

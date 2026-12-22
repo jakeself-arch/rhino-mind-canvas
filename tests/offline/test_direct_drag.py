@@ -156,6 +156,33 @@ ys = L.ends(c)[1][1]
 assert near(ys, 13, 0.1) and L.ends(c)[2] == (60, ys) and L.params(o)["station"] == 180 + (ys - 10) * 12
 L.undo()
 
+# -- the dots are drawn, the hot one bigger ----------------------------------------------------------------------------------------------------------
+class Display(object):
+    IsPrinting = IsInViewCapture = False
+    DpiScale = 1.0
+
+    def __init__(self):
+        self.points = []
+
+    def DrawPoint(self, p, style, size, color):
+        self.points.append((round(p.X, 2), round(p.Y, 2), size))
+
+    def __getattr__(self, name):
+        return lambda *a: None
+
+
+x, y = dot(p, 0)
+st = overlay.state()
+st["shapes"][0].handles = []                # their buttons are pictures
+d = Display()
+overlay._draw(ld.types.SimpleNamespace(Display=d, Viewport=top))
+assert (round(x, 2), round(y, 2), 5) in d.points and len(d.points) == 4, d.points
+overlay.on_move(L._mouse(top, (x, y)))
+assert st["hot"] is not None and st["hot"].k == 0
+d = Display()
+overlay._draw(ld.types.SimpleNamespace(Display=d, Viewport=top))
+assert (round(x, 2), round(y, 2), 7) in d.points
+
 # -- a rebuild that fails leaves everything as it was -------------------------------------------------------------------------------------------------
 parts = sorted(str(q.Id) for q in L.parts(p))
 top.on = own(p)[0]

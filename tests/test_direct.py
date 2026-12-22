@@ -24,6 +24,7 @@ from mindcanvas import docutil, engine, grouping, library, live, meta, props, se
 
 G = Rhino.Geometry
 LOG = os.path.join(ROOT, "direct_test.log")
+CURTAIN = "CW - Captured, Aluminum 2-1/2 x 6"
 WOOD, PART = "Ext - 2x6 Wood, Fiber Cement", "Int - 2x4 Wood Partition"
 problems = []
 
@@ -206,7 +207,172 @@ def openings(m):
           "a model from an older version is regrouped ({:.0f} ms)".format(1000 * (time.time() - t)))
 
 
-PARTS = [("Windows and doors", openings)]
+# -- walls --------------------------------------------------------------------------------------------------------------------
+def orange(view):
+    """Pixels in the color of the layer the walls' lines are on."""
+    b = view.CaptureToBitmap(System.Drawing.Size(300, 200))
+    n = 0
+    for x in range(0, 300):
+        for y in range(0, 200):
+            c = b.GetPixel(x, y)
+            n += c.R > 200 and 60 < c.G < 170 and c.B < 90
+    b.Dispose()
+    return n
+
+
+def frames(view, n=10):
+    t = time.time()
+    for _ in range(n):
+        view.Redraw()
+    return 1000.0 * (time.time() - t) / n
+
+
+def ends(m, w):
+    c = m.get(w).Geometry
+    return [round(v / m.f, 2) for p in (c.PointAtStart, c.PointAtEnd) for v in (p.X, p.Y)]
+
+
+def rhino(m, text):
+    """One of Rhino's own commands on the selection, then live mode."""
+    ok = Rhino.RhinoApp.RunScript(text, False)
+    m.idle()
+    return ok
+
+
+def near(a, b, tol=0.02):
+    return len(a) == len(b) and all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def walls(m):
+    from mindcanvas import pathlines
+    from mindcanvas.viewport import overlay
+    doc, f = m.doc, m.f
+    drivers = lambda: set(str(d.Id) for d in meta.all_drivers(doc, "wall"))
+    own = lambda w: grouping.own_parts(doc, w)
+    s, e = m.wall((20, 0), (0, 0)), m.wall((20, 12), (20, 0))
+    n, w = m.wall((0, 12), (20, 12)), m.wall((0, 0), (0, 12))
+    p = m.wall((8, 0), (8, 12), style=PART)
+    win = m.opening(n, 60)
+    door = m.opening(n, 180, "Door - Wood Flush", height=84, sill=0)
+    box = G.BoundingBox(G.Point3d(-4 * f, -4 * f, -1 * f), G.Point3d(26 * f, 18 * f, 10 * f))
+    top = show(doc, "Top", box)
+    if top is None:
+        check(False, "a Top view to test in")
+        return
+
+    # nobody sees the lines
+    pathlines.disable()
+    top.Redraw()
+    seen, t0 = orange(top), frames(top)
+    pathlines.enable(doc)
+    top.Redraw()
+    left, t1 = orange(top), frames(top)
+    check(not pathlines._state()["failed"], "the lines can be left out of the picture")
+    check(seen > 20 and left < seen / 10.0, "and they are ({} orange dots before, {} after)".format(seen, left))
+    say("     a picture takes {:.1f} ms with the lines hidden, {:.1f} ms with them".format(t1, t0))
+
+    # a click takes the wall with its line
+    got = m.click(own(p)[0])
+    check(set(str(o.Id) for o in got) == set(str(o.Id) for o in own(p)) | set([str(p)]), "a click on a wall takes all of it, its line too")
+    check([str(d.Id) for d in props.selected(doc)] == [str(p)], "the panel sees the wall")
+
+    # Rhino's own commands
+    m.click(own(p)[0])
+    t = time.time()
+    if not rhino(m, "_-Move _Vertical=_No 0,0,0 {:.6f},0,0".format(2 * f)) or near(ends(m, p), [8, 0, 8, 12]):
+        say("     Move can't be scripted here; moved without the command")
+        m.move(2)
+    check(near(ends(m, p), [10, 0, 10, 12]) and own(p), "Move: the wall is where it was moved to ({:.2f} s)".format(time.time() - t))
+    check([str(d.Id) for d in props.selected(doc)] == [str(p)], "and it stays selected")
+
+    before = drivers()
+    m.click(own(n)[0])
+    rhino(m, "_-Copy _Vertical=_No 0,0,0 0,{:.6f},0 _Enter".format(20 * f))
+    new = drivers() - before
+    if check(len(new) == 1, "Copy makes one new wall ({})".format(len(new))):
+        c = System.Guid(list(new)[0])
+        ops = grouping.core.hosted(doc, c)
+        check(near(ends(m, c), [0, 32, 20, 32]) and len(own(c)) == len(own(n)), "with as many parts as the first ({} and {})".format(
+            len(own(c)), len(own(n))))
+        check(len(ops) == 2 and all(grouping.opening_parts(doc, o) for o in ops), "with its window and its door")
+        check(not [o for o in engine.orphan_parts(doc)], "nothing loose is left behind")
+
+    before = drivers()
+    m.click(own(n)[0])
+    rhino(m, "_-Mirror _Copy=_Yes {0:.6f},0,0 {0:.6f},{1:.6f},0".format(40 * f, f))
+    new = drivers() - before
+    if check(len(new) == 1, "Mirror makes one new wall ({})".format(len(new))):
+        c = m.get(System.Guid(list(new)[0]))
+        check(near(ends(m, c.Id), [80, 12, 60, 12]) and meta.params(c).get("flip") is True, "with its outside on the same side")
+
+    # the mouse
+    for name in ("Top", "Perspective"):
+        v = show(doc, name, box)
+        if v is None:
+            continue
+        mouse = Mouse(v)
+        z = 108 / 12.0 if name != "Top" else 0
+        P = lambda x, y: G.Point3d(x * f, y * f, z * f)
+        x0 = ends(m, p)[0]
+        d = overlay.driver_at(v, mouse.at(P(x0, 6)))
+        if not check(d is not None and d.Id == p, "{}: the partition is what the mouse is on".format(name)):
+            continue
+        doc.Objects.UnselectAll()
+        selection.touch()
+        t = time.time()
+        got, ms = mouse.drag(P(x0, 6), P(x0 - 2, 6))
+        check(got is not None and abs(ends(m, p)[0] - (x0 - 2)) < 0.4, "{}: dragging it moved it to {:.2f} from {:.2f} ({:.1f} ms a move, {:.2f} s in all)".format(
+            name, ends(m, p)[0], x0, ms, time.time() - t))
+        y0 = ends(m, n)[1]
+        got, ms = mouse.drag(P(14, y0), P(14, y0 + 2))
+        y1 = ends(m, n)[1]
+        check(abs(y1 - y0 - 2) < 0.4 and near(ends(m, e), [20, y1, 20, 0]) and near(ends(m, w), [0, 0, 0, y1]) and near(ends(m, p)[3:], [y1]),
+              "{}: an outside wall takes the walls joined to it along ({:.1f} ms a move)".format(name, ms))
+        check(abs(m.station(win) - 60) < 0.05 and m.parts(win), "{}: its window rides along".format(name))
+
+    # an end by its dot
+    v = show(doc, "Top", box)
+    mouse = Mouse(v)
+    lone = m.wall((4, -3), (12, -3), style=PART)
+    m.click(own(lone)[0])
+    overlay.refresh(doc)
+    dots = [q for sh in overlay.state()["shapes"] for q in sh.dots]
+    if check(len(dots) == 2, "a selected wall has a dot at each end"):
+        q = dots[1].point
+        mouse.drag(q, q + G.Vector3d(3 * f, 0.1 * f, 0))
+        check(near(ends(m, lone), [4, -3, 15, -3], 0.3), "dragging one makes the wall longer: {}".format(ends(m, lone)))
+
+    # an arc
+    a = doc.Objects.AddArc(G.Arc(G.Point3d(30 * f, 0, 0), G.Point3d(35 * f, 3 * f, 0), G.Point3d(40 * f, 0, 0)))
+    engine.create(doc, m.get(a), PART, {"height": 108}, m.lib)
+    m.click(own(a)[0])
+    overlay.refresh(doc)
+    dots = [q for sh in overlay.state()["shapes"] for q in sh.dots]
+    if check(len(dots) == 3, "a curved wall has three dots"):
+        v = show(doc, "Top", G.BoundingBox(G.Point3d(26 * f, -4 * f, 0), G.Point3d(44 * f, 10 * f, 0)))
+        q = dots[1].point
+        L0 = m.get(a).Geometry.GetLength()
+        Mouse(v).drag(q, q + G.Vector3d(0, 2 * f, 0))
+        check(m.get(a).Geometry.GetLength() > L0 + 0.5 * f and own(a), "its middle dot bends it")
+
+    # Delete
+    m.click(own(n)[0])
+    t = time.time()
+    m.delete()
+    check((m.get(n) is None or m.get(n).IsDeleted) and (m.get(win) is None or m.get(win).IsDeleted) and not engine.orphan_parts(doc),
+          "Delete takes the wall, its line, its window and its door ({:.2f} s)".format(time.time() - t))
+    check(str(n) not in meta.joined_ids(m.get(e)) and own(e), "the walls beside it close up")
+
+    # a curtain wall is one thing too
+    c = doc.Objects.AddCurve(G.LineCurve(G.Point3d(0, -20 * f, 0), G.Point3d(20 * f, -20 * f, 0)))
+    engine.create(doc, m.get(c), CURTAIN, {"height": 120, "lod": "schematic"}, m.lib)
+    got = m.click(own(c)[0])
+    check(str(c) in set(str(o.Id) for o in got) and pathlines.is_hidden(c), "a curtain wall has its line with it, unseen")
+    m.move(0, -2)
+    check(near(ends(m, c), [0, -22, 20, -22]) and own(c), "and moves as one")
+
+
+PARTS = [("Windows and doors", openings), ("Walls", walls)]
 
 
 def run(doc, log=None):

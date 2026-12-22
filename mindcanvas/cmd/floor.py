@@ -10,7 +10,7 @@ import math
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import engine, library, meta, pathlines, units
 from ..kinds import floor as floorkind
 from . import chain, ui
 from .wall import LOD_OPTIONS
@@ -84,6 +84,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go)
     go.GeometryAttributeFilter = RI.Custom.GeometryAttributeFilter.ClosedCurve
     go.EnablePreSelect(True, True)
     curves = []

@@ -314,6 +314,29 @@ L.delete()
 assert L.fresh(far) is None
 clean("deleted without its path")
 
+# -- SelCrv picks the lines nobody sees: what is done to them is not done to the walls
+def curves():
+    doc.Objects.UnselectAll()
+    for o in [L.fresh(a), L.fresh(b), L.fresh(win), sketch]:
+        doc.Objects.Select(o.Id)
+
+
+sketch = doc.Objects.add(ld.fd.curve((0, 70), (9, 70)))
+builds, n = dict(engine.BUILDS), len(L.windows())
+curves()
+L.delete()
+assert L.fresh(sketch) is None and L.fresh(a) is not None and L.fresh(win) is not None and engine.BUILDS == builds
+clean("SelCrv, Delete")
+assert L.undo() and L.fresh(sketch) is not None
+curves()
+L.move(3)
+assert L.ends(sketch) == [(3, 70), (12, 70)] and L.ends(a) == [(0, 0), (20, 0)] and L.ends(b)[0] == (7, 0) and engine.BUILDS == builds
+curves()
+k = len(L.walls())
+L.copy(3)
+assert len(L.walls()) == k and len(L.windows()) == n and engine.BUILDS == builds
+clean("SelCrv, Copy")
+
 # -- a model from an older version ------------------------------------------------------------------------------------------------------------------------
 for x in meta.all_drivers(doc):
     q = x.Attributes.Duplicate()

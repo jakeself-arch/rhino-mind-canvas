@@ -9,7 +9,7 @@ library/profiles/zz_user_profiles.json; family 'trim' lists it in MCTrim.
 import scriptcontext
 import Rhino
 
-from .. import capture, library
+from .. import capture, library, pathlines
 from . import ui
 
 RI = Rhino.Input
@@ -21,6 +21,7 @@ def get_curves(prompt, closed_only=False):
     go = RI.Custom.GetObject()
     go.SetCommandPrompt(prompt)
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go)
     if closed_only:
         go.GeometryAttributeFilter = RI.Custom.GeometryAttributeFilter.ClosedCurve
     go.SubObjectSelect = False

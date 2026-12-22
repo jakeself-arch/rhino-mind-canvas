@@ -18,7 +18,7 @@ import json
 import Rhino
 import System
 
-from . import docutil, engine, grouping, meta, selection, units, wallnet
+from . import docutil, engine, grouping, meta, pathlines, selection, units, wallnet
 from .openings import core
 
 G = Rhino.Geometry
@@ -40,8 +40,10 @@ class Step(object):
         self.xf, self.copy = xf, copy
         self.drivers, self.parts = set(), {}
 
-    def left_behind(self):
-        return [i for i in self.parts if i not in self.drivers]
+
+def left_behind(steps, st):
+    """Assemblies whose parts are in a step and whose line is in none."""
+    return [i for i in st.parts if not any(i in s.drivers for s in steps)]
 
 
 def note(e):
@@ -88,8 +90,8 @@ def _own(doc, i):
 def carry(doc, steps):
     """All of an assembly's parts moved and its line didn't: the line goes too. Returns {id: (geometry, attributes) before}."""
     out = {}
-    for st in steps:
-        for i in st.left_behind() if not st.copy else []:
+    for st, left in [(s, left_behind(steps, s)) for s in steps if not s.copy]:
+        for i in left:
             d, parts = _own(doc, i)
             if d is None or st.parts[i] < len(parts):
                 continue                        # a few parts only: the next rebuild puts them back
@@ -233,6 +235,7 @@ class Copies(object):
                 (self.lines if core.is_opening(o) else self.hosts).append((o, source or ""))
 
     def run(self):
+        self._strays()
         self._complete()
         if not self.hosts and not self.lines:
             return self
@@ -257,11 +260,19 @@ class Copies(object):
         return self
 
     # -- finding them ---------------------------------------------------------------------------------------------------
+    def _strays(self):
+        """Lines nobody sees that were copied without their wall (SelCrv, Copy): not a copy of the wall."""
+        for rows in (self.hosts, self.lines):
+            for o, s in list(rows):
+                if s and not self.parts.get(s) and pathlines.is_hidden(s):
+                    self.doc.Objects.Delete(o, True)
+                    rows.remove((o, s))
+
     def _complete(self):
         """All of a wall's parts were copied and its path was not (its layer is off or locked): the path is made here."""
         new = set(str(p.Id) for ps in self.parts.values() for p in ps)          # they still name the original
         for st in self.steps:
-            for i in st.left_behind():
+            for i in left_behind(self.steps, st):
                 d, parts = _own(self.doc, i)
                 if d is None or st.parts[i] < len([p for p in parts if str(p.Id) not in new]):
                     continue

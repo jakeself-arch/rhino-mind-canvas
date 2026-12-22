@@ -8,7 +8,7 @@ boundary edge the ridge or the eaves run parallel to), Flip (shed: high side), S
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import engine, library, meta, pathlines, units
 from ..kinds import roof as roofkind
 from . import chain, ui
 from .floor import SYSTEM_OPTIONS, pick_edge_angle, system_override
@@ -50,6 +50,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
+    pathlines.skip(go)
     go.GeometryAttributeFilter = RI.Custom.GeometryAttributeFilter.ClosedCurve
     go.EnablePreSelect(True, True)
     curves = []

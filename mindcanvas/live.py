@@ -50,7 +50,7 @@ def _undoing(doc):
 
 
 def _clear(state):
-    state.update(queue=[], parts=set(), before={}, added=[], steps=[], driven={})
+    state.update(queue=[], parts=set(), before={}, added=[], steps=[], lines={})
 
 
 def enable():
@@ -111,14 +111,10 @@ def _on_delete(state, e):
     elif meta.is_driver(o):
         # a Replace also fires Delete for the old object; Idle sorts it out
         state["queue"].append((sn, e.ObjectId))
-        host = o.Attributes.GetUserString("mc.host")
-        if host:                    # an opening: its host rebuilds without it
-            state["queue"].append((sn, System.Guid(host)))
-        elif o.Attributes.GetUserString("mc.mass"):
-            state["driven"][(sn, str(e.ObjectId))] = True
-        for pid in (o.Attributes.GetUserString(meta.JOINED) or "").split(","):
-            if pid:                 # walls / floors / roofs joined to it rebuild without it
-                state["queue"].append((sn, System.Guid(pid)))
+        text = o.Attributes.GetUserString
+        # what rebuilds without it: the host of a window, the walls / floors / roofs joined to a wall
+        near = [i for i in (text("mc.host") or "").split(",") + (text(meta.JOINED) or "").split(",") if i]
+        state["lines"][(sn, str(e.ObjectId))] = (o.RuntimeSerialNumber, near, bool(text("mc.mass") and not text("mc.host")))
     elif meta.is_part(o):
         # the user deleted the assembly (or a rebuild replaced its parts: Idle checks)
         did = o.Attributes.GetUserString(meta.DRIVER)
@@ -175,7 +171,7 @@ def follow(state):
             if doc is None:
                 continue
             job = Follow(doc, dict((k[1], v) for k, v in was["before"].items() if k[0] == sn))
-            job.driven = set(i for n, i in was["driven"] if n == sn)
+            job.lines = dict((i, v) for (n, i), v in was["lines"].items() if n == sn)
             job.steps = [s for n, s in was["steps"] if n == sn]
             job.ids = list(dict.fromkeys(i for n, i in was["queue"] if n == sn))
             job.gone = [i for n, i in sorted(was["parts"]) if n == sn and job.is_deleted(i)]
@@ -200,7 +196,8 @@ class Follow(object):
 
     def __init__(self, doc, before):
         self.doc, self.before = doc, before
-        self.ids, self.gone, self.added, self.steps, self.driven = [], [], [], [], set()
+        self.ids, self.gone, self.added, self.steps = [], [], [], []
+        self.lines = {}                     # deleted lines: id -> (serial number, ids of what is next to it, a solid drives it)
         self.seen = set()                   # ids that are up to date
         self.lost = set()                   # windows that found no room
         self.also = {}                      # wall id -> {id of a door changed with it: attributes before}
@@ -221,7 +218,8 @@ class Follow(object):
         return added if any(k == meta.DRIVER_KIND and moved.is_copy(self.doc, self.find(i), s) for i, k, s in added) else []
 
     def anything(self):
-        return bool(self.ids or self.gone or self.added or any(not s.copy and s.left_behind() for s in self.steps))
+        from . import moved
+        return bool(self.ids or self.gone or self.added or any(not s.copy and moved.left_behind(self.steps, s) for s in self.steps))
 
     def built(self, results):
         for r in results:
@@ -238,6 +236,7 @@ class Follow(object):
     def run(self):
         from . import dress, library, meta, moved, selection
         self.lib = library.get()
+        self.guard("A wall's line could not be put back", self.strays)
         carried = self.guard("A wall could not follow its parts", moved.carry, self.doc, self.steps) or {}
         for i, was in carried.items():
             self.before.setdefault(i, was)
@@ -275,6 +274,24 @@ class Follow(object):
         except Exception as ex:
             Rhino.RhinoApp.WriteLine("Mind Canvas: {}: {}".format(what, ex))
             return None
+
+    def strays(self):
+        """SelCrv and the like pick the lines nobody sees, without their walls. What happens to those next (Delete, Move) was not
+        meant for the walls: the line goes back and nothing else changes."""
+        from . import grouping, pathlines
+        stray = set(i for s in self.steps if not s.copy for i in s.drivers) - set(i for s in self.steps for i in s.parts)
+        for i in list(self.ids):
+            k = str(i)
+            o = self.find(i)
+            if o is None and k in self.lines:
+                if not (pathlines.is_hidden(k) and grouping.left_of(self.doc, k) and self.doc.Objects.Undelete(self.lines[k][0])):
+                    self.ids += [System.Guid(n) for n in self.lines[k][1] if System.Guid(n) not in self.ids]
+                    continue
+            elif o is not None and k in stray and k in self.before and pathlines.is_hidden(k):
+                self.doc.Objects.Replace(o.Id, self.before[k][0])
+            else:
+                continue
+            self.ids.remove(i)
 
     def settle(self):
         """Mirrored and scaled walls get the settings that go with it; so does a door turned around in its wall."""
@@ -352,7 +369,7 @@ class Follow(object):
             self.dress = True
             engine.delete_parts(self.doc, i)
             engine.delete_openings(self.doc, i)     # a deleted wall takes its openings along
-            if str(i) in self.driven:               # a wall made from a solid leaves the solid
+            if self.lines.get(str(i), (0, 0, False))[2]:        # a wall made from a solid leaves the solid
                 self.built(wallmasses.release(self.doc, i, keep=True))
             self.built(masses.release(self.doc, i)) # a deleted mass takes its openings / wall along
         elif meta.is_mass(o):

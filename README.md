@@ -205,19 +205,12 @@ Drawing guide: [docs/DRAWING.md](docs/DRAWING.md). Drawing sets: [docs/SHEETS.md
   "Wood Trim", "options": {"profile": "Trim - Base 3-1/2", "face": "interior", "z": "base"}}`.
 
 ## How walls work
-- The **curve is the wall**. It lives on the `MindCanvas::_Drivers` layer (orange, never prints).
-  Edit the curve (move points, move, rotate, scale) and the wall rebuilds. Delete the curve and
-  the wall goes with it.
-- **Delete the wall, keep the curve**: click a wall, floor, roof, curtain wall or stair (any of
-  its parts: they are one group) and press Delete. The assembly is gone and its curve stays as a
-  plain curve on the layer you drew it on (a curve from an assembly layer goes to the current
-  layer); it drives nothing, so you can reuse it. A wall's windows / doors go with it; a wall
-  made from a wall mass gives back the plain solid. Walls joined to it close up. Undo twice to get
-  it back (the first Undo makes the curve a wall again, the second brings back its parts). Needs
-  live update on (`MCSetup` / `MCLive`); deleting only a few parts (Ctrl+Shift picks) changes
-  nothing.
-- Wall parts are grouped. To change a wall, edit its curve or use `MCEdit`; editing parts directly
-  is overwritten on the next rebuild.
+- **The wall is the thing you edit**: click it, drag it, drag its ends and corners, or use Rhino's Move, Copy, Rotate, Mirror, Scale, gumball
+  and Delete on it. The line it was drawn on is kept in the model but not shown. See [docs/DIRECT.md](docs/DIRECT.md).
+- **Delete** a wall or curtain wall and it is gone, with its windows and doors; the walls joined to it close up. A wall made from a wall
+  mass gives back the plain solid. A floor, roof or stair leaves the curve it was drawn on, as a plain curve on the layer you drew it on.
+  `Ctrl+Z` once brings it back. Needs live update on (`MCSetup` / `MCLive`); deleting only a few parts (Ctrl+Shift picks) changes nothing.
+- Editing a wall's parts directly is overwritten on the next rebuild.
 - **Exterior side**: on an open curve the exterior is on the **left** of the drawing direction;
   on a closed curve it is outside. Use `Flip` to reverse.
 - **Location line**: where the curve sits in the stack — exterior face, interior face, center,

@@ -187,10 +187,19 @@ class Objects(fd.Objects):
         if o is None:
             return False
         n = Obj(o.Geometry, o.Attributes, o.Id)
-        n.IsDeleted = True
+        n.IsDeleted, n.Was = True, o.RuntimeSerialNumber
         self._put(o.Id, n)
         Rhino.RhinoDoc.DeleteRhinoObject(None, types.SimpleNamespace(TheObject=o, ObjectId=o.Id))
         return True
+
+    def Undelete(self, serial):
+        for i, o in self.d.items():
+            if o.IsDeleted and o.Was == serial:
+                n = Obj(o.Geometry, o.Attributes, o.Id)
+                self._put(i, n)
+                Rhino.RhinoDoc.UndeleteRhinoObject(None, types.SimpleNamespace(TheObject=n, ObjectId=n.Id))
+                return True
+        return False
 
     def Select(self, i, on=True):
         assert self.FindId(i) is not None, "selected an object that isn't there"

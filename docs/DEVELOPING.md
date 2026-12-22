@@ -126,8 +126,8 @@ after every host build `engine` moves each opening line to where the host put it
   wall is the wall's group. So a click takes one thing, and Move, Delete and the gumball carry the opening's line. `engine._bake` picks the
   group from the part's `opening` extra. `meta.parts_of(host)` still returns both, `grouping.own_parts(host)` leaves the openings out.
 - **Selecting** an assembly from code: `selection.select(doc, ids)`, never `doc.Objects.Select(driver)`: it takes what a click takes.
-- **Dragging** (`viewport/press.py`, `sliding.py`): `overlay` owns a click on an opening; `press.drag` returns a body with `move(ray, fine)` ->
-  `shapes.Drag`, `sliding.Track` (plain Python) says where it stops. A blocked drag has no changes.
+- **Dragging** (`viewport/press.py`, `sliding.py`): `overlay` owns a click on an opening; `press.drag` returns a body with
+  `move(ray, fine, reach)` -> `shapes.Drag`, `sliding.Track` (plain Python) says where it stops. A blocked drag has no changes.
 - An opening that can't be placed is in `BuildResult.skipped`, and in `lost` when it showed before: edits raise, live mode puts it back.
 - **Hosts** resolve openings while making their context: `ctx.openings = openings.resolve(ctx,
   driver_obj, place)` where `place(ctx, station, half_width) -> (plane, s)` is host specific
@@ -151,6 +151,28 @@ after every host build `engine` moves each opening line to where the host put it
 - Live mode (`live.Follow`): one user command is followed in one undo record; an edit that can't be built is put back from the
   Replace event's old object. Moving / deleting an opening rebuilds its host; deleting a host deletes its
   openings. Wrap engine-side edits of driver objects in `live.quiet()`.
+
+## Lines nobody sees (walls, curtain walls, windows and doors)
+How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its user text, so everything that reads drivers is unchanged.
+- `grouping.UNSEEN` kinds have their line in the group of their parts (`meta.write_built` after every build), so Rhino's own tools carry it.
+  `pathlines.py` stops drawing it: a `DisplayConduit` with `ObjectCulling` and an id filter. An empty filter would mean every object, so
+  then the conduit is off. A command that asks for curves calls `pathlines.skip(go)`.
+- **Following Rhino's tools** (`live.py`, `moved.py`): events only queue. `BeforeTransformObjects` gives a `moved.Step` (transform, copied or
+  not, which assemblies); on Idle `Follow.run` carries lines that stayed behind, settles mirrored and scaled walls, builds what moved
+  (several walls in one `build_many`) and turns copies into assemblies (`moved.Copies`).
+- **Copies**: every driver keeps its own id in `mc.self`. An added driver with another id in it is a copy. It is cleaned (locks, joints, mass
+  links), its windows are made from `mc.openings` (written at each build, so a paste into another model has them too), the copied parts
+  are deleted, and it is built.
+- **Lines on their own** (SelCrv, then Delete, Move or Copy): not meant for the walls, so `Follow.strays` puts them back.
+- **One undo** (`onestep.py`): live mode's record carries a custom undo event. When it is undone, the user's own record is undone on the
+  next Idle; redo goes the same way back. It ties only when exactly one record ended since the last Idle. `onestep.ON = False` turns it off.
+- **Dragging walls**: `pushing.py` (plain Python, inches) says where a wall, an end or a corner goes and answers a `runs.Move`;
+  `wallnet.apply` writes it, like a typed dimension. `Move.carried` = moved whole, `Move.pivot` = the point that moved, so windows keep
+  their distance to the other end. `viewport/press.py` turns the mouse into inches. `shapes.Dot` = a point that can be dragged.
+- **Groups are never deleted while working** (Undo must find them): `grouping.tidy` removes the empty ones when a model opens.
+- Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild.
+- Tests: `tests/offline/livedoc.py` is a Rhino that raises the events of Move, Copy, Delete, Undo; `test_direct_walls.py`,
+  `test_direct_drag.py`, `test_pushing.py` use it. In Rhino: `tests/test_direct.py`.
 
 ## Curtain walls
 Kind `curtain_wall` (`kinds/curtainwall.py`), code in `mindcanvas/curtainwall/`. It has no layer
@@ -300,16 +322,16 @@ params), never from generated parts, so build order never matters.
   (user text `mc.joined`) with `joined=False` (no further cascade); `BuildResult.partners` /
   `.joined`. `rebuild_all` / `build_many` build everything once, then the partners not built yet.
   Live mode: deleting a driver queues its `mc.joined` partners.
-- **Deleting an assembly, keeping its curve** (`live.py` + `engine.release`): a deleted PART
+- **Deleting** a wall, curtain wall, window or door deletes its line with it (one group), and `Follow.changed` clears up the rest.
+- **Deleting a floor, roof, stair or cabinets, keeping the curve** (`live.py` + `engine.release`): a deleted PART
   queues its `mc.driver` (`state["parts"]`); on Idle a driver that still exists but has no parts
   left was deleted by the user (a rebuild re-adds parts before Idle, a partial delete leaves some)
-  -> `engine.release`: openings deleted, the empty group removed, every `mc.*` user text stripped
+  -> `engine.release`: openings deleted, every `mc.*` user text stripped
   (`meta.strip`), the curve moved to `home_layer` (`mc.home` = the layer id `engine.create` /
   `masses.write` saw before moving it to `_Drivers` / `_Masses` (`meta.remember_home`), else the
   current layer, else Default; never a MindCanvas or `MC Assemblies` layer), joined partners
   rebuilt. A wall-mass wall: its driver is deleted and `wallmasses.release(..., keep=True)` strips
-  the mass instead of deleting it. One undo record "Mind Canvas: delete <kind>" (after the user's
-  Delete record). Test: `tests/test_delete.py`.
+  the mass instead of deleting it. Test: `tests/test_delete.py`.
 - **Testing without Rhino**: `python tests/offline/test_join_plan.py` (plan.py imports nothing from
   Rhino) and `python tests/offline/test_join_find.py` (find.py against a small
   fake of `Rhino.Geometry` (straight polylines) for quick logic checks; geometry needs Rhino

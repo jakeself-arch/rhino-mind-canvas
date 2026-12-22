@@ -1,4 +1,5 @@
 # Walls without a visible curve: the plan
+Built as planned; where the code is: `docs/DEVELOPING.md`, "Lines nobody sees".
 
 The wall is what you click, move, stretch, split, copy and delete. Its path (the line it was drawn on) stays in the model, because joins, zones,
 rooms and dimensions are measured from it, but it is never drawn and never has to be found or looked after.
@@ -21,6 +22,8 @@ rooms and dimensions are measured from it, but it is never drawn and never has t
 | Anything that tips a wall over | It goes back, and the command line says why. |
 | Delete, Cut | The wall, its windows and its path are gone. Its neighbors close up. |
 | Undo, Redo | One step. The rebuild after your command is undone and redone together with it. |
+
+The line a wall is made from is used up by it: delete the wall and the line is gone too. `Ctrl+Z` brings both back.
 
 If some of a wall's objects move without its path (the path's layer is locked or off), the path is moved after them. If only a few of its parts
 move, nothing happens and the next rebuild puts them back.

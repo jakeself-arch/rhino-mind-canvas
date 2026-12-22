@@ -1,4 +1,4 @@
-"""Deleting an assembly keeps its curve (live.py + engine.release).
+"""Deleting assemblies (live.py + engine.release): a wall or curtain wall is gone, line and all; a floor, roof or stair leaves its curve.
 
 Run inside Rhino (e.g. via the MCP run_python tool), in an EMPTY, unsaved document (it is cleared):
 
@@ -84,6 +84,11 @@ def _plain(doc, oid, layer, label):
     check(not meta.parts_of(doc, oid), label + ": no parts left")
 
 
+def _gone(doc, oid, label):
+    o = doc.Objects.FindId(oid)
+    check((o is None or o.IsDeleted) and not meta.parts_of(doc, oid), label + ": gone, with its line")
+
+
 def run(doc, lib=None):
     del FAILS[:]
     assert not doc.Path, "test_delete clears the document: run it in an empty, unsaved model"
@@ -103,11 +108,9 @@ def run(doc, lib=None):
                                G.Point3d(f(80), 0, 0), lib)
     check(doc.Groups.FindName(engine._group_name("wall", w)) is not None, "the wall's parts are one group")
     _delete_assembly(doc, w)
-    _plain(doc, w, sketch, "wall")
+    _gone(doc, w, "wall")
     o = doc.Objects.FindId(op.Id)
     check(o is None or o.IsDeleted, "the wall's window is deleted with it")
-    g = doc.Groups.FindName(engine._group_name("wall", w))
-    check(g is None or g.IsDeleted, "the wall's empty group is removed")
 
     # an L of two joined walls: the other one rebuilds without the deleted one
     a = engine.create(doc, _line(doc, sketch, 0, 300, 240, 300), WOOD, {"height": 108, "lod": "design"}, lib).driver_id
@@ -115,7 +118,7 @@ def run(doc, lib=None):
     check(str(b) in meta.joined_ids(doc.Objects.FindId(a)), "the L walls are joined")
     nb = len(meta.parts_of(doc, b))
     _delete_assembly(doc, a)
-    _plain(doc, a, sketch, "joined wall")
+    _gone(doc, a, "joined wall")
     bo = doc.Objects.FindId(b)
     check(meta.is_driver(bo) and str(a) not in meta.joined_ids(bo), "the other wall is no longer joined to it")
     check(len(meta.parts_of(doc, b)) > 0, "the other wall rebuilt ({} -> {} parts)".format(nb, len(meta.parts_of(doc, b))))
@@ -139,16 +142,16 @@ def run(doc, lib=None):
         d = engine.create(doc, crv, asm, prm, lib).driver_id
         check(len(meta.parts_of(doc, d)) > 0, label + " built")
         _delete_assembly(doc, d)
-        _plain(doc, d, sketch, label)
+        _gone(doc, d, label) if label == "curtain wall" else _plain(doc, d, sketch, label)
 
     # a curve that came from an assembly layer (laylink) goes to the current layer, not back there
     made = laylink.ensure_layers(doc, lib)
-    asm_layer = made[("wall", WOOD)]
-    crv = _line(doc, asm_layer, 0, 1100, 240, 1100)
-    laylink.convert(doc, crv, "wall", WOOD)
-    check(meta.is_driver(doc.Objects.FindId(crv.Id)), "a line on a wall layer became a wall")
+    asm_layer = made[("floor", FLOOR)]
+    crv = _rect(doc, asm_layer, 0, 1100, 240, 1240)
+    laylink.convert(doc, crv, "floor", FLOOR)
+    check(meta.is_driver(doc.Objects.FindId(crv.Id)), "a curve on a floor layer became a floor")
     _delete_assembly(doc, crv.Id)
-    _plain(doc, crv.Id, plan, "wall from an assembly layer")
+    _plain(doc, crv.Id, plan, "floor from an assembly layer")
 
     # a wall mass: the SOLID stays (plain), the wall made from it goes
     massing = _layer(doc, "Massing")
@@ -162,11 +165,16 @@ def run(doc, lib=None):
     check(o is None or o.IsDeleted, "the wall mass's wall curve is gone")
     _plain(doc, m.Id, massing, "wall mass solid")
 
-    # the driver curve itself deleted: everything goes (as before)
+    # the line itself deleted, which nobody can see to pick (SelCrv does): the wall stays
     d = engine.create(doc, _line(doc, sketch, 0, 1300, 240, 1300), WOOD, {"height": 108, "lod": "design"}, lib).driver_id
     doc.Objects.Delete(doc.Objects.FindId(d), True)
     _idle()
-    check(not meta.parts_of(doc, d), "deleting the curve still deletes the wall")
+    from mindcanvas import pathlines
+    if pathlines.is_hidden(d):
+        o = doc.Objects.FindId(d)
+        check(o is not None and not o.IsDeleted and meta.parts_of(doc, d), "a wall doesn't go with its unseen line")
+    else:
+        check(not meta.parts_of(doc, d), "deleting the curve deletes the wall")
 
     say("{} checks failed; {:.1f}s".format(len(FAILS), time.time() - t0))
     return not FAILS
