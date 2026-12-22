@@ -2,6 +2,10 @@ Snapping while you draw
 - Walls snap to the corners, ends and faces of other walls, and to the points you clicked before.
 - A dotted line shows when you are in line with one of them. It follows Rhino's Osnap, SmartTrack and Ortho.
 - Curtain walls, floors, roofs, stairs and cabinets do the same.
+Windows and doors on their own
+- Click a window or door and only that one is selected. Drag it along its wall.
+- An outline and the distances on both sides follow while you drag. It stops at walls and other openings. One undo puts it back.
+- Move, the gumball and Delete work on it too. Models you already have get this when you open them.
 
 Wall types by height
 - WZ puts several wall types in one wall by height, like a stone base under siding. Click the height or type it.
