@@ -784,7 +784,8 @@ class Panel(object):
             self._tool()
 
     def _tool(self):
-        self.title.Text, self.sub.Text = self.tool.title, self.tool.prompt
+        from . import toolcard
+        self.title.Text, self.sub.Text = self.tool.title, toolcard.prompt(self.tool)
         self._put(self.toolcard.control, "tool")
         for c in (self.more.control, self.dims.control):
             if c.Visible:

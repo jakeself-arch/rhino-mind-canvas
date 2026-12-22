@@ -19,6 +19,7 @@ def panel(card):
     for o in card.options:
         assert o.name.isalnum(), o.name
         assert o.label and "_" not in o.label, o.label
+        assert len(o.label) <= (34 if o.kind in ("action", "toggle") else 26), "too long for the panel: " + o.label
         assert o.kind == "action" or o.varies or o.kind == "list" or o.shown() is not None
         assert o.kind != "list" or len(o.labels) == len(o.values) > 0, o.name
         assert o.kind != "list" or o.current() is None or 0 <= o.current() < len(o.values), o.name

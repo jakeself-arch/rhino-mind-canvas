@@ -76,8 +76,7 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
         gp.AcceptNothing(True)
         gp.AcceptUndo(True)
         i_close = gp.AddOption("Close", label="Close the loop") if n >= 3 and not ring else -1
-        i_arc = gp.AddOption("Line" if arc else "Arc", label="Straight again" if arc else "Next one is an arc") if n else -1
-        i_undo = gp.AddOption("Undo", label="Drop the last point") if n else -1
+        i_arc = gp.AddOption("Line" if arc else "Arc", label="Straight again" if arc else "Arc next") if n else -1
         if settings is not None:
             settings.options(gp)
         if n:
@@ -99,7 +98,7 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
                 band.mids[n - 1], band.through = band.through, None
             band.points.append(p)
             arc = 0
-        elif res == RI.GetResult.Undo or res == RI.GetResult.Option and gp.OptionIndex() == i_undo:
+        elif res == RI.GetResult.Undo:
             if arc:
                 band.through, arc = None, 0
             elif n:

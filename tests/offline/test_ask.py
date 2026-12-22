@@ -227,7 +227,7 @@ assert match.run() == OK and meta.get(doc.Objects.FindId(a.Id), meta.ASSEMBLY) =
 # a drawing tool: the style is a list in the panel, the arc a button
 clear()
 ui.set_current_assembly("wall", W, doc)
-fi.script(("Style", P), (0, 0), "Arc", (5, 2), "Line", (10, 0), "Undo", (12, 0), "enter", "esc")
+fi.script(("Style", P), (0, 0), "Arc", (5, 2), "Line", (10, 0), "undo", (12, 0), "enter", "esc")
 assert drawwall.run() == OK
 w, = meta.all_drivers(doc, "wall")
 assert meta.get(w, meta.ASSEMBLY) == P and ui.current_assembly(lib, "wall", doc) == P

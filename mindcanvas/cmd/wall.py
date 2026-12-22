@@ -27,7 +27,7 @@ def _draw_polyline(doc, lib, name, params):
         n = len(band.points)
         gp.SetCommandPrompt("Start of the wall" if n == 0 else "Next point (Enter to finish)")
         gp.AcceptNothing(n >= 2)
-        i_undo = gp.AddOption("Undo", label="Drop the last point") if n else -1
+        gp.AcceptUndo(n > 0)
         i_close = gp.AddOption("Close") if n >= 2 else -1
         opt_flip = RI.Custom.OptionToggle(bool(params.get("flip")), "No", "Yes")
         ui.add_option_toggle(gp, "Flip", opt_flip)
@@ -37,11 +37,12 @@ def _draw_polyline(doc, lib, name, params):
             gp.SetBasePoint(band.points[-1], True)
         snap.attach(gp, band, band.points)
         res = gp.Get()
+        if res == RI.GetResult.Undo and n:
+            band.points.pop()
+            continue
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
-            if oi == i_undo and band.points:
-                band.points.pop()
-            elif oi == i_close:
+            if oi == i_close:
                 closed = True
                 break
             elif oi == i_ref:

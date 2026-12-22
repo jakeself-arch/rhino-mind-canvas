@@ -202,7 +202,7 @@ def run():
         if floor not in styles:
             styles.append(floor)
         i_floor = ui.add_option_style(go, lib, "floor", floor, "FloorTruss", label="Floor between the stories", names=styles)
-        i_grade = ui.add_option_text(go, "Grade", spec.show(s.levels[0]["z"] - s.levels[1]["z"]), check=_height, label="Ground, from the first floor")
+        i_grade = ui.add_option_text(go, "Grade", spec.show(s.levels[0]["z"] - s.levels[1]["z"]), check=_height, label="Ground level", tip="The first floor is at 0, so ground below it is a minus")
         i_sheets = ui.add_option_toggle(go, "Sheets", RI.Custom.OptionToggle(bool(choices.get("sheets", usual_sheets)), "No", "Yes"),
                                         label="Make the sheets too") if has_sheets else -1
         i_keep = go.AddOption("KeepHeights", label="Use these from now on")

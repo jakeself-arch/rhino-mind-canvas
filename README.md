@@ -89,9 +89,12 @@ section drawings.
   an `MCRoof` on top.
 
 ## Commands
+`CL` lists every command in the panel. The options named here are settings in the panel while a command runs: [docs/COMMANDS.md](docs/COMMANDS.md).
+
 | Command | What it does |
 |---|---|
 | `MCPanel` | The Mind Canvas panel: a floating window with every tool (build buttons, edit the selection, draw the view, entourage, library) |
+| `MCCommands` | The list of every command with its key and what it does; a click starts it |
 | `MCUI` | The toolbar, panel, dimensions, handles and right-click menu on or off |
 | `MCDrawWall`, `MCDrawCurtain` | Draw walls / curtain walls with the active style, one after the other, until Esc. Options: Style, Height, Location or Spacing, Flip, Arc, Close, Undo. With curves selected: turn them into walls |
 | `MCDrawFloor`, `MCDrawRoof` | Click inside a room or building, or pick corners. Options: Style, Area (floors), Corners, SelectCurves |

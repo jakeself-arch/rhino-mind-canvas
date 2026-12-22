@@ -7,19 +7,28 @@ for a step. A value that can't be used keeps its text and says why; the command 
 
 The controls are made once for a command and only get new values while it runs."""
 
+import re
+
 import Eto.Forms as forms
 
 from .. import ask, launch, styles, theme
 from . import kit
 
 MAX_STYLES = 4
+CHAR_W, INNER_W = 6.2, 250      # about a letter of a name; what fits beside each other
+PAIR_CHARS = 16                 # a button this long still fits beside another one
 SEGMENT_CHARS = 30              # more letters than this don't fit side by side
-_card = {"shown": 0}
 
 
 def to_rhino():
     """What is typed next belongs to the view again."""
     launch.focus()
+
+
+def prompt(card):
+    """The prompt as the panel says it: the style in brackets and the Enter hint are for the command line, as the panel
+    has the style list and a button for Enter."""
+    return re.sub(r" (\[[^\]]*\]|\(Enter (when done|to finish)\))", "", card.prompt)
 
 
 class Rows(kit.Drawn):
@@ -64,6 +73,13 @@ class Rows(kit.Drawn):
             i = (self.now if self.now is not None else -1) + step
             if 0 <= i < len(self.labels):
                 self.fn(i)
+
+
+def named(name, control, width):
+    """A setting's name beside its control, or above it when both don't fit in the panel."""
+    if len(name) * CHAR_W + 8 + width <= INNER_W:
+        return kit.named(name, control)
+    return kit.stack(kit.label(name), control, spacing=3)
 
 
 # -- one control for each kind of setting -------------------------------------------------------------------------
@@ -115,7 +131,7 @@ class ChoiceItem(Item):
     def __init__(self, o):
         super(ChoiceItem, self).__init__(o)
         self.ctl = kit.Choice(list(enumerate(o.labels)), o.current(), self.use, kit.FIELD + 30)
-        self.control = kit.named(o.label, self.ctl.control)
+        self.control = named(o.label, self.ctl.control, kit.FIELD + 30)
 
     def load(self, o):
         self.o = o
@@ -138,10 +154,11 @@ class BoxItem(Item):
 
     def __init__(self, o):
         super(BoxItem, self).__init__(o)
-        text = o.kind == "text"
-        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=kit.FIELD + 30 if text else None, align="left" if text else "right")
+        text = o.kind == "text" and o.check_text is None        # a text with a check holds sizes: it lines up like the numbers
+        w = kit.FIELD + (30 if o.kind == "text" else 0)
+        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=w, align="left" if text else "right")
         self.ctl.on_enter = to_rhino
-        self.control = kit.stack(kit.named(o.label, self.ctl.control), self.ctl.note, spacing=2)
+        self.control = kit.stack(named(o.label, self.ctl.control, w), self.ctl.note, spacing=2)
 
     def write(self, t):
         ask.typed(self.o.name, t)
@@ -172,7 +189,7 @@ class StyleItem(Item):
             self.control = kit.stack(kit.label(o.label, "section", "color.text.muted"), *([r.control for r in self.rows] +
                                      [kit.named("All styles", self.all.control)]), spacing=5)
         else:
-            self.control = kit.named(o.label, self.all.control)
+            self.control = named(o.label, self.all.control, kit.FIELD + 90)
 
     def load(self, o):
         self.o = o
@@ -283,8 +300,10 @@ class ToolCard(object):
             parts.append(it.control)
         if acts and parts:
             parts.append(kit.divider())
-        for i in range(0, len(acts), 2):
-            parts.append(kit.row(*[(kit.Button(o.label, (lambda n=o.name: self.press(n)), tip=o.tip).control, True) for o in acts[i:i + 2]]))
+        while acts:                             # two side by side when both words are short
+            n = 2 if len(acts) > 1 and max(len(o.label) for o in acts[:2]) <= PAIR_CHARS else 1
+            parts.append(kit.row(*[(kit.Button(o.label, (lambda n=o.name: self.press(n)), tip=o.tip).control, True) for o in acts[:n]]))
+            del acts[:n]
         if parts:
             parts.append(kit.divider())
         parts.append(kit.row(*([(self.undo.control, True)] if card.undo else []) + [(self.end.control, True)]))

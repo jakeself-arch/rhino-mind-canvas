@@ -87,8 +87,8 @@ def run():
             i_m = ui.add_option_list(go, "Material", shown, shown.index(now["material"]), labels=shown)
         i_as = ui.add_option_text(go, "SaveAs", "", label="Save as a new style")
         acts = dict((go.AddOption(k, label=s), k) for k, s in (
-            ("Replace", "Another layer here"), ("Insert", "New layer before it"), ("Append", "New layer inside"), ("Remove", "Remove it"),
-            ("ToExterior", "Move it out"), ("ToInterior", "Move it in"), ("Mirror", "Turn the stack"), ("Reset", "Back to the style")))
+            ("Replace", "Swap it"), ("Insert", "Add outside it"), ("Append", "Add at the end"), ("Remove", "Remove it"),
+            ("ToExterior", "Move it out"), ("ToInterior", "Move it in"), ("Mirror", "Turn around"), ("Reset", "Reset to style")))
         res = go.Get()
         if res == RI.GetResult.Undo:
             apply(*undo.pop())

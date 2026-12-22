@@ -214,7 +214,7 @@ def ok(result="ok", at=None):
 
 # -- MCCabinet: options, a straight run, a corner, a run that cannot be built, Enter ------------------------------
 SCRIPT += [("option", "Run", "Base"), ("option", "Widest", 30 / 12.0), ("point", 0, 0), ("point", 144, 0), "enter",
-           ("option", "Run", "Kitchen"), ("point", 0, 400), ("point", 100, 400), ("option", "Undo", None), ("point", 160, 400),
+           ("option", "Run", "Kitchen"), ("point", 0, 400), ("point", 100, 400), "undo", ("point", 160, 400),
            ("point", 160, 280), "enter", ("point", 0, 900), ("point", 2, 900), "enter", "enter"]
 ok(at=cabinet.run())
 runs = edit.runs(doc)

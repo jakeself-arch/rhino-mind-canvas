@@ -20,7 +20,7 @@ def run():
     go.EnterText("Make the layers")
     while True:
         go.ClearCommandOptions()
-        ui.add_option_toggle(go, "Watch", opt, label="Turn what I draw on them into walls and floors")
+        ui.add_option_toggle(go, "Watch", opt, label="Build from what I draw on them")
         res = go.Get()
         if res == RI.GetResult.Option:
             continue

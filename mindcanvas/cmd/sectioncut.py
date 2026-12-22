@@ -43,7 +43,7 @@ def run():
         ui.add_option_toggle(go, "Perspective", o_persp)
         ui.add_option_toggle(go, "Plan", o_plan, label="Cut level, as a plan")
         ui.add_option_double(go, "DepthInches", o_depth, label="Shows this far behind")
-        ui.add_option_double(go, "CutHeightInches", o_cut, label="Plan cut at (0 = where I click)")
+        ui.add_option_double(go, "CutHeightInches", o_cut, label="Cut height (0 = click)")
         res = go.Get()
         if res == RI.GetResult.Option:
             if go.OptionIndex() == i_scale:

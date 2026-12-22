@@ -133,17 +133,18 @@ def draw(doc, lib, s, walls):
                             ("Next point" if n == 1 else "Next corner (Enter builds the run)"))
         gp.AcceptNothing(n != 1)
         read = s.add_options(gp)
-        i_undo = gp.AddOption("Undo", label="Drop the last point") if n else -1
+        gp.AcceptUndo(n > 0)
         i_sel = gp.AddOption("Select", label="From lines") if n == 0 else -1
         if n:
             gp.SetBasePoint(points[-1], True)
         snap.attach(gp, ghost, points)
         res = gp.Get()
+        if res == RI.GetResult.Undo and n:
+            points.pop()
+            continue
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
-            if oi == i_undo:
-                points.pop()
-            elif oi == i_sel:
+            if oi == i_sel:
                 return "select"
             else:
                 read(oi)

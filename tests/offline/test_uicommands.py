@@ -40,4 +40,8 @@ u.register_tool(u.Command("Cabinet", "CB", "MCCabinet", "Lay out cabinets.", ico
 u.register_tool(u.Command("Cabinet", "CB", "MCCabinet", "Lay out cabinets along a wall.", icon="cabinet", tool=True, kinds=("cabinet",)))
 assert len(u.TOOLBAR) == n + 1 and [c.command for c in u.TOOLBAR].index("MCCabinet") < [c.command for c in u.TOOLBAR].index("MCWallMass")
 assert "Cabinet" in [i.text for i in u.menu_for("cabinet")] and first("cb") == "MCCabinet"
+with open(os.path.join(ROOT, "docs", "COMMANDS.md"), encoding="utf-8") as f:
+    told = f.read()
+missing = [n for n in sorted(scripts) if not re.search(n + r"\b", told)]
+assert not missing, "docs/COMMANDS.md says nothing about {}".format(missing)
 print("test_uicommands: OK")
