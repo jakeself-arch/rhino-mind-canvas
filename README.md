@@ -22,6 +22,7 @@ section drawings.
 - **Toolbar** at the bottom of the active view. Click a tool or type its key and Enter: `V` select, `W` wall, `CW` curtain wall,
   `OP` opening, `FL` floor, `RF` roof, `WM` wall mass, `DI` dimension. A tool stays on until Esc. Enter finishes a wall and the next click
   starts another one; Undo or Ctrl+Z drops the last point, then the last wall. Esc keeps the wall you were drawing.
+  Clicks snap to other walls and to your own points, and line up with them: [docs/SNAPPING.md](docs/SNAPPING.md).
 - **Floors and roofs**: click inside a room (or `Area=Building`), or click outside the walls and pick corners.
 - **Properties panel** (`I`): follows the selection. Pick a style, type a length or height, change any setting. One change is one
   undo step, and when it can't be built nothing changes and the panel says why.

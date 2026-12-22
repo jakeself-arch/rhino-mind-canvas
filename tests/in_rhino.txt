@@ -6,4 +6,5 @@ tests/test_light_brick.py
 tests/test_house.py
 tests/test_zones.py
 tests/test_direct.py
+tests/test_snapping.py
 tests/test_sheets.py
