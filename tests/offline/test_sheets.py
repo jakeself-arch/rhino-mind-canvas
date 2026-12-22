@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import sheet_doc as sd  # noqa: E402
 import sheet_house as sh  # noqa: E402
-from mindcanvas import meta  # noqa: E402
+from mindcanvas import meta, units  # noqa: E402
 from mindcanvas.sheets import (board, check, diff, edit, glyphs, kinds, layouts, levels, links, marks, numbering, placing, refresh,  # noqa: E402
                                setup, snapshot, store, symbols, tables, views, watch)
 from mindcanvas.sheets.model import Drawing  # noqa: E402
@@ -388,6 +388,60 @@ def test_undo_of_names_and_pages():
     assert v.PageName == "A-201 Elevations"
     H.doc.undo_events[-1][1](None, E)
     assert v.PageName == "A-207 Elevations"
+
+
+def test_elevation_tags():
+    """Triangles: solid black outside, black lines inside; the words level; tags of the first look are redrawn in place."""
+    import math
+    H = made()
+    x = Drawing(kind="interior", title="Kitchen", depth=11.0, source={"type": "line", "v": [0.0, 9.0]})
+    x.ends = ((2, 5, 0), (10, 9, 0))                                   # not square to the house
+    setup.add(H.doc, x)
+    plan = lambda: next(e for e in book(H).entries.values() if e.d.kind == "plan")
+    b, e = book(H), plan()
+    k = e.d.scale * units.inch_scale(H.doc)
+    kinds_ = dict((i, y.d.kind) for i, y in b.entries.items())
+    n = dict.fromkeys(("interior", "elevation"), 0)
+    for o in e.symbols:
+        key = store.text(o, store.KEY).split("|")
+        kind = kinds_.get(key[1])
+        if key[0] != "call" or kind not in n or key[-1] != "to":
+            continue
+        n[kind] += 1
+        inside = kind == "interior"
+        assert o.InstanceDefinition.Name == ("MC Interior Elevation" if inside else "MC Exterior Elevation")
+        g = glyphs.SYMBOLS[o.InstanceDefinition.Name]
+        assert [c for _, c in g.fills] == ["white" if inside else "black"]
+        words = next(q for q in e.symbols if store.text(q, store.KEY) == "|".join(key[:-1]))
+        assert words.InstanceDefinition.Name == "MC Elevation Tag" and abs(words.InstanceXform[0, 1]) < 1e-9 and words.InstanceXform[0, 0] > 0
+        tip, base = sd.Point3d(0, glyphs.ELEV_H, 0), sd.Point3d(0, 0, 0)
+        tip.Transform(o.InstanceXform), base.Transform(o.InstanceXform)
+        z = b.entries[key[1]].d.z                                    # it points where the drawing looks, away from its words
+        way = ((tip.X - base.X) / k / glyphs.ELEV_H, (tip.Y - base.Y) / k / glyphs.ELEV_H)
+        assert math.hypot(way[0] + z[0], way[1] + z[1]) < 1e-3, (way, z)
+        w = words.InsertionPoint
+        d = ((base.X - w.X) / k, (base.Y - w.Y) / k)
+        assert abs(d[0] * way[1] - d[1] * way[0]) < 1e-3 and 0.15 < d[0] * way[0] + d[1] * way[1] < 0.3, d
+    assert n == {"interior": 1, "elevation": 4}, n
+    # a set from before: circles with arrows, one of them moved by hand
+    at = {}
+    for o in list(e.symbols):
+        new = o.InstanceDefinition.Name if isinstance(o, sd.InstanceObject) else ""
+        if new in symbols.FORMER:
+            o.InstanceDefinition = H.doc.InstanceDefinitions[symbols.block(H.doc, glyphs.SYMBOLS[symbols.FORMER[new][0]])]
+            if new == "MC Elevation Tag":
+                at[store.text(o, store.KEY)] = o
+    key, o = sorted(at.items())[0]
+    H.doc.Objects.Transform(o.Id, sd.Transform.Translation(3 * k, 0, 0), True)
+    where = dict((i, H.doc.Objects.FindId(q.Id).InsertionPoint) for i, q in at.items())
+    refresh.run(H.doc)
+    now = dict((store.text(q, store.KEY), q) for q in plan().symbols)
+    assert len(now) == len(plan().symbols)
+    for i, p in where.items():
+        assert now[i].InstanceDefinition.Name == "MC Elevation Tag" and now[i].InsertionPoint.DistanceTo(p) < 1e-3 * k, i
+        assert now[i + "|to"].InstanceDefinition.Name in ("MC Interior Elevation", "MC Exterior Elevation")
+    refresh.run(H.doc)
+    assert dict((store.text(q, store.KEY), q.Id) for q in plan().symbols) == dict((i, q.Id) for i, q in now.items())
 
 
 def test_drawing_moves_to_another_sheet():

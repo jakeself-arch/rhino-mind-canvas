@@ -7,6 +7,8 @@ leaves your work where you put it.
 
 There are no automatic dimensions. Dimension the sheets yourself; dimensions you add stay.
 
+![A plan with both elevation tags, and the tags close up](sheets/elevation-tags.png)
+
 ![A plan sheet, drawn outside Rhino from a sample house](sheets/A-101.png)
 
 *Sample sheets here are drawn outside Rhino from a small test house of plain boxes, with stand-in linework. In Rhino
@@ -76,6 +78,9 @@ those where that changed. A window moved in the north wall redraws what sees tha
 - **Callouts** hold a link to the drawing, never a typed number. Rename a layout from "A-301 Sections" to
   "A-302 Sections", drag a drawing's detail to another sheet, or run `MCRenumber`: every callout, title, title block and
   the sheet index says the new number.
+- **Elevation tags** are slim triangles that point the way the elevation looks: solid black for exterior elevations, a
+  black outline for interior ones. The drawing's number over its sheet stands level behind the triangle. To draw them
+  your own way, change the blocks `MC Exterior Elevation`, `MC Interior Elevation` and `MC Elevation Tag` with BlockEdit.
 - **Details**: `AD`, `Detail`, then drag a rectangle over part of a drawing on a sheet. The part comes back larger on
   A-501, with a callout around where it came from.
 
@@ -159,7 +164,9 @@ About 20 minutes on the laptop:
 7. Press Undo once. The window's drawings go back in one step. Redo.
 8. On a plan sheet, move a tag and draw a line. Move a window in the model, `RS`. Your tag and line stay.
 9. Rename the layout `A-301 ...` to `A-305 ...`. The section marks on the plans say A-305 a moment later.
-10. Type `AD`, `Detail`, and drag a rectangle over a wall in a section on `A-301`. A new sheet `A-501` opens with the detail.
+10. On `A-101`, the four elevation tags are solid black triangles with the number and sheet beside them, level and readable.
+    Type `AD`, `Interior`, draw a line in a room: its tag is the same triangle in outline. Then type `AD`, `Detail`, and
+    drag a rectangle over a wall in a section on `A-301`. A new sheet `A-501` opens with the detail.
 11. Type `MK`, click a door tag, type `D1`. The tag and the door schedule both say D1.
 12. Type `PC` and step through what it finds with Enter and `Show`.
 13. New file, draw one wall, type `SH`, press Enter, then press Undo once. The layouts must be gone again.
@@ -181,7 +188,8 @@ About 20 minutes on the laptop:
 - Usual scales, and layers and line weights in general:
   [City of Novato](https://www.novato.gov/home/showpublisheddocument/37403/638567243794430000),
   [AEC CAD standard, The Church of Jesus Christ of Latter-day Saints](https://aec.churchofjesuschrist.org/docs/AEC%20CAD-STD%202009-v03.pdf).
-- Round door tags, six-sided window tags, callouts with the drawing over the sheet number:
+- Round door tags, six-sided window tags, callouts with the drawing over the sheet number (the triangular elevation tags
+  are your design):
   [VDCI, floor plan symbols](https://vdci.edu/learn/blueprint-reading/understanding-floor-plan-symbols-door-tags-window-symbols-keynote-call-outs-and-more).
 - Columns of the door and window schedules:
   [Architecture Courses, door and window schedule](https://architecturecourses.org/build/door-and-window-schedule).

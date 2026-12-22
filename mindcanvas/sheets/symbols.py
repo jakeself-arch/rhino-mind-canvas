@@ -18,6 +18,7 @@ D = Rhino.DocObjects
 AT = "mc.dwg.at"
 ITEM = "mc.dwg.item"                    # on a tag: the id of what it tags
 DASHED = "Dashed"
+FORMER = {"MC Elevation Tag": ("MC Callout",), "MC Interior Elevation": ("MC Callout Pointer",), "MC Exterior Elevation": ("MC Callout Pointer",)}
 
 
 # -- blocks --------------------------------------------------------------------------------------------------------
@@ -58,12 +59,14 @@ class Want(object):
     values    {attribute key: text}
     anchor    the paper point it goes with; options: places for it, best first
     rot       degrees
-    follow    key of the symbol it sits on"""
+    follow    key of the symbol it sits on, shift: at this distance from it
+    box       the space it takes with what follows it, when that is more than the glyph's"""
 
     def __init__(self, key, glyph=None, values=None, anchor=(0.0, 0.0), options=None, rot=0.0, follow=None, pts=None, layer="Callouts",
-                 dashed=False, item=None):
+                 dashed=False, item=None, shift=(0.0, 0.0), box=None):
         self.key, self.glyph, self.values, self.anchor, self.rot = key, glyph, dict(values or {}), anchor, rot
         self.options, self.follow, self.pts, self.layer, self.dashed, self.item = options or [anchor], follow, pts, layer, dashed, item
+        self.shift, self.box = shift, box or (glyph.box if glyph is not None else None)
 
 
 def carries(d, kind):
@@ -150,6 +153,19 @@ def _bubble(key, t, where, at, options=None, rot=None):
     return out
 
 
+def _elevation(key, t, where, at, options, rot, v):
+    """An elevation tag: number over sheet, and a triangle that points the way the elevation looks."""
+    n, s = links.callout(where, t.id)
+    text = glyphs.SYMBOLS["MC Elevation Tag"]
+    arrow = glyphs.SYMBOLS["MC Interior Elevation" if t.kind == "interior" else "MC Exterior Elevation"]
+    r = glyphs.elevation_reach(v)
+    ps = [(v[0] * (r + y) + v[1] * x, v[1] * (r + y) - v[0] * x) for x, y in arrow.lines[0][0]]
+    b = text.box
+    box = (min([b[0]] + [p[0] for p in ps]), min([b[1]] + [p[1] for p in ps]), max([b[2]] + [p[0] for p in ps]), max([b[3]] + [p[1] for p in ps]))
+    return [Want(key, text, {"Number": n, "Sheet": s}, at, options, box=box),
+            Want(key + "|to", arrow, {}, at, rot=rot, follow=key, shift=(v[0] * r, v[1] * r))]
+
+
 def callout_wants(d, book, where, levels, k, content):
     """Callouts on drawing d. content = (u0, v0, u1, v1) of the building on it, paper inches."""
     if d.table or not calls(d):
@@ -191,17 +207,18 @@ def callout_wants(d, book, where, levels, k, content):
                     out.append(Want(key + "|line", pts=[(p[0] + s[0] * R, p[1] + s[1] * R), (p[0] + s[0] * (R + 0.4), p[1] + s[1] * (R + 0.4))],
                                     anchor=p, follow=key))
             elif _on_level(t, n_level, levels):
-                m = (0.5 * (a[0] + b[0]) - v[0] * 0.45, 0.5 * (a[1] + b[1]) - v[1] * 0.45)
+                g = glyphs.elevation_reach(v) + glyphs.ELEV_H           # the tip touches the line
+                m = (0.5 * (a[0] + b[0]) - v[0] * g, 0.5 * (a[1] + b[1]) - v[1] * g)
                 along = [(m[0] + (b[0] - a[0]) * f, m[1] + (b[1] - a[1]) * f) for f in (0.0, 0.2, -0.2, 0.35, -0.35)]
-                out += _bubble("call|{}|a".format(t.id), t, where, m, along, rot)
+                out += _elevation("call|{}|a".format(t.id), t, where, m, along, rot, v)
         elif t.kind == "elevation" and n_level is not None and abs(n_level) == lowest and content is not None:
             x0, y0, x1, y1 = content
-            g = 0.62
+            g = glyphs.elevation_reach(v) + glyphs.ELEV_H + 0.1
             side = {(0, 1): ((x0, y0 - g), (x1, y0 - g)), (0, -1): ((x0, y1 + g), (x1, y1 + g)), (1, 0): ((x0 - g, y0), (x0 - g, y1)),
                     (-1, 0): ((x1 + g, y0), (x1 + g, y1))}.get((int(round(v[0])), int(round(v[1]))))
             if side is not None:
                 opts = placing.between(*side)
-                out += _bubble("call|{}|a".format(t.id), t, where, opts[0], opts, rot)
+                out += _elevation("call|{}|a".format(t.id), t, where, opts[0], opts, rot, v)
     return out
 
 
@@ -306,7 +323,7 @@ def sync(sp, txn, wants, objs, known, lines=None, area=(-1e9, -1e9, 1e9, 1e9), r
             a0 = m[1] if m else w.anchor
             by_hand[w.key] = pos[w.key] = (p[0] + w.anchor[0] - a0[0], p[1] + w.anchor[1] - a0[1])
             if w.glyph is not None and w.follow is None:
-                taken.append(placing.shift(w.glyph.box, pos[w.key]))
+                taken.append(placing.shift(w.box, pos[w.key]))
     todo = [w for w in wants if w.key not in off and w.key not in pos and w.glyph is not None and w.follow is None]
     for w in sorted(todo, key=lambda w: (len(w.options), w.key)):            # the ones without a choice first
         m = memo.get(w.key)
@@ -315,8 +332,8 @@ def sync(sp, txn, wants, objs, known, lines=None, area=(-1e9, -1e9, 1e9, 1e9), r
         if settled and last is not None:
             pos[w.key] = last
         else:
-            pos[w.key] = placing.choose(opts, w.glyph.box, lines, taken, area, last) if len(opts) > 1 else opts[0]
-        taken.append(placing.shift(w.glyph.box, pos[w.key]))
+            pos[w.key] = placing.choose(opts, w.box, lines, taken, area, last) if len(opts) > 1 else opts[0]
+        taken.append(placing.shift(w.box, pos[w.key]))
     for w in wants:
         if w.key in off:
             continue
@@ -325,9 +342,13 @@ def sync(sp, txn, wants, objs, known, lines=None, area=(-1e9, -1e9, 1e9, 1e9), r
             n += _curve(sp, txn, w, o, pos, by_hand, group)
             continue
         if w.key not in pos:
-            pos[w.key] = pos.get(w.follow, w.options[0])
+            f = pos.get(w.follow, w.options[0])
+            pos[w.key] = (f[0] + w.shift[0], f[1] + w.shift[1])
         p = pos[w.key]
         rot = w.rot
+        if o is not None and o.InstanceDefinition.Name in FORMER.get(w.glyph.name, ()):       # the tag had another look before
+            txn.delete(o)
+            o = None
         if o is None:
             x = G.Transform.Translation(G.Vector3d(sp.point(p))) * G.Transform.Rotation(math.radians(rot), G.Vector3d.ZAxis, G.Point3d.Origin) \
                 * G.Transform.Scale(G.Point3d.Origin, sp.k)
