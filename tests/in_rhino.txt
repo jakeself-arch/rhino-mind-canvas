@@ -1,7 +1,7 @@
 tests/test_ui.py
+tests/test_updates.py
 tests/test_cabinets.py
 tests/test_finishes.py
 tests/test_light_brick.py
 tests/test_house.py
 tests/test_sheets.py
-tests/test_updates.py

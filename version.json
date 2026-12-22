@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.10",
+  "version": "0.2.0-test.11",
   "made": "2026-12-22",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "b1f8e884e0"
+      "commit": "d8ff2b5fdf"
     },
     {
       "title": "Cabinets",
