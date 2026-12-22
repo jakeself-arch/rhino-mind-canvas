@@ -17,3 +17,6 @@ class _Color(object):
     @staticmethod
     def FromArgb(*a): return a
 Drawing = _t.SimpleNamespace(PointF=_PointF, Point=_PointF, Color=_Color)
+class Enum(object):
+    @staticmethod
+    def Parse(enum, name): return "{}.{}".format(getattr(enum, "name", enum), name)

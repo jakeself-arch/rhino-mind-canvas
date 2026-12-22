@@ -414,10 +414,10 @@ class Remote(object):
         return self._do("archive", sha, to, tell)
 
 
-def look(channel, remote=None):
-    """The newest version of a channel. Raises UpdateError."""
+def look(channel, remote=None, commit=None):
+    """The newest version of a channel, or the one of a commit (all 40 characters). Raises UpdateError."""
     remote = remote or Remote()
-    sha = remote.branches().get(CHANNELS[channel])
+    sha = commit or remote.branches().get(CHANNELS[channel])
     if sha is None:
         raise UpdateError("There is no test version right now. Everything finished is in the main version." if channel == "test"
                           else "The main version was not found on GitHub.")
@@ -590,6 +590,8 @@ def install(release, remote=None, tell=None, came_from=None):
                 before = now                                    # Go back leads to the project folder
             if before and _same(before["root"], root):
                 before = st.get("previous")
+            if before and not can_leave(before):
+                before = st.get("previous") if can_leave(st.get("previous")) else None
             _switch(entry, before)
             tidy()
             return entry
@@ -597,6 +599,14 @@ def install(release, remote=None, tell=None, came_from=None):
             raise
         except OSError as ex:
             raise UpdateError("The files could not be saved ({}).".format(ex.strerror or ex))
+
+
+def can_leave(e):
+    """Whether Go back may lead to a version: one that is there and that MCGetUpdates can leave again. The first test
+    versions had an update window that can't open in Rhino. From a project folder the launcher leads back."""
+    root = (e or {}).get("root") or ""
+    there = lambda n: os.path.isfile(os.path.join(root, "mindcanvas", n))
+    return there("boot.py") and (not is_managed(root) or there("updates_typed.py"))
 
 
 def previous():
@@ -680,12 +690,12 @@ def first_start():
     return broken
 
 
-def install_first(channel="test", remote=None):
-    """The first install, from the one file the user runs by hand."""
+def install_first(channel="test", remote=None, commit=None):
+    """The first install, from the one file the user runs by hand. commit: that version instead of the newest."""
     try:
-        _say("looking for the newest version.")
+        _say("looking for the newest version." if not commit else "looking for the version {}.".format(commit[:10]))
         remote = remote or Remote()
-        r = look(channel, remote)
+        r = look(channel, remote, commit)
         _say("getting {}. Rhino waits for a moment.".format(r.version))
         said = []
 

@@ -188,6 +188,7 @@ command("GetUpdates", "def run():\n    print('WINDOW')\n")
 command("Library", "def run():\n    from mindcanvas import library\n    l = library.get()\n    print('LIB', sorted(l.assemblies()))\n"
                    "    l.save_assembly('Made in Rhino', {'kind': 'wall'}) if 'Made in Rhino' not in l.assemblies() else None\n")
 put(WORK, "docs/captures/big.png", "x" * 1000)
+put(WORK, "mindcanvas/updates_typed.py", "")
 sha1 = release("0.2.0-test.1", "Updates\n- One click\n")
 
 FIRST = os.path.join(TMP, "Downloads", "install_rhino_mind.py")
@@ -500,6 +501,28 @@ assert "SETUP 0.3.3" in rhino("MCSetup")
 assert "Made in Rhino" in rhino("MCLibrary")                      # the user's own library came along all the way
 assert json.load(open(os.path.join(FOLDER, "library", "assemblies", "zz_user_assemblies.json"))).keys() == {"My wall", "Second"}
 assert snapshot(FOLDER) == before and git(FOLDER, "status", "--porcelain").decode().split("\n")[0].strip().startswith("M")
+
+# -- out of a version whose update window can't open (0.2.0-test.1 to 9), then an update, back and forward ---------------------------------
+os.remove(os.path.join(WORK, "mindcanvas", "updates_typed.py"))
+stuck = release("0.4.0-test.8")
+u.install(u.look("test", remote()), remote())
+assert "SETUP 0.4.0-test.8" in rhino("MCSetup") and active()["previous"]["version"] == "0.3.3"
+put(WORK, "mindcanvas/updates_typed.py", "")
+sha10 = release("0.4.0-test.10", "Updates\n- One click\n")
+sha11 = release("0.4.0-test.11", "Updates\n- One click\n- Checked in Rhino\n")
+empty = 'COMMIT = ""'
+assert s.count(empty) == 1
+put(TMP, "Downloads/install_rhino_mind.py", open(FIRST, encoding="utf-8").read().replace(empty, 'COMMIT = "{}"'.format(sha10)))
+out = rhino("MCSetup", "@" + drive)
+assert "SETUP 0.4.0-test.8" in out and "0.4.0-test.10 is installed. Close Rhino" in out, out
+assert active()["current"]["sha"] == sha10 and active()["previous"]["version"] == "0.3.3", "Go back must not lead to a version that can't be left"
+(a, b), out = session("look install")
+assert "SETUP 0.4.0-test.10" in out and a[1] == "Version 0.4.0-test.11 is ready" and a[3] == [["Updates", ["Checked in Rhino"]]] and b[0] == "restart", (a, b)
+(a, b), out = session("look back")
+assert "SETUP 0.4.0-test.11" in out and a[1] == "You have the newest version" and a[5] == "Go back to 0.4.0-test.10" and b[0] == "restart", (a, b)
+(a, b), out = session("look install")
+assert "SETUP 0.4.0-test.10" in out and a[4] == "Install 0.4.0-test.11" and b[0] == "restart", (a, b)
+assert "SETUP 0.4.0-test.11" in rhino("MCSetup") and active()["previous"]["sha"] == sha10
 
 job = u.Job(lambda tell: (tell("half"), time.sleep(0.1), 5)[2])
 n = 0

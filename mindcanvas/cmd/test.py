@@ -15,6 +15,14 @@ from .. import library, updater
 from . import ui
 
 
+def _count(doc):
+    """Objects that are there, hidden, locked and lights too. doc.Objects.Count also counts the deleted ones."""
+    s = Rhino.DocObjects.ObjectEnumeratorSettings()
+    s.HiddenObjects = s.LockedObjects = s.IncludeLights = True
+    s.DeletedObjects = False
+    return sum(1 for _ in doc.Objects.GetObjectList(s))
+
+
 def _clear(doc):
     from .. import live
     with live.quiet():
@@ -80,7 +88,7 @@ def one(doc, name, lines):
 
 def run():
     doc = ui.doc()
-    if doc.Path or doc.Objects.Count:
+    if doc.Path or _count(doc):
         ui.say("MCTest clears the model it runs in. Open a new, empty model and run it there. Nothing was touched.")
         return ui.Result.Cancel
     now = updater.running() or {}
