@@ -1,3 +1,10 @@
+Fixes from the first run in Rhino
+- The toolbar, the panel and the updates window open.
+- Sheets show their drawings at the right scale, with tags, texts and fills in the right place.
+- What you draw goes into the model, also with a sheet in front.
+- A window or door only clears the insulation in its own wall. Drawing the same kitchen again reuses its blocks.
+- One undo of HS also takes its views and levels away. AD, Section explains itself when the line has no length in plan.
+
 Drawing sets
 - SH makes a set of sheets from the model: cover, plans, elevations, sections and schedules, on ordinary Rhino layouts.
 - Section and exterior elevation tags are short solid black triangles. Interior elevation tags are the same triangle in black outline.
