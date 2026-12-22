@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.18",
+  "version": "0.2.0-test.19",
   "made": "2026-12-22",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "5ef9931a9e"
+      "commit": "31a213857a"
     },
     {
       "title": "Cabinets",
@@ -73,6 +73,24 @@
       "branch": "claude/direct-edit-fixes",
       "pull": 30,
       "commit": "352983ead6"
+    },
+    {
+      "title": "Finding a command",
+      "branch": "claude/find-commands",
+      "pull": 31,
+      "commit": "ef7eb252f4"
+    },
+    {
+      "title": "Walls with curve tools",
+      "branch": "claude/wall-curves",
+      "pull": 33,
+      "commit": "afe300dc0f"
+    },
+    {
+      "title": "Split by height, made simpler",
+      "branch": "claude/wall-parts",
+      "pull": 32,
+      "commit": "d14072b6ea"
     },
     {
       "title": "Drawing sets",
