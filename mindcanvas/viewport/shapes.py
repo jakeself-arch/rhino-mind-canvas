@@ -206,18 +206,16 @@ def _wall(doc, lib, d):
 
 
 def _dots(doc, lib, d, z, s):
-    """The ends and corners of a wall, in the middle of its thickness at its foot; for an arc its ends and its middle."""
-    from .. import runs, wallnet
+    """The ends and corners of a wall, in the middle of its thickness at its foot; for a curved one the places that bend it, on
+    its line (bending.py)."""
+    from .. import bending, runs, wallnet
     try:
         w = wallnet.find(wallnet.net(doc, lib), d.Id) if meta.get(d, meta.TYPE) == "wall" else wallnet.curtain(doc, lib, d)
         if w is None:
             return []
         if w.fixed == wallnet.CURVED:
-            ok, arc = d.Geometry.TryGetArc(doc.ModelAbsoluteTolerance)
-            if not ok or d.Geometry.IsClosed:
-                return []
-            return [Dot(k, "Bend" if k == 1 else "End", G.Point3d(p.X, p.Y, z))
-                    for k, p in enumerate((d.Geometry.PointAtStart, d.Geometry.PointAtNormalizedLength(0.5), d.Geometry.PointAtEnd))]
+            return [Dot(k, label, G.Point3d(p.X, p.Y, z)) for k, (label, p) in
+                    enumerate(bending.dots(d.Geometry, doc.ModelAbsoluteTolerance))]
         if w.fixed:
             return []
         mid = 0.5 * (w.lo + w.hi)

@@ -158,7 +158,10 @@ class Smooth(object):
         return Smooth(rows, self.z, self.kind if keep else None, self.data if keep else None)
 
     def DuplicateCurve(self):
-        return self._like(self.rows, True)
+        out = self._like(self.rows, True)
+        if self.kind == "poly":
+            out.data = [c.DuplicateCurve() for c in self.data]
+        return out
 
     Duplicate = DuplicateCurve
 
@@ -166,12 +169,18 @@ class Smooth(object):
         return Nurbs(self) if self.kind in ("points", "cv") else self.DuplicateCurve()
 
     def DuplicateSegments(self):
+        if self.kind == "poly":
+            return [c.DuplicateCurve() for c in self.data]
         if not self.kinks:
             return [self.DuplicateCurve()]
         at = [0.0] + self.kinks + [self.s[-1]]
         return [self.Trim(a, b) for a, b in zip(at, at[1:])]
 
     def Reverse(self):
+        if self.kind == "poly":
+            self.data = self.data[::-1]
+            for c in self.data:
+                c.Reverse()
         self.__init__([(x, y, -u, -v) for x, y, u, v in self.rows[::-1]], self.z, self.kind, self.data)
         return True
 
@@ -187,7 +196,7 @@ class Smooth(object):
 
     def ChangeClosedCurveSeam(self, t):
         a, b = self.Trim(t, self.s[-1]), self.Trim(0.0, t)
-        self.__init__(a.rows + b.rows[0 if self.kinks else 1:], self.z, self.kind, self.data)
+        self.__init__(a.rows + b.rows[0 if self.kinks else 1:], self.z, None if self.kind == "poly" else self.kind, self.data)
         return True
 
     def Extend(self, end, e, style):
@@ -242,6 +251,9 @@ class Smooth(object):
             data = [P3(p) for p in data]
             for p in data:
                 p.Transform(xf)
+        elif self.kind == "poly":
+            for c in data:
+                c.Transform(xf)
         elif self.kind == "circle":
             c = P3(data[0])
             c.Transform(xf)
@@ -252,6 +264,16 @@ class Smooth(object):
     def Translate(self, v):
         self.rows = [(x + v.X, y + v.Y, a, b) for x, y, a, b in self.rows]
         self.z += v.Z
+        if self.kind == "poly":
+            for c in self.data:
+                c.Translate(v)
+        elif self.kind == "circle":
+            self.data = (self.data[0] + v, self.data[1])
+        elif self.kind in ("points", "cv"):
+            self.data = [p + v for p in self.data]
+        elif self.kind == "ellipse":
+            e = self.data
+            self.data = Ellipse(G.Plane(e.Plane.Origin + v, e.Plane.XAxis, e.Plane.YAxis), e.Radius1, e.Radius2)
         return True
 
     def ToPolyline(self, tol, ang, a=0.0, b=0.0):
@@ -495,10 +517,15 @@ def _append(self, piece):
     more = list(c.rows)
     if rows and abs(rows[-1][2] * more[0][2] + rows[-1][3] * more[0][3] - 1) < 1e-6:
         more = more[1:]
-    keep = self.Append
-    Smooth.__init__(self, rows + more, c.z)
+    keep, segs = self.Append, (self.data or []) + [c]
+    Smooth.__init__(self, rows + more, c.z, "poly", segs)
     self.Append = keep
     return True
+
+
+def _rotation(a, axis, p):
+    c, s = math.cos(a), math.sin(a)
+    return G.Transform([[c, -s, 0, p.X - c * p.X + s * p.Y], [s, c, 0, p.Y - s * p.X - c * p.Y], [0, 0, 1, 0], [0, 0, 0, 1]])
 
 
 def _line(a, b):
@@ -560,6 +587,8 @@ def install():
     """Rhino's ways to make curves, in the stand-in Geometry."""
     G.Arc, G.Circle, G.Ellipse, G.PolyCurve, G.NurbsCurve = Arc, Circle, Ellipse, PolyCurve, Nurbs
     G.ArcCurve = arc_curve
+    G.Transform.Scale = staticmethod(lambda p, k: G.Transform([[k, 0, 0, p.X * (1 - k)], [0, k, 0, p.Y * (1 - k)], [0, 0, 1, 0], [0, 0, 0, 1]]))
+    G.Transform.Rotation = staticmethod(_rotation)
     G.Line = _line
     G.CurveKnotStyle = types.SimpleNamespace(Uniform=0, Chord=1, ChordSquareRoot=2, UniformPeriodic=3, ChordPeriodic=4, ChordSquareRootPeriodic=5)
     PL = G.PolylineCurve

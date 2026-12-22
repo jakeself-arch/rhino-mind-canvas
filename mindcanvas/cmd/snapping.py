@@ -83,7 +83,7 @@ def walls(doc, lib):
     out = list(wallnet.net(doc, lib))
     for d in wallnet.meta.all_drivers(doc, "curtain_wall"):
         try:
-            out.append(wallnet._read_curtain(doc, lib, d, units.inch_scale(doc)))
+            out.append(wallnet.curtain(doc, lib, d))
         except Exception:
             continue
     return out
@@ -435,6 +435,7 @@ MARKS = {
     "square": [[(-1, -1), (-1, 1), (1, 1)], [(-1, 0), (0, 0), (0, 1)]],
     "face": [[(-1, 0), (0, -1), (1, 0), (0, 1), (-1, 0)]],
     "track": [[(-1, 0), (1, 0)], [(0, -1), (0, 1)]],
+    "center": [[(-1, -0.4), (-0.4, -1), (0.4, -1), (1, -0.4), (1, 0.4), (0.4, 1), (-0.4, 1), (-1, 0.4), (-1, -0.4)], [(-0.3, 0), (0.3, 0)], [(0, -0.3), (0, 0.3)]],
 }
 MARKS["end"] = MARKS["picked"] = MARKS["source"] = MARKS["corner"]
 

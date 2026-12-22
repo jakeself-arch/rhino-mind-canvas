@@ -4,6 +4,7 @@
     Push.at(delta, reach, fine)      the piece moves sideways; walls joined to it follow, corners stay closed
     Free.at(v, reach, fine)          the whole wall moves
     Corner(walls, wall, k).at(p, reach, fine)      one point of the wall moves, and the ends of other walls on it
+    Bow.at(v, reach, fine)           a curved wall moves as it is; the walls it is joined to get longer or shorter
 
 Each answers a Spot: move (a runs.Move for wallnet.apply, None when nothing changes), text for the tag, blocked (why it can't be
 there). reach: how close (inches; a few pixels on the screen) things have to be to catch. fine (Shift): 1/8" steps, nothing catches.
@@ -47,6 +48,8 @@ def touching(walls, wall):
 
 
 def grab(walls, wall, i, locks=()):
+    if wall.follows:
+        return Bow(walls, wall)
     if wall.count() == 1 and not touching(walls, wall) and not any(wall.id in (a[0], b[0]) for a, b in locks):
         return Free(walls, wall)
     return Push(walls, wall, i, locks)
@@ -139,6 +142,97 @@ class Free(object):
         return Spot(mv, "Moved " + ", ".join(far) + note)
 
 
+def with_end(mv, w, e, p):
+    """In a move: an end of a wall goes to p, whatever else of it moves."""
+    if w.follows:
+        mv.end(w, e, p)
+        return
+    q = list(mv.pts.get(w.id, w.pts))
+    q[e] = p
+    j = 0 if e == 0 else w.count() - 1
+    if length(sub(q[j + 1], q[j])) < runs.MIN_RUN or dot(sub(q[j + 1], q[j]), sub(w.pts[j + 1], w.pts[j])) <= 0:
+        raise runs.Refused("A wall that ends here would get too short.")
+    mv.pts[w.id] = q
+    mv.pivot[w.id] = 0 if e == 0 else w.count()
+
+
+def _to_curve(p, u, pts):
+    """How far from p along u the line pts is (the nearest place), or None."""
+    best = None
+    for a, b in zip(pts, pts[1:]):
+        v = sub(b, a)
+        c = cross(u, v)
+        if abs(c) < 1e-9:
+            continue
+        w = sub(a, p)
+        t, k = cross(w, v) / c, cross(w, u) / c
+        if -1e-6 <= k <= 1 + 1e-6 and (best is None or abs(t) < abs(best)):
+            best = t
+    return best
+
+
+class Bow(object):
+    """A curved wall. It keeps its shape. Where its ends are on other walls it goes along those, so they stay straight and the
+    corners stay closed; walls that end on it get longer or shorter."""
+
+    def __init__(self, walls, wall):
+        self.walls, self.wall = walls, wall
+        body = runs.Wall(wall.id, wall.fine, wall.lo, wall.hi, wall.z0, wall.z1, wall.fixed, wall.name, True)
+        self.on, seen = [], set()
+        for r in body.runs():
+            for o, e in runs.ends_on(walls, r, (wall.id,)):
+                if (o.id, e) not in seen:
+                    seen.add((o.id, e))
+                    self.on.append((o, e))
+        self.stuck = next((o.fixed for o, _ in self.on if o.fixed and not o.follows), None)
+        self.hosts = [] if wall.closed else [h for h in (runs._host_at(walls, wall, e) for e in (0, -1)) if h is not None]
+        near = wall.thickness + 2 * runs.SNAP
+        self.corner = lambda o, e: not wall.closed and any(length(sub(o.pts[e], wall.pts[k])) <= near + o.thickness for k in (0, -1))
+        through = [h for h in self.hosts if not any(o is h.wall for o, _ in self.on)]        # walls that go on past its end
+        ways = [h.u for h in self.hosts]
+        self.way = ways[0] if ways and all(abs(cross(u, ways[0])) <= runs.PARALLEL for u in ways) else None
+        self.apart = bool(ways) and self.way is None and bool(through)
+        self.points = _targets(walls, wall) if not self.on and not self.hosts else []
+
+    def at(self, v, reach=3.0, fine=False):
+        if self.stuck:
+            return Spot(blocked="A wall it is joined to can't follow: " + self.stuck.rstrip("."))
+        if self.apart:
+            return Spot(blocked="Its ends are on walls that run different ways. Drag its dots")
+        note = ""
+        if self.way is not None:
+            v = mul(self.way, _round(dot(v, self.way), fine))
+        else:
+            v = (_round(v[0], fine), _round(v[1], fine))
+            best = None
+            for e in (0, -1) if self.points and not fine and not self.wall.closed else ():
+                q, what, _ = _catch(self.walls, self.wall, add(self.wall.pts[e], v), self.points, reach)
+                if q is not None:
+                    d = length(sub(q, add(self.wall.pts[e], v)))
+                    if best is None or d < best[0]:
+                        best = (d, sub(q, self.wall.pts[e]), what)
+            if best is not None:
+                v, note = best[1], "  " + best[2]
+        if length(v) < 1e-6:
+            return Spot(text="Where it was")
+        mv = runs.Move()
+        mv.slid[self.wall.id] = v
+        try:
+            for o, e in self.on:
+                if self.corner(o, e):
+                    with_end(mv, o, e, add(o.pts[e], v))
+                    continue
+                r = o.run(0 if e == 0 else o.count() - 1)
+                t0 = _to_curve(o.pts[e], r.u, self.wall.fine)
+                t1 = _to_curve(o.pts[e], r.u, [add(p, v) for p in self.wall.fine])
+                if t0 is None or t1 is None:
+                    return Spot(blocked="A wall that ends on it would no longer reach it")
+                with_end(mv, o, e, add(o.pts[e], mul(r.u, t1 - t0)))
+        except runs.Refused as ex:
+            return Spot(blocked=str(ex))
+        return Spot(mv, "Moved " + fmt(length(v)) + note)
+
+
 def _targets(walls, wall):
     """The ends and corners of the other walls."""
     return [p for w in walls if w.id != wall.id and not w.curved for p in w.pts]
@@ -172,7 +266,7 @@ class Corner(object):
         self.points = [q for q in _targets(walls, wall) if length(sub(q, self.p)) > runs.SNAP]
         self.beside = self._beside()
         # ends of other walls on this very point go with it
-        self.along = [(w, e) for w in walls if w.id != wall.id and not w.closed and not w.fixed and w.overlaps_z(wall)
+        self.along = [(w, e) for w in walls if w.id != wall.id and not w.closed and (w.follows or not w.fixed) and w.overlaps_z(wall)
                       for e in (0, -1) if length(sub(w.pts[e], self.p)) <= runs.SNAP]
 
     def _beside(self):
@@ -252,6 +346,9 @@ class Corner(object):
         mv.pivot[w.id] = self.k
         ends = set((o.id, e) for o, e in self.along)
         for o, e in self.along:
+            if o.follows:
+                mv.end(o, e, p)
+                continue
             q = list(mv.pts.get(o.id, o.pts))
             q[e] = p
             j = 0 if e == 0 else o.count() - 1
@@ -259,16 +356,19 @@ class Corner(object):
                 raise runs.Refused("A wall that ends here would get too short.")
             mv.pts[o.id] = q
             mv.pivot[o.id] = 0 if e == 0 else o.count()
-        turned = [(w, i) for i, _ in self.beside] + [(o, 0 if e == 0 else o.count() - 1) for o, e in self.along]
+        turned = [(w, i) for i, _ in self.beside] + [(o, 0 if e == 0 else o.count() - 1) for o, e in self.along if not o.follows]
         now = dict((o.id, runs.Wall(o.id, mv.pts[o.id], o.lo, o.hi, o.z0, o.z1)) for o, _ in turned)
         for t, i in turned:                             # walls that end on the pieces that turn: along their own line to the new one
             new = now[t.id].run(i)
             for o, e in runs.ends_on(self.walls, t.run(i)):
-                if o.fixed or o.id in now or (o.id, e) in ends:
+                if o.fixed and not o.follows or o.id in now or (o.id, e) in ends:
                     continue
                 r = o.run(0 if e == 0 else o.count() - 1)
                 x = runs.meet(o.pts[e], r.u, new.a, new.u)
                 if x is None or length(sub(x, o.pts[e])) < 1e-6 or not -runs.SNAP <= new.along(x) <= new.L + runs.SNAP:
+                    continue
+                if o.follows:
+                    mv.end(o, e, x)
                     continue
                 q = list(mv.pts.get(o.id, o.pts))
                 q[e] = x

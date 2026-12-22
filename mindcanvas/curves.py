@@ -107,6 +107,14 @@ def bend(a, b):
     return math.atan2(a.u * b.v - a.v * b.u, a.u * b.u + a.v * b.v), math.hypot(b.x - a.x, b.y - a.y)
 
 
+def alike(pieces, c, s, p=(0.0, 0.0), q=(0.0, 0.0)):
+    """The rows turned and made larger by the complex number c + is around p, and p then put at q."""
+    k = math.hypot(c, s) or 1.0
+    f = lambda r: Row(q[0] + c * (r.x - p[0]) - s * (r.y - p[1]), q[1] + s * (r.x - p[0]) + c * (r.y - p[1]),
+                      (c * r.u - s * r.v) / k, (s * r.u + c * r.v) / k)
+    return [[f(r) for r in piece] for piece in pieces]
+
+
 def _need(k, lo, hi, left):
     """The radius the line needs where it bends with curvature k."""
     return max(hi if k > 0 else -lo, 0.0) + left
