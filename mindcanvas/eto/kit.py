@@ -625,6 +625,71 @@ class Field(object):
         self._error(None)
 
 
+class SearchField(object):
+    """The box of a search: the icon on the left; on the right the key that opens the search from anywhere, or a cross that
+    empties the box. typed(text) at every letter; keys(key) gets the arrows, Enter and Escape and says whether it used them."""
+
+    def __init__(self, hint, key, typed, keys):
+        self.key, self.typed, self.keys, self.on = key, typed, keys, False
+        b = self.box = forms.TextBox()
+        b.ShowBorder = False
+        b.Font, b.TextColor = font("body"), tok("control.field.normal.text")
+        b.BackgroundColor, b.PlaceholderText = tok("control.field.normal.fill"), hint
+        self.control = c = forms.Drawable()
+        h = theme.num("size.control")
+        c.Height = int(h)
+        c.Padding = drawing.Padding(32, int(max(2, 0.5 * (h - 22))), 50, 2)
+        c.Content = b
+        c.Paint += self._paint
+        c.MouseUp += self._click
+        b.GotFocus += lambda s, e: self._focus(True)
+        b.LostFocus += lambda s, e: self._focus(False)
+        b.TextChanged += self._typed
+        b.KeyDown += self._key
+
+    def text(self):
+        return (self.box.Text or "").strip()
+
+    def clear(self):
+        if self.box.Text:
+            self.box.Text = ""
+
+    def focus(self):
+        self.box.Focus()
+        self.box.SelectAll()
+
+    def _focus(self, on):
+        self.on = on
+        self.control.Invalidate()
+
+    def _typed(self, s, e):
+        self.control.Invalidate()
+        self.typed(self.text())
+
+    def _key(self, s, e):
+        if self.keys(e.Key):
+            e.Handled = True
+
+    def _click(self, s, e):
+        if float(e.Location.X) > self.control.Width - 32:
+            self.clear()
+        self.box.Focus()
+
+    def _paint(self, s, e):
+        g, w, h = e.Graphics, float(self.control.Width), float(self.control.Height)
+        t = "control.field.{}.".format("focus" if self.on else "normal")
+        rounded(g, 0, 0, w, h, theme.num("radius.control"), theme.rgba(t + "fill"), theme.rgba(t + "line"), theme.pen("line.focus" if self.on else "line.control"))
+        px, muted = theme.num("icon.size.control"), theme.rgba("color.text.muted")
+        icon(g, "search", 9, 0.5 * (h - px), px, muted)
+        if self.text():
+            px = theme.num("icon.size.small")
+            icon(g, "close", w - px - 10, 0.5 * (h - px), px, muted)
+        elif self.key:
+            kw, kh = g.MeasureString(font("key"), self.key).Width + 10, theme.num("size.key_hint")
+            rounded(g, w - kw - 8, 0.5 * (h - kh), kw, kh, theme.num("radius.small") * 0.8, None, theme.rgba("color.line.key_hint"))
+            text(g, self.key, "key", theme.rgba("color.text.secondary"), w - kw - 8, 0.5 * (h - kh), kw, kh, "center")
+
+
 class StyleRow(Drawn):
     """A style: its layers as a strip (or a picture), its name, one fact and, for the one in use, a badge.
     big: the taller card of the Styles tab."""

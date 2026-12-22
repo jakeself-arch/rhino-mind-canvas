@@ -164,7 +164,7 @@ launch.command("MCDrawWall")
 launch._state()["until"] = 0
 tick()
 assert "finish the running command" in sent[-1] and not idle.fns
-assert launch.recent()[:2] == ["MCDrawRoof", "MCDrawWall"]
+assert launch.recent()[:3] == ["MCStair", "MCDrawRoof", "MCDrawWall"]       # however they were started
 
 # -- the timing log ----------------------------------------------------------------------------------------------------
 import os

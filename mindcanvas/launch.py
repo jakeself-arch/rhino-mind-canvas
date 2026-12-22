@@ -29,7 +29,7 @@ def _sticky():
 def _state():
     st = _sticky().get(KEY)
     if st is None:
-        st = _sticky()[KEY] = {"tool": None, "ours": False, "next": None, "until": 0.0, "listen": {}, "recent": []}
+        st = _sticky()[KEY] = {"tool": None, "ours": False, "next": None, "until": 0.0, "listen": {}}
     return st
 
 
@@ -52,7 +52,9 @@ def drawing_with(text):
 
 
 def recent():
-    return list(_state()["recent"])
+    """The commands started last, however they were started (shortlist.py keeps them between sessions)."""
+    from . import shortlist
+    return shortlist.recent()
 
 
 def on_change(name, fn):
@@ -75,6 +77,8 @@ def _tell():
 def begin(name, ours=False):
     st = _state()
     st["tool"], st["ours"], st["detail"] = name, ours, None
+    from . import shortlist
+    shortlist.used(name)
     _tell()
 
 
@@ -140,10 +144,6 @@ def _run_next(sender, e):
     if busy():
         Rhino.RhinoApp.WriteLine("Mind Canvas: finish the running command first, then start {} again.".format(name))
         return
-    if name in st["recent"]:
-        st["recent"].remove(name)
-    st["recent"].insert(0, name)
-    del st["recent"][8:]
     try:
         from . import timing
         timing.mark("tool start")
