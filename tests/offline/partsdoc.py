@@ -331,6 +331,15 @@ def prism(loops, v):
     return Solid(fs)
 
 
+def _beside(lp):
+    """Points just to either side of a loop's edges, the longest edge first."""
+    for a, b in sorted(zip(lp, lp[1:] + lp[:1]), key=lambda e: -math.dist(*e)):
+        L = math.dist(a, b)
+        for at in (0.5, 0.31, 0.77):
+            for off in (1e-4, -1e-4, 1e-6, -1e-6):
+                yield [a[0] + (b[0] - a[0]) * at - (b[1] - a[1]) / L * off, a[1] + (b[1] - a[1]) * at + (b[0] - a[0]) / L * off]
+
+
 def joined(regions):
     """One solid from planar faces, or None when they don't close."""
     faces = [Face([lp for lp in r.pts()]) for r in regions]
@@ -347,10 +356,8 @@ def joined(regions):
     for f in faces:
         i, j = f.axes
         flat = [[(p[i], p[j]) for p in lp] for lp in f.loops]
-        mids = [[sum(p[k] for p in t) / len(t) for k in (0, 1)] for c in sd._convex(flat[0])
-                for t in [c] + [[c[0], c[m], c[m + 1]] for m in range(1, len(c) - 1)] + [[c[m - 1], c[m], [x + (y - x) * 0.01
-                          for x, y in zip(c[m - 1], c[(m + 1) % len(c)])]] for m in range(len(c))]]
-        a = next(m for m in mids if not any(sd.inside2(h, m[0], m[1]) for h in flat[1:]))      # a point that isn't in a hole
+        a = next(m for m in _beside(flat[0]) if sd.inside2(flat[0], m[0], m[1])
+                 and not any(sd.inside2(h, m[0], m[1]) for h in flat[1:]))              # a point in the face, not in a hole
         k = [m for m in range(3) if m not in f.axes][0]
         p = [0.0, 0.0, 0.0]
         p[i], p[j] = a

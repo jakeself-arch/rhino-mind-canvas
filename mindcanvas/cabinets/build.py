@@ -7,7 +7,7 @@ import hashlib
 
 import Rhino
 
-from .. import geo, hgeo
+from .. import docutil, geo, hgeo
 from ..components.base import Part
 from ..openings import geom as opgeom
 from ..stairs import build as sbuild
@@ -110,9 +110,9 @@ def plane(ctx, origin, X):
 
 def _block(ctx, name, solids, material):
     """Index of the block definition `name`, made only when the model does not have it yet."""
-    idef = ctx.doc.InstanceDefinitions.Find(name)
-    if idef is not None and not idef.IsDeleted:
-        return idef.Index
+    have = docutil.find_block(ctx.doc, name)
+    if have is not None:
+        return have
     geoms = []
     for solid in solids:
         try:

@@ -155,9 +155,10 @@ after every host build `engine` moves each opening line to where the host put it
   Replace event's old object. Moving / deleting an opening rebuilds its host; deleting a host deletes its
   openings. Wrap engine-side edits of driver objects in `live.quiet()`.
 
-## Lines nobody sees (walls, curtain walls, windows and doors)
+## Lines nobody sees (walls, curtain walls, windows, doors, straight-sided floors, roofs and stairs)
 How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its user text, so everything that reads drivers is unchanged.
-- `grouping.UNSEEN` kinds have their line in the group of their parts (`meta.write_built` after every build), so Rhino's own tools carry it.
+- `grouping.unseen(driver)` says whose line nobody needs: walls, curtain walls, windows, doors, and a floor, roof or stair whose handles can
+  change its line (straight sides, at most `outline.MAX_EDGES`). `engine.build` asks again every time. Those have their line in the group of their parts (`meta.write_built` after every build), so Rhino's own tools carry it.
   `pathlines.py` stops drawing it: a `DisplayConduit` with `ObjectCulling` and an id filter. An empty filter would mean every object, so
   then the conduit is off. A command that asks for curves calls `pathlines.skip(go)`.
 - **Following Rhino's tools** (`live.py`, `moved.py`): events only queue. `BeforeTransformObjects` gives a `moved.Step` (transform, copied or
@@ -269,7 +270,8 @@ face of the rim, for roofs the plate line (outside face of the wall framing). Sh
   solid over a plan polygon between lines z = a + b·x from planar faces (strips where the
   envelope changes line, unioned). Avoid `Brep.Trim(plane)` (it sometimes keeps the wrong side —
   `hgeo.keep_below` checks the centroid and falls back to `Brep.Split`) and Booleans against a
-  footprint prism (coplanar end faces fail).
+  footprint prism (coplanar end faces fail). `hgeo.band_over(poly, low, high)` is the same for a profile along x, like a
+  ribbed deck: one closed solid over any outline without holes (`tests/offline/test_deck.py` runs it with Booleans that fail).
 - **Floor bands**: `LayerBand.d_ext` / `d_int` are absolute top / bottom z. `reference`
   (framing_bottom | framing_top | top | bottom) + `base_offset` place the stack; the joist layer is
   the first `joists` (or `core`) layer. `ctx.jdir` = joist direction (`span`: short | long |
@@ -307,7 +309,7 @@ face of the rim, for roofs the plate line (outside face of the wall framing). Sh
   `test_pieces.py`.
 - **Changes** to floors, roofs, stairs and curtain walls go through `commit.py`: worked out before the model is touched, and
   put back when building fails. A kind joins in with its own `update_params`.
-- **Records**: `python tests/offline/test_assemblies.py` holds 99 floors, roofs, curtain walls and stairs to what they are
+- **Records**: `python tests/offline/test_assemblies.py` holds 100 floors, roofs, curtain walls and stairs to what they are
   made of (`tests/offline/golden`); `tests/test_older_tools.py` does the same in Rhino.
 
 ## Joins (Phase 7)

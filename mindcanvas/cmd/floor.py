@@ -84,7 +84,7 @@ def run():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
-    pathlines.skip(go)
+    pathlines.skip(go, "floor")
     go.GeometryAttributeFilter = RI.Custom.GeometryAttributeFilter.ClosedCurve
     go.EnablePreSelect(True, True)
     curves = []

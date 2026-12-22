@@ -8,7 +8,6 @@ from . import shapes
 
 G = hgeo.G
 CATCH_IN = 3.0
-MAX_EDGES = 24          # an outline with more edges than this shows no edge handles: they would cover it
 SHORT_IN = 12.0         # nor does an edge shorter than this
 
 
@@ -16,7 +15,7 @@ def edge_handles(doc, lib, d, z, redraw):
     """[Handle] on the edges of a floor's or roof's outline. redraw(plan points in inches) -> ghost polylines."""
     s = units.inch_scale(doc)
     pts = outline.points(d.Geometry, s)
-    if pts is None or len(pts) > MAX_EDGES:
+    if pts is None or len(pts) > outline.MAX_EDGES:
         return []
     out = []
     for i in range(len(pts)):

@@ -168,15 +168,18 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     _follow_masses(doc, ctx)
     if kind == "wall":
         _follow_wall_mass(doc, ctx, driver_id)
+    unseen = grouping.unseen(doc.Objects.FindId(driver_id))
     now = set(getattr(ctx, "join_partners", None) or ())
     now.discard(str(driver_id))
     partners = now | meta.joined_ids(obj)
     with _quiet():
         ops = getattr(ctx, "openings", None)
         meta.write_built(doc, doc.Objects.FindId(driver_id), now, grouping.records(doc, driver_id) if ops is not None else None,
-                         gidx if kind in grouping.UNSEEN else None)
-        if kind in grouping.UNSEEN:
+                         gidx if unseen else None)
+        if unseen:
             pathlines.hide(doc, [driver_id] + [op.id for op in ops or []])
+        else:
+            pathlines.show([driver_id])
     warnings = list(ctx.warnings) + list(lib.warnings)
     if not tolerance_ok(doc):
         warnings.insert(0, "Model tolerance is coarser than 1/256\"; thin layers may be "
@@ -413,9 +416,9 @@ def home_layer(doc, obj):
 
 
 def release(doc, driver_id, lib=None):
-    """An assembly whose parts were all deleted while its line stayed. A wall or curtain wall is gone, line and all. A floor,
-    roof, stair or run of cabinets leaves its line: it loses its Mind Canvas user text, drives nothing and goes back to its
-    layer (home_layer). A wall driven by a wall mass gives back the SOLID (the neighbors re-derive). A
+    """An assembly whose parts were all deleted while its line stayed. When nobody sees that line (grouping.unseen) it is gone
+    too. A line that shows (cabinets, a curved floor) stays: it loses its Mind Canvas user text, drives nothing and goes back to
+    its layer (home_layer). A wall driven by a wall mass gives back the SOLID (the neighbors re-derive). A
     wall's windows / doors are deleted. The assemblies joined to it rebuild. Returns
     (kept object or None, BuildResults)."""
     from . import wallmasses
@@ -435,7 +438,7 @@ def release(doc, driver_id, lib=None):
             doc.Objects.Delete(obj, True)
             out.extend(wallmasses.release(doc, obj.Id, lib, keep=True))
             kept = doc.Objects.FindId(mass.Id)
-        elif kind in grouping.UNSEEN:
+        elif grouping.unseen(obj):
             doc.Objects.Delete(obj, True)
             kept = None
         else:
@@ -470,15 +473,34 @@ def update_params(doc, driver_obj, changes, lib=None):
     if own is not None:             # a kind that checks and applies its changes itself (cabinets)
         return own(doc, driver_obj, changes, lib)
     prm = meta.params(driver_obj)
-    old = dict(prm)
     for k, v in changes.items():
         if v is None:
             prm.pop(k, None)
         else:
             prm[k] = v
-    meta.write_driver(doc, driver_obj, meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), prm)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, prm, lib) or r
+    return _become(doc, driver_obj, meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), prm, lib)
+
+
+def _become(doc, driver_obj, kind, assembly_name, params, lib, force=False):
+    """Give a driver these settings and rebuild it. When that fails its old settings go back, and its old parts too if they
+    were replaced already."""
+    did = driver_obj.Id
+    was = (meta.get(driver_obj, meta.TYPE), meta.get(driver_obj, meta.ASSEMBLY), meta.params(driver_obj))
+    builds = BUILDS.get(str(did))
+    meta.write_driver(doc, driver_obj, kind, assembly_name, params)
+    try:
+        r = build(doc, did, lib)
+        return _after_wall_params(doc, driver_obj, was[2], params, lib, force) or r
+    except Exception:
+        d = doc.Objects.FindId(did)
+        if d is not None and not d.IsDeleted:
+            meta.write_driver(doc, d, *was)
+            if BUILDS.get(str(did)) != builds:
+                try:
+                    build(doc, did, lib)
+                except Exception as ex:
+                    print("Mind Canvas: the {} could not be put back ({}); use Undo.".format(str(was[0]).replace("_", " "), ex))
+        raise
 
 
 def _after_wall_params(doc, driver_obj, old, new, lib, force=False):
@@ -508,11 +530,8 @@ def set_assembly(doc, driver_obj, assembly_name, lib=None):
     lib = lib or library.get()
     kind = lib.assembly(assembly_name).get("kind", "wall")
     prm = meta.params(driver_obj)
-    old = dict(prm)
     prm.pop("layers", None)  # a per-wall stack belonged to the old assembly
-    meta.write_driver(doc, driver_obj, kind, assembly_name, prm)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, prm, lib, force=True) or r
+    return _become(doc, driver_obj, kind, assembly_name, prm, lib, force=True)
 
 
 def orphan_parts(doc):
@@ -530,7 +549,4 @@ def rebuild_as(doc, driver_obj, assembly_name, params, lib=None):
     """Give a driver an assembly and a whole set of params in one rebuild (MCMatch)."""
     lib = lib or library.get()
     kind = lib.assembly(assembly_name).get("kind", "wall")
-    old = meta.params(driver_obj)
-    meta.write_driver(doc, driver_obj, kind, assembly_name, params)
-    r = build(doc, driver_obj.Id, lib)
-    return _after_wall_params(doc, driver_obj, old, params, lib, force=True) or r
+    return _become(doc, driver_obj, kind, assembly_name, params, lib, force=True)

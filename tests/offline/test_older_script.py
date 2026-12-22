@@ -19,6 +19,7 @@ G = Rhino.Geometry
 said = []
 Rhino.RhinoApp = types.SimpleNamespace(WriteLine=said.append, Version="offline")
 docutil.object_count = lambda d: 0
+engine.home_layer = lambda d, o: 0
 engine.setup_document = lambda d: None
 bd.Instance.InstanceDefinition = property(lambda o: types.SimpleNamespace(
     GetObjects=lambda: [types.SimpleNamespace(Geometry=g) for g in doc.InstanceDefinitions.items[o.Geometry[0]].geoms]))
@@ -47,6 +48,17 @@ class Arc3(object):
 
 
 G.ArcCurve, G.Arc = arc_curve, Arc3
+G.Circle = lambda c, r: bd.Arc(c, r, 0.0, 6.283185307179586, 1)
+
+
+class Conduit(object):
+    Enabled = False
+
+    def SetObjectIdFilter(self, ids):
+        assert len(list(ids)), "an empty filter means every object"
+
+
+Rhino.Display = types.SimpleNamespace(DisplayConduit=Conduit)
 import test_older_tools as t
 
 t.LOG = os.path.join(os.environ.get("TMPDIR", "/tmp"), "older_tools_offline.log")

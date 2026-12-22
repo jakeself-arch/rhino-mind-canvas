@@ -362,18 +362,124 @@ def slab_between(poly, below, above, tol, failed=None):
     return out
 
 
-def intersect(breps, cutter, tol):
-    """Boolean intersection of breps with one closed cutter (falls back to the input)."""
-    breps = [b for b in breps if b is not None]
-    if not breps:
+def _y_at(a, b, x):
+    """Where a side of a plan polygon is at x: the same number whichever way the side runs."""
+    (x0, y0), (x1, y1) = sorted((a, b))
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+
+def halves(poly, c, side):
+    """The parts of a simple plan polygon where side * (x - c) > 0, each counterclockwise. A corner of the polygon that lies on
+    the line x = c is a corner of every part that touches it, so parts from both sides fit together edge by edge."""
+    f = [0.0 if abs(x - c) < 1e-9 else side * (x - c) for x, _ in poly]
+    n = len(poly)
+    if min(f) >= 0.0:
+        return [list(poly)]
+    if max(f) <= 0.0:
         return []
-    try:
-        res = G.Brep.CreateBooleanIntersection(breps, [cutter], tol)
-        if res is not None:
-            return list(res)
-    except Exception:
-        pass
-    return None
+
+    def cross(i, j):
+        if f[i] == 0.0:
+            return (c, poly[i][1])
+        return (c, _y_at(poly[i], poly[j], c))
+    chains = []
+    for i in range(n):
+        if f[i] > 0.0 and f[i - 1] <= 0.0:                          # comes in here, goes out at the first corner that isn't inside
+            chain, j = [cross(i - 1, i)], i
+            while f[j % n] > 0.0:
+                chain.append(poly[j % n])
+                j += 1
+            chains.append(chain + [cross(j % n, (j - 1) % n)])
+    # along the line, inside and outside take turns. Counterclockwise, a part is left at one end of a stretch and entered at the other
+    ends = sorted([(ch[0][1], side > 0, k, 0) for k, ch in enumerate(chains)] + [(ch[-1][1], side < 0, k, 1) for k, ch in enumerate(chains)])
+    after = {}
+    for p, q in zip(ends[0::2], ends[1::2]):
+        out, into = (p, q) if p[3] else (q, p)
+        after[out[2]] = into[2]
+    corners = [y for (x, y), v in zip(poly, f) if v == 0.0]
+    out, left = [], set(range(len(chains)))
+    while left:
+        k = first = min(left)
+        part = []
+        while k in left:
+            left.discard(k)
+            part += chains[k]
+            y0, k = chains[k][-1][1], after[k]
+            y1 = chains[k][0][1]
+            part += [(c, y) for y in sorted((y for y in corners if min(y0, y1) < y < max(y0, y1)), reverse=y1 < y0)]
+        part = [p for i, p in enumerate(part) if math.hypot(p[0] - part[i - 1][0], p[1] - part[i - 1][1]) > 1e-9]
+        if k == first and len(part) > 2:
+            out.append(part)
+    return out
+
+
+def band_over(poly, low, high, tol):
+    """What lies between two profiles [(x, z), ...] that run along x (a deck's ribs), over a plan polygon without holes. Built
+    from planar faces: no Booleans, which fail on outlines without right angles. One closed brep for each piece, or None
+    when one can't be made."""
+    poly = ccw(poly)
+    snap = sorted(x for x, _ in poly)
+
+    def tidy(line):
+        """Breaks that all but meet a corner of the outline meet it, so no face is thinner than the model can show."""
+        out = []
+        for x, z in line:
+            near = min(snap, key=lambda c: abs(c - x))
+            x = near if abs(near - x) < 4 * tol else x
+            if not out or x > out[-1][0] + 1e-9:
+                out.append((x, z))
+        return out
+
+    def z_at(line, x):
+        for (x0, z0), (x1, z1) in zip(line, line[1:]):
+            if x <= x1:
+                break
+        return z0 + (z1 - z0) * (x - x0) / (x1 - x0)
+    low, high = tidy(low), tidy(high)
+    parts = [q for p in halves(poly, max(low[0][0], high[0][0]), 1) for q in halves(p, min(low[-1][0], high[-1][0]), -1)]
+    out = []
+    for part in parts:
+        faces = []
+        for line in (low, high):
+            x0, _, x1, _ = bbox(part)
+            for (xa, za), (xb, zb) in zip(line, line[1:]):
+                if xb <= x0 or xa >= x1:
+                    continue
+                at = lambda x: za + (zb - za) * (x - xa) / (xb - xa)
+                faces += [[(x, y, at(x)) for x, y in q] for p in halves(part, xa, 1) for q in halves(p, xb, -1)]
+        for (ax, ay), (bx, by) in zip(part, part[1:] + part[:1]):
+            def along(line):
+                xs = [x for x, _ in line if min(ax, bx) + 1e-9 < x < max(ax, bx) - 1e-9]
+                return [(x, _y_at((ax, ay), (bx, by), x), z_at(line, x)) for x in sorted(xs, reverse=bx < ax)]
+            bottom = [(ax, ay, z_at(low, ax))] + along(low) + [(bx, by, z_at(low, bx))]
+            top = [(ax, ay, z_at(high, ax))] + along(high) + [(bx, by, z_at(high, bx))]
+            faces.append(bottom + top[::-1])
+        flat = []
+        for f in faces:
+            f = [p for i, p in enumerate(f) if math.dist(p, f[i - 1]) > 1e-9]
+            if len(f) < 3 or math.sqrt(sum(v * v for v in _newell(f))) < 1e-12:
+                continue                                            # no height here
+            pts = [G.Point3d(*p) for p in f]
+            made = G.Brep.CreatePlanarBreps(G.PolylineCurve(pts + [pts[0]]), tol)
+            if not made:
+                return None
+            flat += list(made)
+        joined = G.Brep.JoinBreps(flat, tol)
+        if not joined or len(joined) != 1 or not joined[0].IsSolid:
+            return None
+        if joined[0].SolidOrientation == G.BrepSolidOrientation.Inward:
+            joined[0].Flip()
+        out.append(joined[0])
+    return out
+
+
+def _newell(pts):
+    n = [0.0, 0.0, 0.0]
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        for k in range(3):
+            i, j = (k + 1) % 3, (k + 2) % 3
+            n[k] += (a[i] - b[i]) * (a[j] + b[j]) * 0.5
+    return n
 
 
 def tag(*vals):

@@ -264,6 +264,12 @@ class Attrs(object):
     def SetUserString(self, k, v):
         self.d[k] = v
 
+    def GetUserStrings(self):
+        return types.SimpleNamespace(AllKeys=list(self.d))
+
+    def DeleteUserString(self, k):
+        self.d.pop(k, None)
+
     def AddToGroup(self, i):
         self.groups.append(i)
 
