@@ -616,7 +616,7 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
     st["dirty"] = True
     doc.Views.Redraw()
     Rhino.RhinoApp.WriteLine("Mind Canvas: {} -> {} ({:.2f}s)".format(
-        label, ", ".join("{} {}".format(k, v) for k, v in sorted(todo.items())), time.time() - t0))
+        label, ", ".join(k if isinstance(v, (list, dict)) else "{} {}".format(k, v) for k, v in sorted(todo.items())), time.time() - t0))
     for w in getattr(r, "warnings", []) or []:
         Rhino.RhinoApp.WriteLine("  warning: " + w)
     return r

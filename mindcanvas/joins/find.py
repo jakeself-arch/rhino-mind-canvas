@@ -8,6 +8,8 @@ Walls
         at 15..165 degrees. The host gets notches (its layers on that side, around the joining
         wall's core) and backer studs.
     Wall ends set to "none" (params["joins"]) never join. Walls must overlap in height.
+    A wall with zones (mindcanvas/zones) counts as one WallInfo per part (zone_infos). An end that meets parts of
+    different heights is worked out height by height: Joins.slices.
 Floors
     A wall whose top is at the floor's framing bottom (+- 1/2") and that runs along a boundary
     edge (the edge lies within the wall's thickness + 1") is below the floor: its layers outside
@@ -77,6 +79,7 @@ class Joins(object):
 
     def __init__(self):
         self.ends = {}          # "start" / "end" -> plan.EndCut
+        self.slices = {}        # "start" / "end" -> [(z0, z1, EndCut or None)] when it differs with the height
         self.notches = []       # (plan polygon, d_lo, d_hi, z0, z1): host layers cut around a T
         self.backers = []       # plan.Backer: extra studs in this wall's framing
         self.z_top = {}         # band index -> model units added to the band's top (no explicit extend_top)
@@ -126,6 +129,74 @@ class WallInfo(object):
         except (TypeError, ValueError):
             self.priority = 0.0
         self.styles = params.get("joins") or {}
+        self.region = None          # a part of a wall with zones: what it covers (zones.build.Region)
+        self.part = None            # ... its index from the bottom; `main`: the wall's own style
+        self.main = True
+        self.wz0, self.wz1 = self.z0, self.z1     # the whole wall
+        self.setup = None
+        from .. import zones
+        if zones.of(params, assembly):
+            self._zones(doc, lib, obj, params, wallkind, assembly, s, height)
+
+    def _zones(self, doc, lib, obj, params, wallkind, assembly, s, height):
+        from ..zones import build as zb
+        L = self.curve.GetLength()
+        try:
+            st = zb.Setup(lib, meta.get(obj, meta.ASSEMBLY), params, wallkind.stack_offsets(lib, assembly, params, s),
+                          L / s, height / s, s)
+        except Exception:                 # the build leaves the zones out too, and says why
+            return
+        flip = zb.reversed_(obj.Geometry, self.curve)
+        regs = [zb.region(r, L, self.z0, height, s, flip) for r in st.rows]
+        if sum(1 for r in regs if r is not None) < 2 and regs[-1] is not None:
+            return
+        self.setup = (st, regs)
+
+    def parts(self):
+        """The wall as one info per part (itself when it has no zones), the wall's own style first."""
+        if self.setup is None:
+            return [self]
+        import copy
+        from ..kinds import wall as wallkind
+        st, regs = self.setup
+        out = []
+        for i in reversed(range(len(regs))):
+            if regs[i] is None:
+                continue
+            w = copy.copy(self)
+            w.region, w.part, w.main = regs[i], i, i == len(regs) - 1
+            w.z0, w.z1 = regs[i].z0, regs[i].z1
+            w._stack([(n, wallkind.layer_name(sp, n), sp.get("component", "solid"), a, b, bool(sp.get("core")))
+                      for n, (sp, a, b) in enumerate(st.stacks[i])])
+            out.append(w)
+        return out
+
+    def _stack(self, rows):
+        self.bands = [r[:5] for r in rows]
+        core = [r for r in rows if r[5]]
+        self.ext = max(b[3] for b in self.bands)
+        self.int = min(b[4] for b in self.bands)
+        self.cext = max(b[3] for b in core) if core else self.ext
+        self.cint = min(b[4] for b in core) if core else self.int
+
+    # -- heights (walls with zones) --------------------------------------------------------------
+    def span(self, station):
+        """(z0, z1) of this part at a distance along the curve, None where it is not there."""
+        if self.region is None:
+            return self.z0, self.z1
+        q = self.region.at(station)
+        return (q.z0, q.z1) if q is not None else None
+
+    def station(self, name):
+        return 0.0 if name == "start" else self.curve.GetLength()
+
+    def there(self, station, z):
+        """This part is what the wall is made of at a height. Past the wall's top or base its last part counts."""
+        q = self.span(station)
+        if q is None:
+            return False
+        z = min(max(z, self.wz0), self.wz1)
+        return q[0] - 1e-9 <= z <= q[1] + 1e-9
 
     @property
     def thickness(self):
@@ -180,7 +251,7 @@ def wall_infos(doc, lib):
     out = []
     for o in meta.all_drivers(doc, "wall"):
         try:
-            out.append(WallInfo(doc, lib, o))
+            out.extend(WallInfo(doc, lib, o).parts())
         except Exception:
             pass
     if cache is not None:
@@ -188,14 +259,22 @@ def wall_infos(doc, lib):
     return out
 
 
-def _l_candidate(w, name, walls, snap, gap):
+def _meets(w, o, on_station, gap, z):
+    """Wall o counts for wall w at that place of o: they overlap in height (z None, plain walls), or o is what
+    stands there at height z."""
+    if o.region is None or z is None:
+        return w.z_overlap(o, gap)
+    return min(w.wz1, o.wz1) - max(w.wz0, o.wz0) > gap and o.there(on_station, z)
+
+
+def _l_candidate(w, name, walls, snap, gap, z=None):
     a = w.side(name)
     best = None
     for o in walls:
-        if o.id == w.id or not w.z_overlap(o, gap):
+        if o.id == w.id:
             continue
         for on in o.ends():
-            if o.style(on) == "none":
+            if o.style(on) == "none" or not _meets(w, o, o.station(on), gap, z):
                 continue
             m = plan.l_meeting(a, o.side(on), snap)
             if m is not None and (best is None or m[0] < best[0]):
@@ -203,21 +282,24 @@ def _l_candidate(w, name, walls, snap, gap):
     return best
 
 
-def resolve_end(w, name, walls, snap, gap):
-    """("L", other, other end) | ("T", host, host Side) | None for one end of wall w."""
+def resolve_end(w, name, walls, snap, gap, z=None):
+    """("L", other, other end) | ("T", host, host Side) | None for one end of wall w (at height z, where walls
+    with zones are around)."""
     if w.closed or w.style(name) == "none":
         return None
-    best = _l_candidate(w, name, walls, snap, gap)
+    best = _l_candidate(w, name, walls, snap, gap, z)
     if best is not None:
-        back = _l_candidate(best[1], best[2], walls, snap, gap)
+        back = _l_candidate(best[1], best[2], walls, snap, gap, z)
         if back is not None and back[1].id == w.id and back[2] == name:
             return ("L", best[1], best[2])
     a = w.side(name)
     bestT = None
     for o in walls:
-        if o.id == w.id or not w.z_overlap(o, gap):
+        if o.id == w.id or (o.region is None or z is None) and not w.z_overlap(o, gap):
             continue
         h, t, La, Lb = o.side_at(a.P)
+        if not _meets(w, o, La, gap, z):
+            continue
         if not o.closed:
             margin = 0.5 * w.thickness
             if La < margin or Lb < margin:
@@ -244,8 +326,138 @@ def _masonry_lap(a_info, a, b_info, b, cut, primary):
     cut.lap = (b.line(front), b.line(back), primary)
 
 
+def _zoned_near(me, walls, snap):
+    """A wall with zones is involved at one of this wall's joins (or it has zones itself)."""
+    if me.region is not None:
+        return True
+    others = [o for o in walls if o.region is not None and o.id != me.id]
+    for o in others:
+        for on in o.ends():
+            b = o.side(on)
+            if any(plan.l_meeting(me.side(n), b, snap) for n in me.ends()):
+                return True
+            if plan.t_meeting(b, me.side_at(b.P)[0], snap) is not None:
+                return True
+        if any(plan.t_meeting(me.side(n), o.side_at(me.side(n).P)[0], snap) is not None for n in me.ends()):
+            return True
+    return False
+
+
+def end_slices(w, name, walls, snap, gap):
+    """[(z0, z1, resolve_end result)] from the bottom up: what an end of a wall (or of one part of it) meets."""
+    cache = _STATE["cache"]
+    key = ("slices", w.id, w.part, name, len(walls))
+    if cache is not None and key in cache:
+        return cache[key]
+    span = w.span(w.station(name))
+    out = []
+    if span is not None:
+        a = w.side(name)
+        cuts = set(span)
+        for o in walls:
+            if o.id == w.id or o.region is None:
+                continue
+            at = [o.station(on) for on in o.ends() if plan.l_meeting(a, o.side(on), snap) is not None]
+            h, t, La, Lb = o.side_at(a.P)
+            if plan.t_meeting(a, h, snap) is not None:
+                at.append(La)
+            for st in at:
+                q = o.span(st)
+                if q is not None:
+                    cuts.update(z for z in q if span[0] + 0.25 * gap < z < span[1] - 0.25 * gap)
+        zs = sorted(cuts)
+        for za, zb in zip(zs, zs[1:]):
+            r = resolve_end(w, name, walls, snap, gap, 0.5 * (za + zb))
+            last = out[-1][2] if out else None
+            same = out and (r is None) == (last is None) and (r is None or (
+                r[0] == last[0] and r[1] is last[1] and (r[0] == "T" or r[2] == last[2])))
+            if same:
+                out[-1] = (out[-1][0], zb, last)
+            else:
+                out.append((za, zb, r))
+    if cache is not None:
+        cache[key] = out
+    return out
+
+
+def _end_cut(me, name, r, J):
+    """The EndCut of a resolve_end result (None: no join), its backer stud and note added to J."""
+    if r is None:
+        return None
+    if r[0] == "L":
+        other, on = r[1], r[2]
+        primary = plan.primary_of(me.key(), other.key())
+        style = plan.resolve_style(me.style(name), other.style(on), primary)
+        if style == "none":
+            return None
+        a, b = me.side(name), other.side(on)
+        cut = plan.l_cut(a, b, style, primary, other.id)
+        if cut is None:
+            return None
+        cut.lap = None
+        _masonry_lap(me, a, other, b, cut, primary)
+        bk = plan.l_backer(a, b, primary, style)
+        if bk is not None:
+            J.backers.append(bk)
+        J.partners.add(other.id)
+        J.notes.append("{}: L join ({}, {}) with {}".format(name, style, cut.role, other.id[:8]))
+        return cut
+    host, h = r[1], r[2]
+    style = "butt" if me.style(name) == "butt" else "core"
+    cut = plan.t_cut(me.side(name), h, style, host.id)
+    if cut is None:
+        return None
+    cut.lap = None
+    J.partners.add(host.id)
+    J.notes.append("{}: T join ({}) into {}".format(name, style, host.id[:8]))
+    return cut
+
+
+def _zoned_walls(ctx, me, walls, J):
+    """_wall_walls where zones are involved: every end height by height."""
+    snap, gap = ctx.u(SNAP_IN), ctx.u(1)
+    for name in me.ends():
+        rows = [(za, zb, _end_cut(me, name, r, J)) for za, zb, r in end_slices(me, name, walls, snap, gap)]
+        joined = [q for q in rows if q[2] is not None]
+        if not joined:
+            continue
+        J.ends[name] = max(joined, key=lambda q: q[1] - q[0])[2]
+        if len(rows) > 1:
+            J.slices[name] = rows
+    eps = ctx.u(1.0 / 16)
+    mine = me.part if isinstance(me.part, tuple) else (me.part,)
+    for w in walls:
+        if w.id == me.id:
+            continue
+        for on in w.ends():
+            for za, zb, r in end_slices(w, on, walls, snap, gap):
+                if r is None or r[0] != "T" or r[1].id != me.id or r[1].part not in mine:
+                    continue
+                b, h = w.side(on), r[2]
+                J.partners.add(w.id)
+                J.backers.extend(plan.t_backers(b, h))
+                J.notes.append("T join from {} ({})".format(w.id[:8], on))
+                nt = None if w.style(on) == "butt" else plan.t_notch(b, h, eps)
+                if nt is None:
+                    continue
+                poly, (lo, hi) = nt
+                far = ctx.u(48)
+                J.notches.append((poly, lo, hi, za if za > me.wz0 + ctx.tol else me.wz0 - far,
+                                  zb if zb < me.wz1 - ctx.tol else me.wz1 + far))
+    # a partner of any part is a partner of the wall
+    seen, keep = set(), []
+    for bk in J.backers:
+        k = (tuple(round(v, 6) for v in bk.line.p + bk.line.v), bk.shift)
+        if k not in seen:
+            seen.add(k)
+            keep.append(bk)
+    J.backers = keep
+
+
 def _wall_walls(ctx, me, walls, J):
     snap, gap = ctx.u(SNAP_IN), ctx.u(1)
+    if any(w.region is not None for w in walls) and _zoned_near(me, walls, snap):
+        return _zoned_walls(ctx, me, walls, J)
     for name in me.ends():
         r = resolve_end(me, name, walls, snap, gap)
         if r is None:
@@ -310,10 +522,11 @@ class Edge(object):
         self.index, self.sigma, self.inset, self.wall = index, sigma, inset, wall
 
 
-def aligned_edges(w, poly, snap):
+def aligned_edges(w, poly, snap, at=None):
     """Edges of a CCW plan polygon that run along wall w (within its thickness + snap).
     Edge.sigma: +1 when the wall's exterior faces away from the polygon; Edge.inset: distance
-    from the edge inward to the wall's interior finish face."""
+    from the edge inward to the wall's interior finish face.
+    at: "top" / "base": a part of a wall with zones counts only where it reaches the wall's top / base."""
     out = []
     n = len(poly)
     for i in range(n):
@@ -330,6 +543,10 @@ def aligned_edges(w, poly, snap):
                 continue
             if not w.closed and (La < 1e-9 or Lb < 1e-9):
                 continue
+            if w.region is not None and at is not None:
+                q = w.region.at(La)
+                if q is None or not (q.on_top if at == "top" else q.on_base):
+                    continue
             dM = h.offset_of(M)
             if not (w.int - snap <= dM <= w.ext + snap):
                 continue
@@ -391,7 +608,7 @@ def _wall_floors(ctx, me, walls, J):
         above = F.z_ft - zt <= me.z0 <= F.z_top + zt
         if not (below or above):
             continue
-        edges = aligned_edges(me, F.poly, snap)
+        edges = aligned_edges(me, F.poly, snap, "top" if below else "base")
         if not edges:
             continue
         J.partners.add(F.id)
@@ -402,7 +619,7 @@ def _wall_floors(ctx, me, walls, J):
         target = F.z_cover
         idx = set(e.index for e in edges)
         ups = [w.z0 for w in walls if w.id != me.id and F.z_ft - zt <= w.z0 <= F.z_top + zt
-               and any(e.index in idx for e in aligned_edges(w, F.poly, snap))]
+               and any(e.index in idx for e in aligned_edges(w, F.poly, snap, "base"))]
         if ups:
             target = min(ups)
         dz = target - top
@@ -439,7 +656,7 @@ def _attach_floor(ctx):
         is_up = fb.d_ext - zt <= w.z0 <= z_top + zt
         if not (is_low or is_up):
             continue
-        es = aligned_edges(w, poly, snap)
+        es = aligned_edges(w, poly, snap, "top" if is_low else "base")
         for e in es:
             (lower if is_low else upper).setdefault(e.index, e)
         if es:
@@ -498,7 +715,7 @@ def _wall_roofs(ctx, me, J):
     for rc in roof_contexts(ctx.doc, ctx.lib):
         if abs(me.z1 - rc.base_z) > zt:
             continue
-        edges = aligned_edges(me, rc.plate_poly, snap)
+        edges = aligned_edges(me, rc.plate_poly, snap, "top")
         if not edges:
             continue
         J.partners.add(rc.join_id)
@@ -536,7 +753,7 @@ def _attach_roof(ctx):
     for w in wall_infos(ctx.doc, ctx.lib):
         if abs(w.z1 - ctx.base_z) > zt:
             continue
-        es = aligned_edges(w, poly, snap)
+        es = aligned_edges(w, poly, snap, "top")
         if es:
             ctx.join_partners.add(w.id)
             for e in es:
@@ -553,6 +770,26 @@ def _attach_roof(ctx):
             ctx.st[k] = round(v / ctx.s, 4)
 
 
+def _part_of(ctx, infos):
+    """The WallInfo a wall's context stands for: the whole wall, or one part of it over what the context covers
+    (layers that several parts share cover more than one)."""
+    if ctx.region is None:
+        return infos[0]
+    import copy
+    chain = getattr(ctx, "chain", None)
+    if chain is None:
+        chain = [next((i for i, c in enumerate(getattr(ctx, "zone_list", None) or []) if c is ctx), None)]
+    me = next((w for w in infos if w.part == chain[-1]), infos[0])
+    if me.region is None or not ctx.region.strips:
+        return me
+    if len(chain) > 1:
+        me = copy.copy(me)
+        me.region = ctx.region
+        me.z0, me.z1 = ctx.region.z0, ctx.region.z1
+        me.part = tuple(chain)
+    return me
+
+
 # -- walls: entry point --------------------------------------------------------------------------------
 def attach_wall(ctx, driver_obj):
     """Fill ctx.joins for a wall: its joined ends, notches and backers as a T host, top changes
@@ -563,13 +800,11 @@ def attach_wall(ctx, driver_obj):
     try:
         with session():
             walls = wall_infos(ctx.doc, ctx.lib)
-            me = None
-            for w in walls:
-                if w.id == str(driver_obj.Id):
-                    me = w
-            if me is None:
-                me = WallInfo(ctx.doc, ctx.lib, driver_obj)
-                walls = walls + [me]
+            mine = [w for w in walls if w.id == str(driver_obj.Id)]
+            if not mine:
+                mine = WallInfo(ctx.doc, ctx.lib, driver_obj).parts()
+                walls = walls + mine
+            me = _part_of(ctx, mine)
             _wall_walls(ctx, me, walls, J)
             _wall_floors(ctx, me, walls, J)
             _wall_roofs(ctx, me, J)

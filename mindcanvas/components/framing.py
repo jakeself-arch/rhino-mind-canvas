@@ -34,6 +34,11 @@ the wall depth), flat rough sill (sill_plates). Metal: two boxed jamb studs each
 toe), head track + box header (two C's at the wall faces closed by a top track) or L-header
 (header_type "L": two angles lapping the top track), sill track. Bottom plates / tracks are cut
 out of door openings; cavity fill and bridging skip the framed opening.
+
+Wall zones (mindcanvas/zones): where the layer covers only a part of the wall (ctx.region), plates and tracks run
+along the strips it covers, with a stud on each side of every step, and each stud reaches from its strip's bottom
+plate to its top plate. An opening that goes on into the part above has no header here, one that goes on below no
+sill (Opening.open_top / open_bottom).
 """
 
 import math
@@ -41,6 +46,7 @@ import re
 
 import Rhino
 
+from ..joins import plan as jplan
 from .. import geo, profiles, units
 from ..openings import core as openings
 from ..openings import geom as opgeom
@@ -130,10 +136,11 @@ def _area(curve):
 class _Stud(object):
     """kind: end | corner | field | king | jack | jamb | cripple; opf: the _OpFrame of an
     opening member."""
-    __slots__ = ("seg", "s", "facing", "kind", "opf")
+    __slots__ = ("seg", "s", "facing", "kind", "opf", "run")
 
     def __init__(self, seg, s, facing, kind, opf=None):
         self.seg, self.s, self.facing, self.kind, self.opf = seg, s, facing, kind, opf
+        self.run = None
 
 
 class _OpFrame(object):
@@ -142,13 +149,24 @@ class _OpFrame(object):
 
     def __init__(self, op, seg, sc, x0, x1):
         self.op, self.seg, self.sc, self.x0, self.x1 = op, seg, sc, x0, x1
+        self.open_top = op.open_top
         self.head_top = op.rz1          # cripples above start here
         self.sill_bottom = op.rz0       # cripples below end here (windows)
         self.jack_top = op.rz1
 
     @property
     def door(self):
-        return self.op.door
+        return self.op.door or self.op.open_bottom
+
+
+class Run(object):
+    """A stretch of the wall with one bottom and one top: what plates, tracks and studs follow. ctx: the context
+    limited to it. low: too low for studs."""
+
+    def __init__(self, ctx, s0, s1, z0, z1):
+        self.ctx, self.s0, self.s1, self.z0, self.z1 = ctx, s0, s1, z0, z1
+        self.zb, self.zt = z0, z1                 # between the plates / tracks
+        self.low = False
 
 
 class Layout(object):
@@ -156,6 +174,10 @@ class Layout(object):
 
     def __init__(self, ctx, band):
         self.ctx, self.band = ctx, band
+        self.runs = self._runs()
+        self.slices = self._slices()
+        self.rules = self._corner_rules()
+        ctx = self.ctx
         o = self.opts = ctx.options(band)
         self.system_name = o.get("system") or DEFAULT_SYSTEM
         self.sys = ctx.lib.framing_system(self.system_name)
@@ -174,6 +196,8 @@ class Layout(object):
         self.length_in = self.center.GetLength() / ctx.s
         self._split()
         self._place()
+        self._steps()
+        self._posts()
         self._backers()
         self.ops = self._openings()
 
@@ -260,6 +284,130 @@ class Layout(object):
             for s, facing, kind in sorted(kept):
                 self.studs.append(_Stud(i, s, facing, kind))
 
+    # -- wall zones ----------------------------------------------------------------
+    def _runs(self):
+        from ..zones import build as zones
+        ctx, band = self.ctx, self.band
+        rows = zones.strips(ctx, band)
+        if rows is None:
+            z0, z1 = ctx.z_range(band)
+            return [Run(ctx, None, None, z0, z1)]
+        return [Run(zones.piece(ctx, q.s0, q.s1), q.s0, q.s1, q.z0, q.z1) for q in rows]
+
+    def run_at(self, point):
+        """The Run over a plan point, None where the layer has nothing."""
+        if len(self.runs) == 1 and self.runs[0].s0 is None:
+            return self.runs[0]
+        crv = self.ctx.curve
+        ok, t = crv.ClosestPoint(G.Point3d(point.X, point.Y, crv.PointAtStart.Z))
+        s = crv.GetLength(G.Interval(crv.Domain.T0, t)) if t - crv.Domain.T0 > 1e-12 else 0.0
+        for r in self.runs:
+            if r.s0 - 1e-9 <= s <= r.s1 + 1e-9:
+                return r
+        return None
+
+    def run_of(self, st):
+        """The Run a stud stands in: at a step, the one on its own side."""
+        if getattr(st, "run", None) is not None:
+            return st.run
+        return self.run_at(self.frame(st, self.center.PointAtStart.Z).Origin)
+
+    def _slices(self):
+        """[(centerline, z0, z1)] where the wall joined to this one changes with the height, so that this one stops
+        at different lengths (joins.geom.slabs). The layout is made for the longest; _spans cuts it."""
+        from ..joins import geom as jgeom
+        ctx, d = self.ctx, self.band.d_mid
+        J = getattr(ctx, "joins", None)
+        if J is None or not J.slices or ctx.curve.IsClosed:
+            return []
+        self.ctx = jgeom.longest(ctx, d, dict((n, (r.z0, r.z1)) for n, r in (("start", self.runs[0]), ("end", self.runs[-1]))))
+        z0, z1 = min(r.z0 for r in self.runs), max(r.z1 for r in self.runs)
+        return [(jgeom.centerline(c, d), za, zb) for c, za, zb in jgeom.slabs(ctx, z0, z1)]
+
+    def _corner_rules(self):
+        """Heights where the layer stands on one side of a corner of the wall only: [(corner, z0, z1, after, offset,
+        sign)] (zones.build.Corner.rule)."""
+        from ..zones import build as zones
+        return [(c,) + r for _, c in zones.corners(self.ctx) for r in c.rule(self.ctx.zone_ids)]
+
+    def _spans(self, point, za, zb, near=0.25):
+        """The heights in za..zb where the layer reaches a plan point on its centerline (within `near` stud widths)."""
+        rows = [(za, zb)]
+        for c, z0, z1, after, off, sign in self.rules:
+            n = jplan.left(c.b if after else c.a)
+            x, y = point.X - c.P[0], point.Y - c.P[1]
+            reach = 2.0 * max(abs(v) for q in c.full if q is not None for v in q)
+            if math.hypot(x, y) < reach and sign * (x * n[0] + y * n[1] - off) > 1e-6:
+                rows = _minus(rows, z0, z1)
+        if self.slices:
+            rows = [q for a, b in rows for q in self._sliced(point, a, b, near)]
+        return rows
+
+    def _sliced(self, point, za, zb, near):
+        out = []
+        for crv, z0, z1 in self.slices:
+            p = G.Point3d(point.X, point.Y, crv.PointAtStart.Z)
+            ok, t = crv.ClosestPoint(p)
+            a, b = max(za, z0), min(zb, z1)
+            if b - a > 1e-9 and crv.PointAt(t).DistanceTo(p) <= near * self.w:
+                if out and abs(out[-1][1] - a) < 1e-9:
+                    out[-1] = (out[-1][0], b)
+                else:
+                    out.append((a, b))
+        return out
+
+    def _posts(self):
+        """A stud where the wall stops at some heights and runs on at others."""
+        w = self.w
+        ends = [q for crv, _, _ in self.slices for q in ((crv.PointAtStart, 1), (crv.PointAtEnd, -1))]
+        d, z = self.band.d_mid, self.center.PointAtStart.Z
+        for c, _, _, after, off, _ in self.rules:              # its own run ends at the other run's offset `off`
+            own, other = c.line(not after, d), c.line(after, off)
+            s = jplan.intersect(own.p, own.v, other.p, other.v)
+            if s is not None and (s < 0) == after:              # (past the corner its corner studs do)
+                q = own.at(s)
+                ends.append((G.Point3d(q[0], q[1], z), -1 if after else 1))
+        for P, side in ends:
+            seg, sc = self._seg_station(P)
+            x = sc + side * 0.5 * w
+            if sc < 1e-6 or sc > self.segs[seg].GetLength() - 1e-6:
+                continue
+            # it takes the place of a field stud, or of an end stud that would stand past this height's end
+            self.studs = [q for q in self.studs if q.seg != seg or abs(q.s - x) >= w - 1e-9
+                          or q.kind != "field" and (x - q.s) * side < 1e-9]
+            if all(q.seg != seg or abs(q.s - x) >= w - 1e-9 for q in self.studs):
+                self.studs.append(_Stud(seg, x, side, "end"))
+        self.studs.sort(key=lambda q: (q.seg, q.s))
+
+    def _steps(self):
+        """An end stud on each side of every step, and no studs where the layer has nothing."""
+        if self.runs[0].s0 is None:
+            return
+        crv, w = self.ctx.curve, self.w
+        z = self.center.PointAtStart.Z
+        L = crv.GetLength()
+        eps = 2 * self.ctx.tol
+        self.studs = [st for st in self.studs if self.run_of(st) is not None]
+        new = []
+        for r in self.runs:
+            for s, side in ((r.s0, 1), (r.s1, -1)):
+                if s <= eps and not crv.IsClosed or s >= L - eps and not crv.IsClosed:
+                    continue
+                ok, t = crv.LengthParameter(min(max(s, 0.0), L))
+                seg, sc = self._seg_station(crv.PointAt(t))
+                Ls = self.segs[seg].GetLength()
+                if sc < self.D or sc > Ls - self.D:
+                    continue                      # at a corner: its own studs do
+                if any(abs(op.s - s) < op.rx + 3 * w and op.rz0 < r.z1 and op.rz1 > r.z0 for op in self.ctx.openings):
+                    continue                      # in or next to an opening: its jamb studs do
+                x = sc + side * 0.5 * w
+                self.studs = [q for q in self.studs if q.seg != seg or abs(q.s - x) >= w - 1e-9 or q.kind != "field"]
+                if all(q.seg != seg or abs(q.s - x) >= w - 1e-9 for q in self.studs + new):
+                    st = _Stud(seg, x, side, "end")
+                    st.run = r
+                    new.append(st)
+        self.studs = sorted(self.studs + new, key=lambda q: (q.seg, q.s))
+
     def _backers(self):
         """Extra studs where other walls join this one (joins: L corner backer, T backers):
         field studs within a stud width give way; a backer next to an end / corner stud is
@@ -302,7 +450,10 @@ class Layout(object):
         out = []
         w = self.w
         z = self.center.PointAtStart.Z
+        inch = ctx.u(1.5)
         for op in ctx.openings:
+            if op.zone_z is not None and (op.rz0 > op.zone_z[1] - inch or op.rz1 < op.zone_z[0] + inch):
+                continue                          # it only touches this part's edge
             o = op.plane.Origin
             seg, sc = self._seg_station(G.Point3d(o.X, o.Y, z))
             opf = _OpFrame(op, seg, sc, -op.rx, op.rx)
@@ -340,7 +491,9 @@ class Layout(object):
         if opf is None or st.kind in ("king", "jamb"):
             return [(zb, zt)]
         if st.kind == "jack":
-            return [(zb, opf.jack_top)]
+            return [(zb, zt if opf.open_top else min(opf.jack_top, zt))]
+        if opf.open_top:
+            return [] if opf.door else [(zb, opf.sill_bottom)]
         out = [(opf.head_top, zt)]
         if not opf.door:
             out.insert(0, (zb, opf.sill_bottom))
@@ -362,7 +515,7 @@ class Layout(object):
         for opf in self.ops:
             x = opf.op.local(c)[0]
             if opf.x0 - 1e-9 < x < opf.x1 + 1e-9 and self._in_wall_of(opf, c):
-                out.append((None if opf.door else opf.sill_bottom, opf.head_top))
+                out.append((None if opf.door else opf.sill_bottom, 1e9 if opf.open_top else opf.head_top))
         return out
 
     def frame(self, stud, z):
@@ -493,14 +646,18 @@ def _channel(ctx, d_hi, d_lo, z_lo, z_hi, t, opening):
 STUD_ROLES = {"king": "king_stud", "jack": "jack_stud", "jamb": "jamb_stud", "cripple": "cripple"}
 
 
-def _studs(ctx, lay, zb, zt):
-    """Every stud between the plates / tracks; opening members get their own lengths."""
+def _studs(ctx, lay):
+    """Every stud between the plates / tracks of its run; opening members get their own lengths."""
     loops = profiles.build(lay.stud, ctx.s)
     member = lay.name("stud", lay.stud_name)
     blocks = {}
     out = []
     for st in lay.studs:
-        for za, zz in lay.extents(st, zb, zt):
+        run = lay.run_of(st)
+        if run is None or run.low:
+            continue
+        at = lay.frame(st, lay.center.PointAtStart.Z).Origin
+        for za, zz in [q for a, b in lay.extents(st, run.zb, run.zt) for q in lay._spans(at, a, b)]:
             if zz - za < ctx.u(1):
                 continue
             L_in = round((zz - za) / ctx.s, 4)
@@ -515,8 +672,9 @@ def _studs(ctx, lay, zb, zt):
     return out
 
 
-def _run(ctx, lay, solids, material, role, member):
-    extra = {"length": round(lay.length_in, 4), "member": member}
+def _run(ctx, lay, solids, material, role, member, run=None):
+    n = lay.length_in if run is None or run.s0 is None else (run.s1 - run.s0) / ctx.s
+    extra = {"length": round(n, 4), "member": member}
     return [Part(s, material, role=role, extra=extra) for s in solids]
 
 
@@ -533,12 +691,12 @@ def _minus(spans, lo, hi):
     return out
 
 
-def _cavity(ctx, lay, zb, zt, cuts=(), cut_material=None, cut_member=None):
-    """Fill between the members from zb to zt; `cuts` are z-intervals filled
-    with blocking instead. Bays inside an opening skip its framed zone.
+def _cavity(ctx, lay, limits, rows=None, cut_material=None, cut_member=None):
+    """Fill between the members; limits(run) -> (zb, zt); rows(zb, zt) -> z-intervals filled with
+    blocking instead. Bays inside an opening skip its framed zone.
     Falls back to one continuous fill band."""
     fill = lay.opts.get("cavity_fill")
-    if not fill and not cuts:
+    if not fill and not rows:
         return []
     out = []
     try:
@@ -549,16 +707,31 @@ def _cavity(ctx, lay, zb, zt, cuts=(), cut_material=None, cut_member=None):
         if fill:
             ctx.warn("Cavity fill between studs failed ({}); filled as one band.".format(ex))
             band = lay.band
-            solids = ctx.solids(band.d_mid + 0.5 * lay.D, band.d_mid - 0.5 * lay.D, zb, zt)
-            out += [Part(s, fill, role="insulation") for s in openings.cut(ctx, solids, band, zb)]
+            for r in lay.runs:
+                if r.low:
+                    continue
+                zb, zt = limits(r)
+                solids = r.ctx.solids(band.d_mid + 0.5 * lay.D, band.d_mid - 0.5 * lay.D, zb, zt)
+                out += [Part(s, fill, role="insulation") for s in _cut_ops(ctx, lay, solids, "the insulation")]
         return out
-    cuts = sorted(c for c in cuts if zb < c[0] < c[1] < zt)
-    base, z = [], zb
-    for c0, c1 in cuts:
-        base.append((z, c0))
-        z = c1
-    base.append((z, zt))
+    spans_of = {}
+    for r in lay.runs:
+        zb, zt = limits(r)
+        cuts = sorted(c for c in (rows(zb, zt) if rows else ()) if zb < c[0] < c[1] < zt)
+        base, z = [], zb
+        for c0, c1 in cuts:
+            base.append((z, c0))
+            z = c1
+        base.append((z, zt))
+        spans_of[id(r)] = zb, base, cuts
     for crv in pieces:
+        r = lay.runs[0]
+        if r.s0 is not None:
+            amp = G.AreaMassProperties.Compute(crv)
+            r = lay.run_at(amp.Centroid) if amp is not None else None
+        if r is None or r.low:
+            continue
+        zb, base, cuts = spans_of[id(r)]
         regions = G.Brep.CreatePlanarBreps(crv, ctx.tol)
         if not regions:
             continue
@@ -573,6 +746,9 @@ def _cavity(ctx, lay, zb, zt, cuts=(), cut_material=None, cut_member=None):
             out.append(Part(geo.extrude_region(reg, c0, c1 - c0, ctx.tol), cut_material, role="blocking",
                             extra={"length": run_in, "member": cut_member}))
         if fill:
+            if lay.slices or lay.rules:
+                amp = G.AreaMassProperties.Compute(crv)
+                spans = [q for a, b in spans for q in lay._spans(amp.Centroid, a, b, 0.05)]
             for z0, z1 in spans:
                 if z1 - z0 > ctx.u(0.5):
                     out.append(Part(geo.extrude_region(reg, z0, z1 - z0, ctx.tol), fill, role="insulation",
@@ -614,14 +790,35 @@ def _channel_yz(y_hi, y_lo, z_lo, z_hi, t, opening):
     return pts
 
 
+def _cut_ops(ctx, lay, solids, what):
+    """Every framed opening cut out."""
+    cutters = [opf.op.cutter(ctx, opf.x0, opf.x1, opf.op.rz0, opf.op.rz1) for opf in lay.ops]
+    return openings.subtract(ctx, solids, cutters, what) if cutters else solids
+
+
 def _cut_doors(ctx, lay, solids, z_lo, z_hi):
     """Cut plates / tracks out of door openings (between the jambs)."""
+    if lay.runs[0].s0 is not None:
+        return _cut_ops(ctx, lay, solids, "a plate")       # a window can reach a plate at a zone line
     cutters = [opf.op.cutter(ctx, opf.x0, opf.x1, z_lo - ctx.u(1), z_hi + ctx.u(0.25))
                for opf in lay.ops if opf.door]
     return openings.subtract(ctx, solids, cutters, "a bottom plate") if cutters else solids
 
 
-def _wood_openings(ctx, band, lay, zt):
+def _top_at(lay, op, name="zt"):
+    """The lowest top (between the plates) over an opening."""
+    if lay.runs[0].s0 is None:
+        return getattr(lay.runs[0], name)
+    here = [r for r in lay.runs if r.s1 > op.s - op.rx + 1e-9 and r.s0 < op.s + op.rx - 1e-9 and r.z1 > op.rz0]
+    return min([getattr(r, name) for r in here] or [max(getattr(r, name) for r in lay.runs)])
+
+
+def _sill_here(op, lay):
+    """This part holds the sill of an opening (and is not a door)."""
+    return not op.door and not op.open_bottom
+
+
+def _wood_openings(ctx, band, lay):
     """Built-up header (plies on edge sized by the span, plywood spacer or rigid insulation to
     fill the wall depth) over the jacks, and a flat rough sill under windows."""
     parts = []
@@ -630,12 +827,14 @@ def _wood_openings(ctx, band, lay, zt):
     for opf in lay.ops:
         op = opf.op
         x0, x1 = opf.x0, opf.x1
+        zt = _top_at(lay, op)
+        opf.open_top = opf.open_top or op.zone_z is not None and op.rz1 > zt - ctx.u(1)
         name, prof = _header_member(ctx, lay, x1 - x0, "2x10")
         pw_in, hd_in = profiles.size(prof)
         pw, hd = pw_in * ctx.s, hd_in * ctx.s
         zh0 = op.rz1
         zh1 = min(zh0 + hd, zt)
-        if zh1 - zh0 < hd - ctx.tol:
+        if zh1 - zh0 < hd - ctx.tol and not opf.open_top:
             ctx.warn("Header over '{}' cut down to {} to fit under the top plates.".format(
                 op.name, units.format_inches((zh1 - zh0) / ctx.s)))
         opf.jack_top, opf.head_top = zh0, zh1
@@ -650,10 +849,10 @@ def _wood_openings(ctx, band, lay, zt):
         member = lay.name("header", name)
         mats = {"header": lay.material, "header_spacer": lay.opt("header_spacer", "Plywood Sheathing"),
                 "header_insulation": lay.opt("header_insulation", "Rigid Insulation XPS")}
-        if zh1 - zh0 > ctx.tol:
+        if zh1 - zh0 > ctx.tol and not opf.open_top:
             for role, ya, yb in layers:
                 parts += _sweep_parts(ctx, op, _rect_yz(ya, yb, zh0, zh1), x0 - w, x1 + w, mats[role], role, member)
-        if not op.door:
+        if _sill_here(op, lay):
             ns = max(1, int(lay.opt("sill_plates", 1)))
             opf.sill_bottom = op.rz0 - ns * w
             for j in range(ns):
@@ -670,7 +869,7 @@ def _c_points(prof):
     return [(p.X, p.Y) for p in pts]
 
 
-def _metal_openings(ctx, band, lay, z1, zt, t, leg, track_name, deflection):
+def _metal_openings(ctx, band, lay, t, leg, track_name, deflection):
     """Head track over the opening with a box header (two C's toe to toe at the wall faces,
     closed by a top track) or an L-header (two angles lapping the top track), sill track
     under windows. Jambs are the boxed studs added by the layout."""
@@ -681,6 +880,11 @@ def _metal_openings(ctx, band, lay, z1, zt, t, leg, track_name, deflection):
     for opf in lay.ops:
         op = opf.op
         x0, x1 = opf.x0, opf.x1
+        z1, zt = _top_at(lay, op, "z1"), _top_at(lay, op)
+        opf.open_top = opf.open_top or op.zone_z is not None and op.rz1 > zt - ctx.u(1)
+        if opf.open_top:
+            _metal_sill(ctx, lay, opf, parts, d_hi, d_lo, leg, t, tmember)
+            continue
         htype = str(lay.opt("header_type", (lay.sys.get("header") or {}).get("type", "box"))).lower()
         if htype == "l" and deflection:
             ctx.warn("L-headers need a plain top track; using a box header with the deflection track.")
@@ -717,11 +921,23 @@ def _metal_openings(ctx, band, lay, z1, zt, t, leg, track_name, deflection):
                                   lay.material, "head_track", tmember)
             opf.head_top = zc1 + t
         opf.jack_top = opf.head_top
-        if not op.door:
-            parts += _sweep_parts(ctx, op, _channel_yz(d_hi, d_lo, op.rz0 - leg, op.rz0, t, "down"), x0, x1,
-                                  lay.material, "sill_track", tmember)
-            opf.sill_bottom = op.rz0 - t
+        _metal_sill(ctx, lay, opf, parts, d_hi, d_lo, leg, t, tmember)
     return parts
+
+
+def _metal_sill(ctx, lay, opf, parts, d_hi, d_lo, leg, t, member):
+    op = opf.op
+    if _sill_here(op, lay):
+        parts += _sweep_parts(ctx, op, _channel_yz(d_hi, d_lo, op.rz0 - leg, op.rz0, t, "down"), opf.x0, opf.x1,
+                              lay.material, "sill_track", member)
+        opf.sill_bottom = op.rz0 - t
+
+
+def _solid_run(ctx, lay, r, d_hi, d_lo, member):
+    """A stretch too low for studs: solid blocking."""
+    r.low = True
+    solids = _cut_ops(ctx, lay, r.ctx.solids(d_hi, d_lo, r.z0, r.z1), "a low part")
+    return [Part(s, lay.material, role="blocking", extra={"length": round(lay.length_in, 4), "member": member}) for s in solids]
 
 
 # -- systems ----------------------------------------------------------------
@@ -732,22 +948,28 @@ def _wood(ctx, band, lay, z0, z1):
     d_hi, d_lo = band.d_mid + 0.5 * lay.D, band.d_mid - 0.5 * lay.D
     member = lay.name("plate", lay.stud_name)
     parts = []
-    for j in range(nb):
-        solids = _cut_doors(ctx, lay, ctx.solids(d_hi, d_lo, z0 + j * pt, z0 + (j + 1) * pt), z0, z0 + nb * pt)
-        parts += _run(ctx, lay, solids, lay.material, "plate", member)
-    for j in range(nt):
-        parts += _run(ctx, lay, ctx.solids(d_hi, d_lo, z1 - (j + 1) * pt, z1 - j * pt), lay.material, "plate", member)
-    zb, zt = z0 + nb * pt, z1 - nt * pt
-    if zt - zb < 4 * pt:
-        raise geo.GeometryError("Wall too short for wood framing.")
-    parts += _wood_openings(ctx, band, lay, zt)
-    parts += _studs(ctx, lay, zb, zt)
+    for r in lay.runs:
+        z0, z1 = r.z0, r.z1
+        r.zb, r.zt = z0 + nb * pt, z1 - nt * pt
+        if r.zt - r.zb < 4 * pt:
+            if r.s0 is None:
+                raise geo.GeometryError("Wall too short for wood framing.")
+            parts += _solid_run(ctx, lay, r, d_hi, d_lo, lay.name("blocking", lay.stud_name))
+            continue
+        for j in range(nb):
+            solids = _cut_doors(ctx, lay, r.ctx.solids(d_hi, d_lo, z0 + j * pt, z0 + (j + 1) * pt), z0, z0 + nb * pt)
+            parts += _run(ctx, lay, solids, lay.material, "plate", member, r)
+        for j in range(nt):
+            solids = r.ctx.solids(d_hi, d_lo, z1 - (j + 1) * pt, z1 - j * pt)
+            if r.s0 is not None:
+                solids = _cut_ops(ctx, lay, solids, "a plate")
+            parts += _run(ctx, lay, solids, lay.material, "plate", member, r)
+    parts += _wood_openings(ctx, band, lay)
+    parts += _studs(ctx, lay)
     if ctx.lod == "detail":
-        cuts = []
-        if lay.opt("blocking", False):
-            zc = 0.5 * (zb + zt)
-            cuts.append((zc - 0.5 * pt, zc + 0.5 * pt))
-        parts += _cavity(ctx, lay, zb, zt, cuts, lay.material, lay.name("blocking", lay.stud_name))
+        mid = lambda zb, zt: [(0.5 * (zb + zt) - 0.5 * pt, 0.5 * (zb + zt) + 0.5 * pt)]
+        parts += _cavity(ctx, lay, lambda r: (r.zb, r.zt), mid if lay.opt("blocking", False) else None, lay.material,
+                         lay.name("blocking", lay.stud_name))
     return parts
 
 
@@ -758,40 +980,57 @@ def _metal(ctx, band, lay, z0, z1):
     tname, track = _companion(lib, lay.stud, lay.sys.get("track_family"))
     leg = ctx.u(track["flange"]) if track else ctx.u(1.25)
     tname = tname or "Track"
-    bottom = _cut_doors(ctx, lay, _channel(ctx, d_hi, d_lo, z0, z0 + leg, t, "up"), z0, z0 + leg)
-    parts = _run(ctx, lay, bottom, lay.material, "track", lay.name("track", tname))
-    zt = z1 - t
+    parts = []
     deflection = bool(lay.opt("deflection_track", False))
-    if deflection:
-        dname, dtrack = _companion(lib, lay.stud, lay.sys.get("deflection_family"))
-        dleg = ctx.u(dtrack["flange"]) if dtrack else ctx.u(2.0)
-        gap = min(ctx.u(lay.opt("deflection_gap", 0.75)), dleg - ctx.u(0.5))
-        parts += _run(ctx, lay, _channel(ctx, d_hi, d_lo, z1 - dleg, z1, t, "down"), lay.material,
-                      "track", lay.name("track", dname or "Deflection Track"))
-        zt = z1 - t - gap
-    else:
-        parts += _run(ctx, lay, _channel(ctx, d_hi, d_lo, z1 - leg, z1, t, "down"), lay.material, "track",
-                      lay.name("track", tname))
-    zb = z0 + t
-    if zt - zb < ctx.u(12):
-        raise geo.GeometryError("Wall too short for metal framing.")
-    parts += _metal_openings(ctx, band, lay, z1, zt, t, leg, tname, deflection)
-    parts += _studs(ctx, lay, zb, zt)
+    for r in lay.runs:
+        z0, z1 = r.z0, r.z1
+        if r.s0 is not None and z1 - z0 < ctx.u(14):
+            parts += _solid_run(ctx, lay, r, d_hi, d_lo, lay.name("blocking", lay.stud_name))
+            continue
+        parts += _tracks(ctx, lay, r, d_hi, d_lo, t, leg, tname, deflection)
+        if r.zt - r.zb < ctx.u(12):
+            raise geo.GeometryError("Wall too short for metal framing.")
+    parts += _metal_openings(ctx, band, lay, t, leg, tname, deflection)
+    parts += _studs(ctx, lay)
     if ctx.lod == "detail":
-        parts += _cavity(ctx, lay, zb, z1 - t)
+        parts += _cavity(ctx, lay, lambda r: (r.zb, r.z1 - t))
         sp = ctx.u(lay.opt("bridging_spacing", 0) or 0)
         crc_name = lay.sys.get("bridging")
         if sp > 0 and crc_name:
             crc = lib.profile(crc_name)
             h, c, tc = ctx.u(crc["depth"]), ctx.u(crc["flange"]), ctx.u(crc["t"])
-            cutters = [opf.op.cutter(ctx, opf.x0, opf.x1, (zb - ctx.u(1)) if opf.door else opf.sill_bottom,
-                                     opf.head_top) for opf in lay.ops]
-            zr = zb + sp
-            while zr + h < zt - ctx.u(6):
-                solids = _channel(ctx, band.d_mid + 0.5 * c, band.d_mid - 0.5 * c, zr - 0.5 * h, zr + 0.5 * h, tc, "int")
-                parts += _run(ctx, lay, openings.subtract(ctx, solids, cutters, "bridging"),
-                              lay.material, "bridging", lay.name("bridging", crc_name))
-                zr += sp
+            for r in lay.runs:
+                if r.low:
+                    continue
+                cutters = [opf.op.cutter(ctx, opf.x0, opf.x1, (r.zb - ctx.u(1)) if opf.door else opf.sill_bottom,
+                                         r.z1 if opf.open_top else opf.head_top) for opf in lay.ops]
+                zr = r.zb + sp
+                while zr + h < r.zt - ctx.u(6):
+                    solids = _channel(r.ctx, band.d_mid + 0.5 * c, band.d_mid - 0.5 * c, zr - 0.5 * h, zr + 0.5 * h, tc, "int")
+                    parts += _run(ctx, lay, openings.subtract(ctx, solids, cutters, "bridging"),
+                                  lay.material, "bridging", lay.name("bridging", crc_name), r)
+                    zr += sp
+    return parts
+
+
+def _tracks(ctx, lay, r, d_hi, d_lo, t, leg, tname, deflection):
+    """Bottom and top track of a run; sets what is left between them."""
+    lib, z0, z1 = ctx.lib, r.z0, r.z1
+    cut = (lambda q: _cut_ops(ctx, lay, q, "a track")) if r.s0 is not None else (lambda q: q)
+    bottom = _cut_doors(ctx, lay, _channel(r.ctx, d_hi, d_lo, z0, z0 + leg, t, "up"), z0, z0 + leg)
+    parts = _run(ctx, lay, bottom, lay.material, "track", lay.name("track", tname), r)
+    zt = z1 - t
+    if deflection:
+        dname, dtrack = _companion(lib, lay.stud, lay.sys.get("deflection_family"))
+        dleg = ctx.u(dtrack["flange"]) if dtrack else ctx.u(2.0)
+        gap = min(ctx.u(lay.opt("deflection_gap", 0.75)), dleg - ctx.u(0.5))
+        parts += _run(ctx, lay, cut(_channel(r.ctx, d_hi, d_lo, z1 - dleg, z1, t, "down")), lay.material,
+                      "track", lay.name("track", dname or "Deflection Track"), r)
+        zt = z1 - t - gap
+    else:
+        parts += _run(ctx, lay, cut(_channel(r.ctx, d_hi, d_lo, z1 - leg, z1, t, "down")), lay.material, "track",
+                      lay.name("track", tname), r)
+    r.zb, r.zt = z0 + t, zt
     return parts
 
 

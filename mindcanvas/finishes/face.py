@@ -300,7 +300,7 @@ def opening(ctx, op, face, u):
 def _infos(ctx):
     """(this wall's WallInfo, all of them)."""
     from ..joins import find
-    walls = find.wall_infos(ctx.doc, ctx.lib)
+    walls = [w for w in find.wall_infos(ctx.doc, ctx.lib) if w.main]     # of a wall with zones: its own style
     me = next((w for w in walls if w.id == getattr(ctx, "driver_id", None)), None)
     return me, walls
 
@@ -360,6 +360,8 @@ def of(ctx, name):
     lo, hi = ctx.z_range(band)
     F.base = ctx.base_z / s
     F.z0, F.z1 = (lo if name == "exterior" else ctx.base_z) / s, hi / s
+    if ctx.region is not None:
+        F.z0 = min(F.z0, ctx.base_z / s)
 
     ends, joining = {}, []
     if getattr(ctx, "joins", None) is not None:
@@ -411,7 +413,7 @@ def of(ctx, name):
             (u0, y0), (u1, y1) = run.project(*p), run.project(*q)
             if abs(y0) < 1.0 and abs(y1) < 1.0 and u1 > 0 and u0 < run.length:
                 hs.append((u0, u1, za, zb))
-        F.holes.append(hs)
+        F.holes.append(hs + _other_zones(ctx, name, run, d))
         F.opens.append([])
     for op in ctx.openings:
         o = op.plane.Origin
@@ -427,13 +429,68 @@ def of(ctx, name):
     return F
 
 
+def _other_zones(ctx, name, run, d):
+    """Where other wall types of the same wall have a face of their own: [(u0, u1, z0, z1)] siding and trim leave
+    free. A part whose face lies in the same plane (a shared gypsum board) is no hole."""
+    Z = ctx.zoned
+    if Z is None:
+        return []
+    from .. import geo
+    s = ctx.s
+    out = []
+    for i, (c, reg) in enumerate(zip(Z.zones, Z.regions)):
+        if c is None or c is ctx:
+            continue
+        zone = Z.setup.zones[i] if i < len(Z.setup.zones) else None
+        free = zone.gap if zone is not None and zone.joint == "gap" and name == "exterior" else 0.0     # its shadow gap
+        own = c.bands[0].d_ext if name == "exterior" else c.bands[-1].d_int
+        if name == "interior" and abs(own - d) < ctx.u(1.0 / 16):
+            continue
+        for q in reg.strips:
+            us = []
+            crv = ctx.curve
+            for at in (q.s0 + ctx.tol, q.s1 - ctx.tol):
+                ok, t = crv.LengthParameter(min(max(at, 0.0), crv.GetLength()))
+                f = geo.frame_at(crv, t)
+                p = f.Origin + f.YAxis * d
+                u, y = run.project(p.X / s, p.Y / s)
+                us.append((u, abs(y)))
+            if any(y > 2.0 for _, y in us):
+                pts = [run.project((f2.Origin + f2.YAxis * d).X / s, (f2.Origin + f2.YAxis * d).Y / s)
+                       for f2 in _frames(ctx, q.s0, q.s1)]
+                us = [(u, 0.0) for u, y in pts if abs(y) < 2.0]
+                if len(us) < 2:
+                    continue
+            a, b = min(u for u, _ in us) - ctx.tol / s, max(u for u, _ in us) + ctx.tol / s
+            pad = ctx.u(12) / s
+            near = abs(d) / s + 1.0                 # a corner of the line is this far from the corner of the face
+            a = a - pad if a < near else a
+            b = b + pad if b > run.length - near else b
+            if b > 0 and a < run.length:
+                out.append((a, b, q.z0 / s - (1.0 if q.on_base else 0.0), q.z1 / s + (1.0 if q.on_top else free)))
+    return out
+
+
+def _frames(ctx, s0, s1, n=24):
+    """Frames along a stretch of the wall's line, with one just before and just after every corner in it."""
+    from .. import geo
+    crv = ctx.curve
+    at = [s0 + (s1 - s0) * i / n for i in range(n + 1)]
+    for t in geo.kink_parameters(crv):
+        k = crv.GetLength(geo.G.Interval(crv.Domain.T0, t))
+        at += [v for v in (k - ctx.tol, k + ctx.tol) if s0 <= v <= s1]
+    for v in at:
+        ok, t = crv.LengthParameter(min(max(v, 0.0), crv.GetLength()))
+        yield geo.frame_at(crv, t)
+
+
 def connected(doc, lib, driver_id, face):
     """[(driver id, face)] of the walls whose faces run on around the corners from this one."""
     from ..joins import find
     s = units.inch_scale(doc)
     out, todo = [], [(str(driver_id), face)]
     with find.session():
-        walls = find.wall_infos(doc, lib)
+        walls = [w for w in find.wall_infos(doc, lib) if w.main]
         by = dict((w.id, w) for w in walls)
         while todo:
             k = todo.pop(0)

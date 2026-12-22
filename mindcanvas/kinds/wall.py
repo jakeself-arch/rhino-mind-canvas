@@ -13,6 +13,7 @@ Driver params (stored as JSON on the driver curve; lengths in inches):
     joins        {"start": style, "end": style}: how each end joins another wall
                  (auto | wrap | miter | butt | none; see mindcanvas/joins)
     join_priority  the wall with the higher priority runs through at an L (default 0)
+    zones        other wall types below this one, with lines between them that may step (mindcanvas/zones)
 
 Openings hosted by the wall (mindcanvas/openings) are resolved into ctx.openings by
 place_opening; every component cuts itself, and the units are built after the layers.
@@ -21,7 +22,7 @@ Open curve: exterior is on the LEFT of the drawing direction.
 Closed curve: exterior is outside. `flip` reverses either.
 """
 
-from .. import components, geo, meta, openings, units
+from .. import components, geo, meta, openings, units, zones
 from ..components.base import BuildContext, LayerBand
 from ..finishes import build as finishes
 from ..openings import units as opening_units
@@ -115,14 +116,24 @@ def make_context(doc, lib, driver_obj, assembly_name, params):
     ctx = BuildContext(doc, lib, assembly_name, assembly, params, curve, base_z, height, lod)
     ctx.raw_curve = driver_obj.Geometry.DuplicateCurve()
 
-    for i, (spec, d_ext, d_int) in enumerate(stack_offsets(lib, assembly, params, s_scale)):
+    own = stack_offsets(lib, assembly, params, s_scale)
+    for i, (spec, d_ext, d_int) in enumerate(own):
         ctx.bands.append(LayerBand(i, spec, d_ext, d_int))
     finishes.attach(ctx, driver_obj)             # siding / trim (MCSiding, MCTrim)
+    if zones.of(params, assembly):
+        from ..zones import build as zonebuild
+        zonebuild.attach(ctx, own)               # ctx.zoned: several wall types in this wall
     ctx.openings = openings.resolve(ctx, driver_obj, place_opening)
     finishes.fit_openings(ctx)
     ctx.joins = None
     from .. import joins
     joins.attach_wall(ctx, driver_obj)
+    if ctx.zoned is not None:
+        zonebuild.fit_openings(ctx, lambda c: openings.resolve(c, driver_obj, place_opening))
+        for c, _ in ctx.zoned.contexts:
+            if c is not ctx:
+                joins.attach_wall(c, driver_obj)
+                ctx.join_partners |= c.join_partners
     return ctx
 
 
@@ -220,14 +231,15 @@ def corner_clearance(ctx, crv, k, run_after):
     mx, my = bis * into, bis * y_axis
     if abs(my) < 1e-9:
         return 0.0
-    y_ext = max(b.d_ext for b in ctx.bands)
-    y_int = min(b.d_int for b in ctx.bands)
+    every = getattr(ctx, "corner_bands", None) or (ctx.zoned.extent if ctx.zoned is not None else ctx.bands)
+    y_ext = max(b.d_ext for b in every)
+    y_int = min(b.d_int for b in every)
     return max(0.0, y_ext * mx / my, y_int * mx / my)
 
 
-def build(ctx):
+def build_layers(ctx, bands):
     parts = []
-    for band in ctx.bands:
+    for band in bands:
         if band.thickness <= ctx.tol and band.component != "void":
             ctx.warn("Layer '{}' has no thickness; skipped.".format(band.name))
             continue
@@ -235,14 +247,28 @@ def build(ctx):
         for p in comp.build(ctx, band):
             p.layer_name = p.layer_name or band.name
             parts.append(p)
-    # assembly-level extras that span several layers (flashing, ...), then the wall's own
-    # (params["extras"]: trims added with MCTrim)
-    for i, spec in enumerate(ctx.assembly.get("extras", []) + (ctx.params.get("extras") or [])):
+    return parts
+
+
+def build_extras(ctx, specs):
+    parts = []
+    for i, spec in enumerate(specs):
         band = LayerBand(-1 - i, spec, 0.0, 0.0)
         comp = components.get(band.component)
         for p in comp.build(ctx, band):
             p.layer_name = p.layer_name or band.name
             parts.append(p)
+    return parts
+
+
+def build(ctx):
+    if ctx.zoned is not None:
+        from ..zones import build as zonebuild
+        return zonebuild.build(ctx, build_layers, build_extras)
+    parts = build_layers(ctx, ctx.bands)
+    # assembly-level extras that span several layers (flashing, ...), then the wall's own
+    # (params["extras"]: trims added with MCTrim)
+    parts += build_extras(ctx, ctx.assembly.get("extras", []) + (ctx.params.get("extras") or []))
     # window / door units hosted by this wall
     for op in ctx.openings:
         parts.extend(opening_units.build(ctx, op))

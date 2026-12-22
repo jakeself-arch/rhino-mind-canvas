@@ -190,7 +190,7 @@ class Mesh(object):
         if Mesh.broken:
             raise ValueError("no meshes today")
         self.Vertices, self.Faces = _Verts(), _Faces()
-        self.Ngons = types.SimpleNamespace(AddNgon=lambda n: self.ngons.append(n))
+        self.Ngons = types.SimpleNamespace(AddNgon=lambda n: self.ngons.append(n), AddPlanarNgons=lambda tol: 0)
         self.ngons = []
         self.Normals = types.SimpleNamespace(Count=0, ComputeNormals=self._normals)
 

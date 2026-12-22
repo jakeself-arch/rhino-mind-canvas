@@ -99,7 +99,7 @@ GENERIC = [_assembly(), _lod()]
 
 ACTIONS = {
     "wall": [("Layers...", "MCLayers"), ("Framing...", "MCFraming"), ("Joins...", "MCJoin"),
-             ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
+             ("Split by height...", "MCZones"), ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "curtain_wall": [("Grid editor...", "MCCurtainGrid"), ("All settings...", "MCEditCurtainWall"),
                      ("Add door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "floor": [("Span, spacing, framing...", "MCEditFloor"), ("Section cut", "MCSectionCut")],
@@ -193,6 +193,8 @@ def settings(lib, driver):
         s = dict(prm)
     for k, v in prm.items():
         s.setdefault(k, v)
+    if kind == "wall" and asm.get("zones"):
+        s.setdefault("zones", asm["zones"])
     s.setdefault("height", asm.get("default_height", 120))
     s.setdefault("base_offset", 0)
     s.setdefault("reference", asm.get("default_reference", DEFAULT_REFERENCE.get(kind, "center")))

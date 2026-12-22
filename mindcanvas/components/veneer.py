@@ -14,6 +14,7 @@ option "veneer") with the extra's options; the layers then skip their own.
 LOD: flashing at detail, shelf angles from design up.
 """
 
+import copy
 import math
 
 import Rhino
@@ -155,6 +156,25 @@ def _soft_joint(ctx, st, o, top, material):
     return parts + _support(ctx, st, o, zl, "shelf_angle", material, name)
 
 
+def _feet(ctx, v):
+    """[(curve in the veneer's direction, z)]: the foot of every strip of a wall zone's brick."""
+    from ..zones import build as zones
+    rows = []
+    for q in v.region.strips:
+        if rows and abs(rows[-1][1] - q.s0) < ctx.tol and abs(rows[-1][2] - q.z0) < ctx.tol:
+            rows[-1][1] = q.s1
+        else:
+            rows.append([q.s0, q.s1, q.z0])
+    out = []
+    for s0, s1, z in rows:
+        c = zones.piece(ctx, s0, s1, clad=True).curve
+        if v.sign < 0:
+            c = c.DuplicateCurve()
+            c.Reverse()
+        out.append((c, z))
+    return out
+
+
 def build_base(ctx, vb, o, material=None):
     if ctx.lod == "schematic":
         return []
@@ -165,18 +185,27 @@ def build_base(ctx, vb, o, material=None):
         ctx.warn("{}: no backup layer behind the brick; no flashing.".format(vb.name))
         return []
     material = o.get("material", material or "Flashing")
-    parts = _support(ctx, st, o, st.v.z0, str(o.get("support", "ledge")).lower(), material)
-    doors = [mo for mo in st.v.mos if mo.op.door]
+    support = str(o.get("support", "ledge")).lower()
+    if st.v.region is None:
+        parts = _support(ctx, st, o, st.v.z0, support, material)
+    else:                       # a wall zone: along the foot of every strip
+        parts = []
+        for c, z in _feet(ctx, st.v):
+            s2 = copy.copy(st)
+            s2.v = copy.copy(st.v)
+            s2.v.curve = c
+            parts += _support(ctx, s2, o, z, support, material)
+    doors = [mo for mo in st.v.mos if mo.op.door or mo.op.open_bottom]
     if doors:   # base flashing / shelf angle stop at door openings
         from ..openings import core as openings
-        cutters = [mo.op.cutter(ctx, -mo.hx, mo.hx, st.v.z0 - ctx.u(24), mo.op.rz1) for mo in doors]
+        cutters = [mo.op.cutter(ctx, -mo.hx, mo.hx, min(st.v.z0, mo.op.rz0) - ctx.u(24), mo.op.rz1) for mo in doors]
         cut = []
         for p in parts:
             for g in openings.subtract(ctx, [p.geometry], cutters, "the veneer base"):
                 cut.append(Part(g, p.material, role=p.role, extra=dict(p.extra)))
         parts = cut
     top = o.get("top")
-    if top:
+    if top and st.v.region is None:
         parts += _soft_joint(ctx, st, o, top if isinstance(top, dict) else {"soft_joint": "3/8"}, material)
     return parts
 

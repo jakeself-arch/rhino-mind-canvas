@@ -258,6 +258,11 @@ class Opening(object):
     -W/2..W/2), y = signed offset like LayerBand d (positive = exterior), z = world elevation.
     """
 
+    # set on the copies that the parts of a wall with zones work with (zones/build.py)
+    zone_z = None               # (z0, z1) of the part where the opening is
+    open_bottom = False         # it goes on below the part: no sill here
+    open_top = False            # it goes on above the part: no header or lintel here
+
     def __init__(self, ctx, obj, place):
         self.obj = obj
         self.id = obj.Id
@@ -456,7 +461,8 @@ def cut(ctx, breps, band, z_lo=None):
     """Cut every opening of the context out of a band's solids (rough opening in the backup,
     unit + sealant joint in the cladding)."""
     ops = getattr(ctx, "openings", None) or []
-    if not ops:
+    zoned = getattr(ctx, "region", None) is not None
+    if not ops and not zoned:
         return list(breps)
     if z_lo is None:
         z_lo = ctx.z_range(band)[0]
@@ -464,4 +470,7 @@ def cut(ctx, breps, band, z_lo=None):
     for op in ops:
         x0, x1, z0, z1 = op.hole(ctx, band, z_lo)
         cutters.append(op.cutter(ctx, x0, x1, z0, z1))
+    if zoned:                                # and what other wall types of the same wall take up
+        from ..zones import build as zonebuild
+        cutters += zonebuild.cutters(ctx, band)
     return subtract(ctx, breps, cutters, "'{}'".format(band.name))

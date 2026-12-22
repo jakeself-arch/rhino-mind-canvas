@@ -191,8 +191,15 @@ def parse_inches(text):
 # -- who uses it --------------------------------------------------------------------------------------------------
 def users(doc, name):
     """The assemblies that build from a style (ones with layers of their own don't follow its layers)."""
-    return [d for d in meta.all_drivers(doc) if meta.get(d, meta.ASSEMBLY) == name
-            and meta.get(d, meta.TYPE) != "opening"]
+    return [d for d in meta.all_drivers(doc) if meta.get(d, meta.TYPE) != "opening"
+            and (meta.get(d, meta.ASSEMBLY) == name or name in _zone_styles(d))]
+
+
+def _zone_styles(d):
+    """The styles of the lower parts of a wall split by height (zones)."""
+    if '"zones"' not in (d.Attributes.GetUserString(meta.PARAMS) or ""):
+        return ()
+    return set(z.get("style") for z in meta.params(d).get("zones") or [] if isinstance(z, dict))
 
 
 def usage(doc):
@@ -200,8 +207,8 @@ def usage(doc):
     out = {}
     for d in meta.all_drivers(doc):
         if meta.get(d, meta.TYPE) != "opening":
-            n = meta.get(d, meta.ASSEMBLY)
-            out[n] = out.get(n, 0) + 1
+            for n in set([meta.get(d, meta.ASSEMBLY)]) | set(_zone_styles(d)):
+                out[n] = out.get(n, 0) + 1
     return out
 
 
@@ -454,7 +461,11 @@ def rename(doc, lib, name, new):
         lib.set_model_entries(t, key_of_model(doc))
         with live.quiet():
             for x in ds:
-                meta.write_driver(doc, x, meta.get(x, meta.TYPE), new, meta.params(x))
+                prm, asm = meta.params(x), meta.get(x, meta.ASSEMBLY)
+                for z in prm.get("zones") or []:
+                    if z.get("style") == name:
+                        z["style"] = new
+                meta.write_driver(doc, x, meta.get(x, meta.TYPE), new if asm == name else asm, prm)
     p = _pending().pop((doc.RuntimeSerialNumber, name), None)
     if p:
         _pending()[(doc.RuntimeSerialNumber, new)] = p

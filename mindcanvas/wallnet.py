@@ -300,6 +300,7 @@ def apply(doc, lib, move, label="Move wall"):
             for i, pts in move.pts.items():
                 d = doc.Objects.FindId(_guid(i))
                 doc.Objects.Replace(d.Id, curve_of(doc, pts, d.Geometry.PointAtStart.Z))
+                _move_zones(doc, i, lambda st, i=i: runs.restation(old[i].pts, move.pts[i], st)[0])
             for op, st in todo:
                 prm = meta.params(op)
                 if abs(st - float(prm.get("station", 0.0))) > 1e-4:
@@ -310,6 +311,16 @@ def apply(doc, lib, move, label="Move wall"):
         selection.touch_model()
         out = engine.build_many(doc, [doc.Objects.FindId(i) for i in ids], lib)
     return out
+
+
+def _move_zones(doc, i, where):
+    """The steps between a wall's wall types stay where they are when its line gets longer or shorter."""
+    from .zones import model
+    d = doc.Objects.FindId(_guid(i))
+    prm = meta.params(d)
+    if prm.get("zones"):
+        prm["zones"] = model.mapped(prm["zones"], where)
+        meta.write_driver(doc, d, meta.get(d, meta.TYPE), meta.get(d, meta.ASSEMBLY), prm)
 
 
 def hold(doc, lib, ids):
@@ -345,6 +356,7 @@ def split(doc, lib, d, station):
     the windows and doors that sit on it. Returns the ids of the two walls."""
     from . import wallmasses
     from .openings import core
+    from .zones import model as zonemodel
     lib = lib or library.get()
     if wallmasses.mass_of(doc, d) is not None:
         raise runs.Refused("This wall can't be split: " + MASS)
@@ -374,6 +386,11 @@ def split(doc, lib, d, station):
             e.on_failure(lambda: (engine.delete_parts(doc, new), doc.Objects.Delete(new, True)))
             doc.Objects.Replace(d.Id, parts[0])
             _write_entries(doc, doc.Objects.FindId(d.Id), {})          # its runs are numbered anew
+            zones = zonemodel.split(meta.params(d).get("zones"), station)
+            for i, z in ((d.Id, zones[0]), (new, zones[1])):
+                if z:
+                    x = doc.Objects.FindId(i)
+                    meta.write_driver(doc, x, meta.get(x, meta.TYPE), meta.get(x, meta.ASSEMBLY), dict(meta.params(x), zones=z))
             for op in ops:
                 prm = meta.params(op)
                 st = float(prm.get("station", 0.0))

@@ -75,6 +75,24 @@ expand with `lib.resolve_layer(spec)`. Consequences for components:
   name (duplicates get " (2)"); find neighbors through `ctx.bands`.
 - Assembly `extras` come from the assembly and may not match an edited stack — be defensive.
 
+## Wall types by height
+`mindcanvas/zones/`; use and limits: `docs/WALL-ZONES.md`. The driver stays one wall with its own assembly, which is the **top** part.
+`params["zones"]` (or `"zones"` of an assembly) lists the parts below it from the bottom up:
+`{"style", "line": [[station, height], ...], "align", "shift", "joint", "gap"}`, inches, stations along the line as drawn. An empty list
+switches off the zones of the assembly.
+
+- `model.py` is plain numbers: parsing, the strips a wall falls into, and every edit. `edit.py` is the one place that changes a wall.
+- `build.py` makes a copy of the `BuildContext` for every part, with its own bands and a `region` (strips in model units). A component that
+  reads `ctx.region` builds to it (masonry, framing, veneer); what doesn't is cut to it afterwards (`build.cutters`). `ctx.region is None`
+  means a plain wall, and then nothing of this runs.
+- Parts with the same studs (`_core`) share the core and everything inside it: those layers are built once, in the context of the lowest.
+- `Corner` decides who runs through at a bend of the wall's line, by height. Between walls, `Joins.slices` cuts the corner into heights at
+  which nothing changes, and each slice is an ordinary corner.
+- Openings: every part gets a copy clipped to it (`zone_z`, `open_top`, `open_bottom`). Ask those before you add a head, a sill or a lining.
+- Every part of the model carries `zone` (its style) in its extras, so schedules can tell them apart.
+- Tests: `tests/offline/soliddoc.py` gives solids that answer "is this point inside?". `test_zones_build.py` asks that all over
+  a wall. `zone_sheets.py` draws pictures from the same solids: look at them after a change, they have found faults the points missed.
+
 ## Light brick
 `components/masonry.py` lays out the courses and makes a `components/brickmesh.Unit` (plain Python faces) of every brick, joint
 and weep; `brickmesh.parts` merges them into one mesh per material, plus one per opening for its rowlocks and soldiers. A new
