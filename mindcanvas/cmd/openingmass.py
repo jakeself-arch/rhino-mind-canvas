@@ -9,15 +9,14 @@ With MCLive on, scaling or moving a box with the gumball rebuilds its walls when
 """
 
 import scriptcontext
-import Rhino
 
-from .. import engine, library, live, masses, meta
+from .. import ask, engine, library, live, masses, meta
 from ..openings import core
 from . import ui
-from .opening import STICKY, Settings, pick_type
+from .opening import STICKY, Settings
 from .editopening import select_openings
 
-RI = Rhino.Input
+RI = ask
 
 
 def _filter(doc):
@@ -61,9 +60,7 @@ def run():
         ui.say("No opening types in library/openings.")
         return ui.Result.Cancel
     st = scriptcontext.sticky.get(STICKY, {})
-    tname = st.get("type") if st.get("type") in names else pick_type(lib)
-    if not tname:
-        return ui.Result.Cancel
+    tname = st.get("type") if st.get("type") in names else names[0]
     s = Settings(doc, lib, tname, st.get("params"), st.get("snap", True))
     masses.ensure_layer(doc)
     made = 0
@@ -77,9 +74,9 @@ def run():
         go.SetCommandPrompt("Click a wall for a {} mass, or select boxes to use as masses [{}] (Enter to finish)".format(
             "door" if s.door else "window", s.type_name))
         handlers = s.add_options(go)
-        i_convert = go.AddOption("Convert")
+        i_convert = go.AddOption("Convert", label="Give openings a mass")
         show = RI.Custom.OptionToggle(masses.is_visible(doc), "Off", "On")
-        i_show = ui.add_option_toggle(go, "Show", show)
+        i_show = ui.add_option_toggle(go, "Show", show, label="Show the masses")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             if go.OptionIndex() == i_convert:

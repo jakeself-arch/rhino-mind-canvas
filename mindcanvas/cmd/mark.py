@@ -1,12 +1,11 @@
 """MCMark: type the mark of a door, window or curtain wall. Click its tag or the thing itself. A mark you typed is
 never changed by the numbering; a window's letter goes to every window of that type. Auto numbers it by itself again."""
 
-import Rhino
-
 from ..sheets import edit, refresh, store
+from .. import ask
 from . import sheetui, ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():

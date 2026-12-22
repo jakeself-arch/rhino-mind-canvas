@@ -1,12 +1,11 @@
-"""Shared command-line / dialog helpers for commands."""
+"""Shared helpers for commands. Settings and questions go through ask.py: they show in the panel."""
 
-import System
 import Rhino
 import scriptcontext
 
-from .. import meta, units
+from .. import ask, meta, units
 
-RI = Rhino.Input
+RI = ask
 Result = Rhino.Commands.Result
 
 
@@ -15,7 +14,9 @@ def doc():
 
 
 def say(msg):
+    """A sentence for the person: in the command history, and at the bottom of the panel when it is open."""
     Rhino.RhinoApp.WriteLine(msg)
+    ask.tell(msg)
 
 
 def report(result, label="Built"):
@@ -31,17 +32,17 @@ def report(result, label="Built"):
 
 
 def _idx(ret):
-    """pythonnet returns (index, ref-arg) tuples for AddOption* calls."""
+    """The index an AddOption call answers (Rhino's own also hand the value back)."""
     return ret[0] if isinstance(ret, tuple) else ret
 
 
 def pick_from_list(title, message, items, default=None):
+    """One of a list, chosen in the panel (ask.pick). A command that already shows settings has it as one of them."""
     if not items:
         say("Nothing to choose from.")
         return None
-    arr = System.Array[System.Object](list(items))
-    choice = Rhino.UI.Dialogs.ShowListBox(title, message, arr, default if default in items else items[0])
-    return str(choice) if choice is not None else None
+    i = ask.pick(message, items, default)
+    return str(items[i]) if i is not None else None
 
 
 LAST_ASSEMBLY = "mindcanvas.last_assembly."
@@ -110,17 +111,51 @@ def select_drivers(prompt, kind=None, allow_all=False):
 
 
 def length_option(value_inches, doc_):
-    """OptionDouble in model units for an inch value."""
-    return RI.Custom.OptionDouble(units.to_model(doc_, value_inches))
+    """A length setting: its CurrentValue is in model units, it shows and is typed as 8' 6"."""
+    return ask.Number(units.to_model(doc_, value_inches), scale=units.inch_scale(doc_))
 
 
-def add_option_double(getter, name, opt):
-    return _idx(getter.AddOptionDouble(name, opt))
+def add_option_double(getter, name, opt, label=None, tip=None):
+    return _idx(getter.AddOptionDouble(name, opt, label=label, tip=tip))
 
 
-def add_option_toggle(getter, name, opt):
-    return _idx(getter.AddOptionToggle(name, opt))
+def add_option_toggle(getter, name, opt, label=None, tip=None):
+    return _idx(getter.AddOptionToggle(name, opt, label=label, tip=tip))
 
 
-def add_option_list(getter, name, values, current):
-    return _idx(getter.AddOptionList(name, System.Array[System.String](list(values)), current))
+def add_option_list(getter, name, values, current, labels=None, label=None, tip=None, look=None):
+    return _idx(getter.AddOptionList(name, list(values), current, labels=labels, label=label, tip=tip, look=look))
+
+
+def add_option_style(getter, lib, kind, current, name="Style", label=None, names=None):
+    """The styles of a kind with their layers. style_option reads the one picked."""
+    names = names or lib.assemblies(kind)
+    return add_option_list(getter, name, names, names.index(current) if current in names else 0, labels=names, label=label,
+                           look="style:" + kind)
+
+
+def style_option(getter, lib, kind):
+    """The style picked in an add_option_style: it is what the next ones are drawn with too."""
+    name = lib.assemblies(kind)[getter.Option().CurrentListOptionIndex]
+    set_current_assembly(kind, name)
+    return name
+
+
+def add_option_text(getter, name, value, label=None, tip=None, check=None):
+    """A box with a text. What was typed: option_text(getter). check(text) raises ValueError, with a sentence, when it
+    can't be used."""
+    return _idx(getter.AddOptionText(name, value, label=label, tip=tip, check=check))
+
+
+def option_text(getter):
+    return str(getter.Option().StringOptionValue or "").strip()
+
+
+def option_length(getter):
+    """A length typed into a text setting, in inches. None, with a sentence, when it is not one."""
+    t = option_text(getter)
+    try:
+        return units.parse_length(t)
+    except (ValueError, ZeroDivisionError):
+        say("'{}' is not a length. {}".format(t, ask.LENGTH_HINT))
+        return None

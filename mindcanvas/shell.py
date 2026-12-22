@@ -85,12 +85,31 @@ def on_idle():
     from . import safe
     from .eto import toolbar, workspace
     safe.guard("toolbar", toolbar.follow)
+    if _state().pop("opened", None):
+        safe.guard("older models", regroup)
     workspace.follow()
 
 
+def regroup():
+    """A model built by an older version: its windows and doors get a group of their own, so a click takes just that
+    one. No rebuild and no undo step."""
+    from . import grouping, live
+    doc = Rhino.RhinoDoc.ActiveDoc
+    if doc is None:
+        return
+    was = doc.UndoRecordingEnabled
+    try:
+        doc.UndoRecordingEnabled = False
+        with live.quiet():
+            grouping.upgrade(doc)
+    finally:
+        doc.UndoRecordingEnabled = was
+
+
 def on_ended():
-    from . import launch
-    launch.ended()
+    from . import ask, launch
+    if not ask.waiting():               # a zoom or another view in the middle of a command also ends a command
+        launch.ended()
 
 
 def on_model():
@@ -104,6 +123,7 @@ def on_model():
         overlay.clear()
         workspace.forget()
         selection.touch_model()
+        _state()["opened"] = True
     safe.guard("model change", drop)
 
 
@@ -122,7 +142,7 @@ def enable(panel=True, bar=True):
         workspace.open_panel()
     from .eto import updates
     safe.guard("updates", updates.watch)
-    _state()["on"] = True
+    _state()["on"] = _state()["opened"] = True
 
 
 def disable():

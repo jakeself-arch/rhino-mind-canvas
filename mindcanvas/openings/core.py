@@ -402,16 +402,19 @@ def resolve(ctx, host_obj, place):
     """Opening records for every opening hosted by host_obj (bad ones are skipped with a warning;
     an opening overlapping an earlier one is skipped)."""
     out = []
+    ctx.openings_skipped = skipped = []          # ids: they stay in the model but nothing shows of them
     for o in sorted(hosted(ctx.doc, host_obj.Id), key=lambda o: meta.params(o).get("station", 0)):
         try:
             op = Opening(ctx, o, place)
         except Exception as ex:
             ctx.warn("Opening '{}' skipped: {}".format(meta.get(o, meta.ASSEMBLY), ex))
+            skipped.append(str(o.Id))
             continue
         clash = [q for q in out if abs(q.s - op.s) < q.rx + op.rx + ctx.u(3)
                  and q.rz0 < op.rz1 and q.rz1 > op.rz0]
         if clash:
             ctx.warn("Opening '{}' overlaps another opening; skipped.".format(op.name))
+            skipped.append(str(o.Id))
             continue
         out.append(op)
     return out

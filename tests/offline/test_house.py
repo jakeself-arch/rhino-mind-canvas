@@ -470,7 +470,7 @@ def a_deleted_cut_is_not_made_again_and_other_sections_are_named():
 
 # -- the commands ----------------------------------------------------------------------------------------------------------------------
 class Script(object):
-    """What the user does on the command line: an option's name, ("text", ...), "" for Enter, "Esc"."""
+    """What the user does while a command waits: a button of the panel ("Restore"), a value ("Stories=3"), "" for Enter, "Esc"."""
 
     def __init__(self, *steps):
         self.steps, self.asked = list(steps), []
@@ -478,50 +478,38 @@ class Script(object):
     def install(self):
         import Rhino
         script = self
-        R = types.SimpleNamespace(Option="option", Nothing="nothing", String="string", Cancel="cancel")
+        R = types.SimpleNamespace(Option="option", Nothing="nothing", String="string", Cancel="cancel", Undo="undo", CustomMessage="message")
 
         class Get(object):
             def __init__(self):
-                self.names, self.lists, self.chosen, self.text = [], {}, None, None
+                self.names = []
 
             def SetCommandPrompt(self, s): script.asked.append(s)
-            def SetDefaultString(self, s): self.default = s
+            def SetDefaultString(self, s): pass
             def AcceptNothing(self, on): pass
+            def AcceptUndo(self, on): pass
+            def AcceptCustomMessage(self, on): pass
+            def CustomMessage(self): return self.said
 
-            def AddOption(self, name):
-                assert re.match(r"^[A-Za-z][A-Za-z0-9]*$", name), "not a name Rhino takes: " + name
+            def AddOption(self, name, value, hidden):
+                assert hidden and re.match(r"^[A-Za-z][A-Za-z0-9]*$", name), "not a name Rhino takes: " + name
                 assert name not in self.names, name + " twice"
                 self.names.append(name)
                 return len(self.names)
 
-            def AddOptionList(self, name, values, current):
-                i = self.AddOption(name)
-                self.lists[i] = values
-                return i
-
             def Get(self):
                 step = script.steps.pop(0)
-                if step == "":
-                    return R.Nothing
-                if step == "Esc":
-                    return R.Cancel
+                if step in ("", "Esc"):
+                    return R.Cancel if step else R.Nothing
                 name, _, value = step.partition("=")
-                self.chosen = self.names.index(name) + 1
-                self.value = self.lists[self.chosen].index(value) if value else 0
-                return R.Option
-
-            def GetLiteralString(self):
-                step = script.steps.pop(0)
-                self.text = step
-                return R.Cancel if step == "Esc" else R.String if step else R.Nothing
-
-            def StringResult(self): return self.text
-            def OptionIndex(self): return self.chosen
-            def Option(self): return types.SimpleNamespace(CurrentListOptionIndex=self.value)
+                self.said = fakepanel.do(name, value or None)
+                return R.CustomMessage
 
         from mindcanvas.cmd import house as h, setup, ui, view as v
-        for m in (h, v):
-            m.RI = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(GetOption=Get, GetString=Get))
+        Rhino.Input = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(GetOption=Get, GetString=Get))
+        Rhino.Commands.Command = types.SimpleNamespace(InCommand=lambda: True)
+        import fakepanel
+        fakepanel.install()
         ui.Result = types.SimpleNamespace(Success="ok", Cancel="cancel", Failure="failure")
         h.ui, v.ui = ui, ui
         setup.run = lambda: engine.setup_document(ui.doc())
@@ -539,13 +527,13 @@ def the_commands():
     doc.undo()
     assert doc.ModelAbsoluteTolerance == 0.01, "undo takes MCSetup's tolerance back too"
     doc = fresh()
-    s = Script("Ceilings=12ft", "OneCeiling", "Level1", "ten", "10", "FloorTruss=24in", "Stories=3", "Grade", "-1'-6\"", "")
+    s = Script("Ceiling2", "CeilingLevel1=10", "FloorTruss=Floor - 24\" Open Web Truss, OSB", "Stories=3", "Grade=-1'-6\"", "")
     h, v = s.install()
     assert h.run() == "ok"
     assert [round(l["z"], 2) for l in house.levels(doc)] == [-18, 0, 145.84, 315.69, 460.81], house.levels(doc)
     from mindcanvas.cmd import wall
     assert sys.modules["scriptcontext"].sticky[wall.STICKY]["height"] == 121.125, "the first wall has Level 1's height"
-    s = Script("Level3")
+    s = Script("Choose=Plan - Level 3")
     h, v = s.install()
     assert v.run() == "ok" and near(house.level_at(doc, 315.6875)["z"], 315.6875)
     s = Script("Stories=1", "Esc")
@@ -556,7 +544,7 @@ def the_commands():
     h, v = s.install()
     assert h.run() == "ok" and not doc.templates and any("Only an empty file" in l for l in s.lines)
     doc = fresh()
-    s = Script("SectionA")
+    s = Script("Choose=Section - A")
     h, v = s.install()
     assert v.run() == "cancel" and "HS makes them" in s.lines[-1]
 
@@ -582,8 +570,8 @@ def sheets_come_with_a_new_house_only():
         n, said = hs(doc, "")
         assert n == 1 and "Sheets: A-101 Level 1 plan." in said and any("SH then fills them" in l for l in said)
         assert hs(doc, "")[0] == 0, "nothing changed: the sheets are left alone"
-        assert hs(doc, "Ceilings=12ft", "")[0] == 1, "the plans follow the levels"
-        assert hs(doc, "Sheets=No", "Ceilings=10ft", "")[0] == 0 and hs(doc, "Ceilings=12ft", "")[0] == 0, "No is remembered"
+        assert hs(doc, "Ceilings=12'", "")[0] == 1, "the plans follow the levels"
+        assert hs(doc, "Sheets=No", "Ceilings=10'", "")[0] == 0 and hs(doc, "Ceilings=12'", "")[0] == 0, "No is remembered"
         del have[:]
         doc = fresh("Inches")
         doc.Objects.add(None)
@@ -601,19 +589,11 @@ def sheets_come_with_a_new_house_only():
         sheets.tools, sheets.make, sheets.drawings = old
 
 
-def every_view_has_an_option_name():
-    from mindcanvas.cmd import view
-    doc = fresh()
-    run(doc, {"stories": 3})
-    names = [view.option_name(n) for n in views.names(doc)]
-    assert names == ["Level1", "Level2", "Level3", "RoofPlan", "East", "North", "South", "West", "SectionA", "SectionB", "Model3D"], names
-
-
 def the_template_is_saved_once_and_asks_before_replacing():
     import Rhino
     folder = tempfile.mkdtemp()
     path = os.path.join(folder, apply.TEMPLATE)
-    for steps, saves in ((["SaveTemplate"], 1), (["SaveTemplate", "No"], 0), (["SaveTemplate", "Yes"], 1)):
+    for steps, saves in ((["SaveTemplate"], 1), (["SaveTemplate", "Choose=Keep it"], 0), (["SaveTemplate", "Choose=Replace it"], 1)):
         doc = fresh()
         Rhino.ApplicationSettings = types.SimpleNamespace(FileSettings=types.SimpleNamespace(TemplateFolder=folder))
         h, v = Script(*steps).install()
@@ -675,7 +655,7 @@ for t in (an_empty_file_gets_everything, twice_changes_nothing, a_file_you_work_
           changed_heights_move_the_levels_and_the_plans, the_truss_you_pick_is_the_next_floor, one_undo_takes_it_back_and_redo_brings_it, undo_of_changed_heights,
           nothing_is_touched_when_a_value_is_wrong, one_thing_that_fails_does_not_stop_the_rest, plans_cut_once_and_only_their_viewport,
           the_next_wall_takes_the_height_of_its_level, a_section_follows_its_plane, your_own_view_is_opened_as_you_saved_it,
-          a_deleted_cut_is_not_made_again_and_other_sections_are_named, the_commands, sheets_come_with_a_new_house_only, every_view_has_an_option_name,
+          a_deleted_cut_is_not_made_again_and_other_sections_are_named, the_commands, sheets_come_with_a_new_house_only,
           the_template_is_saved_once_and_asks_before_replacing, written_to_a_file_and_read_back):
     test(t)
 print("{} of {} passed".format(len(ran) - len(failed), len(ran)))

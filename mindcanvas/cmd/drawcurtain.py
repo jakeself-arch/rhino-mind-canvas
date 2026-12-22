@@ -2,14 +2,12 @@
 the mouse, with its bays counted. Options while drawing: Style, Height, Spacing, Flip, Arc, Close, Undo. With curves
 selected it turns them into curtain walls instead (MCCurtainWall)."""
 
-import Rhino
-
-from .. import library, units
+from .. import ask, library, units
 from ..kinds import curtainwall as cwkind
 from . import chain, ui
 from .drawwall import selected_curves
 
-RI = Rhino.Input
+RI = ask
 
 
 class CurtainSettings(object):
@@ -34,14 +32,15 @@ class CurtainSettings(object):
         return changed
 
     def options(self, gp):
-        self.i_style = gp.AddOption("Style")
+        self.i_style = ui.add_option_style(gp, self.lib, cwkind.KIND, self.name)
         ui.add_option_double(gp, "Height", self.height)
         ui.add_option_double(gp, "Spacing", self.spacing)
         self.opt_flip = RI.Custom.OptionToggle(self.flip, "No", "Yes")
         ui.add_option_toggle(gp, "Flip", self.opt_flip)
 
     def picked(self, gp):
-        if gp.OptionIndex() == self.i_style and ui.pick_assembly(self.lib, cwkind.KIND, "Curtain wall style"):
+        if gp.OptionIndex() == self.i_style:
+            ui.style_option(gp, self.lib, cwkind.KIND)
             self.style_changed()
         self.flip = bool(self.opt_flip.CurrentValue)
         for opt, least, default, what in ((self.height, 12.0, 160.0, "height"), (self.spacing, 6.0, self.own, "spacing")):

@@ -3,11 +3,11 @@
 import scriptcontext
 import Rhino
 
-from .. import docutil, engine, house, library, meta, units
+from .. import ask, docutil, engine, house, library, meta, units
 from ..kinds import wall as wallkind
-from . import ui
+from . import snapping, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 REF_OPTIONS = ["ExteriorFace", "InteriorFace", "Center", "CoreExterior", "CoreInterior", "CoreCenter"]
 LOD_OPTIONS = ["Schematic", "Design", "Detail"]
@@ -21,30 +21,28 @@ def _draw_polyline(doc, lib, name, params):
     from ..viewport import ghost
     params = dict(params)
     band = ghost.WallBand(doc, lib, name, params)
-    closed = False
+    closed, snap = False, snapping.Snapper(doc, lib)
     while True:
         gp = RI.Custom.GetPoint()
         n = len(band.points)
         gp.SetCommandPrompt("Start of the wall" if n == 0 else "Next point (Enter to finish)")
         gp.AcceptNothing(n >= 2)
-        i_undo = gp.AddOption("Undo") if n else -1
+        gp.AcceptUndo(n > 0)
         i_close = gp.AddOption("Close") if n >= 2 else -1
         opt_flip = RI.Custom.OptionToggle(bool(params.get("flip")), "No", "Yes")
         ui.add_option_toggle(gp, "Flip", opt_flip)
         ref_i = wallkind.REFERENCES.index(params.get("reference", "center"))
-        i_ref = ui.add_option_list(gp, "Location", REF_OPTIONS, ref_i)
+        i_ref = ui.add_option_list(gp, "Location", REF_OPTIONS, ref_i, label="Location line")
         if n:
             gp.SetBasePoint(band.points[-1], True)
-            z = band.points[0].Z
-            gp.Constrain(G.Plane(G.Point3d(0, 0, z), G.Vector3d.ZAxis), False)
-        gp.MouseMove += band.on_mouse_move
-        gp.DynamicDraw += band.on_draw
+        snap.attach(gp, band, band.points)
         res = gp.Get()
+        if res == RI.GetResult.Undo and n:
+            band.points.pop()
+            continue
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
-            if oi == i_undo and band.points:
-                band.points.pop()
-            elif oi == i_close:
+            if oi == i_close:
                 closed = True
                 break
             elif oi == i_ref:
@@ -54,10 +52,7 @@ def _draw_polyline(doc, lib, name, params):
             band = _rebuilt(band, doc, lib, name, params)
             continue
         if res == RI.GetResult.Point:
-            p = gp.Point()
-            if band.points:
-                p = G.Point3d(p.X, p.Y, band.points[0].Z)
-            band.points.append(p)
+            band.points.append(snap.point(gp))
             continue
         if res == RI.GetResult.Nothing and n >= 2:
             break
@@ -81,7 +76,7 @@ def run():
     lib = library.get()
     if not engine.tolerance_ok(doc):
         ui.say("Mind Canvas: model tolerance is too coarse for assembly detail. Run MCSetup first.")
-    name = ui.current_assembly(lib, "wall", doc)   # Assembly option changes it; no dialog
+    name = ui.current_assembly(lib, "wall", doc)
     if not name:
         ui.say("No wall assemblies in library/assemblies.")
         return ui.Result.Cancel
@@ -104,20 +99,18 @@ def run():
     while True:
         go.SetCommandPrompt("Select wall curves [{}]".format(name))
         go.ClearCommandOptions()
-        i_asm = go.AddOption("Assembly")
+        i_asm = ui.add_option_style(go, lib, "wall", name)
         ui.add_option_double(go, "Height", opt_h)
-        i_ref = ui.add_option_list(go, "Location", REF_OPTIONS, ref_i)
-        i_flip = ui.add_option_toggle(go, "Flip", opt_flip)
+        i_ref = ui.add_option_list(go, "Location", REF_OPTIONS, ref_i, label="Location line")
+        ui.add_option_toggle(go, "Flip", opt_flip)
         i_lod = ui.add_option_list(go, "Detail", LOD_OPTIONS, lod_i)
-        i_draw = go.AddOption("Draw")
+        i_draw = go.AddOption("Draw", label="Draw one")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                picked = ui.pick_assembly(lib, "wall", "Mind Canvas - Wall")
-                if picked:
-                    name = picked
-                    opt_h, ref_i = _defaults(name)
+                name = ui.style_option(go, lib, "wall")
+                opt_h, ref_i = _defaults(name)
             elif oi == i_ref:
                 ref_i = go.Option().CurrentListOptionIndex
             elif oi == i_lod:

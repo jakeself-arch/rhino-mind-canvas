@@ -22,6 +22,7 @@ section drawings.
 - **Toolbar** at the bottom of the active view. Click a tool or type its key and Enter: `V` select, `W` wall, `CW` curtain wall,
   `OP` opening, `FL` floor, `RF` roof, `WM` wall mass, `DI` dimension. A tool stays on until Esc. Enter finishes a wall and the next click
   starts another one; Undo or Ctrl+Z drops the last point, then the last wall. Esc keeps the wall you were drawing.
+  Clicks snap to other walls and to your own points, and line up with them: [docs/SNAPPING.md](docs/SNAPPING.md).
 - **Floors and roofs**: click inside a room (or `Area=Building`), or click outside the walls and pick corners.
 - **Properties panel** (`I`): follows the selection. Pick a style, type a length or height, change any setting. One change is one
   undo step, and when it can't be built nothing changes and the panel says why.
@@ -88,12 +89,15 @@ section drawings.
   an `MCRoof` on top.
 
 ## Commands
+`CL` lists every command in the panel. The options named here are settings in the panel while a command runs: [docs/COMMANDS.md](docs/COMMANDS.md).
+
 | Command | What it does |
 |---|---|
 | `MCPanel` | The Mind Canvas panel: a floating window with every tool (build buttons, edit the selection, draw the view, entourage, library) |
+| `MCCommands` | The list of every command with its key and what it does; a click starts it |
 | `MCUI` | The toolbar, panel, dimensions, handles and right-click menu on or off |
 | `MCDrawWall`, `MCDrawCurtain` | Draw walls / curtain walls with the active style, one after the other, until Esc. Options: Style, Height, Location or Spacing, Flip, Arc, Close, Undo. With curves selected: turn them into walls |
-| `MCDrawFloor`, `MCDrawRoof` | Click inside a room or building, or pick corners. Options: Style, Area (floors), Corners, SelectCurves |
+| `MCDrawFloor`, `MCDrawRoof` | Click inside a room or building, or pick corners. A roof shows its planes under the mouse. Select one to drag any side, its elevation, and a roof's overhang, pitch or ridge. Options: Style, Area (floors), Corners, SelectCurves |
 | `MCStyles`, `MCPickStyle` | The Styles tab; copy a style from a clicked object to the selection, or make it the active one |
 | `MCFlip`, `MCSplit`, `MCDelete` | Flip walls or door swings; cut a wall in two; delete assemblies with their line, parts and openings |
 | `MCTempDims`, `MCMeasureTo` | Temporary dimensions on or off; to faces or centerlines |

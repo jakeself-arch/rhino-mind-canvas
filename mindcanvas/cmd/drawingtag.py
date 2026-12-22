@@ -2,13 +2,14 @@
 or Clear. Stored as user text mc.draw (a layer may carry it too)."""
 
 import scriptcontext
-import Rhino
 
 from ..drawing import tags
+from .. import ask
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 ACTIONS = ["Ground", "NoTone", "Exclude", "NoCut", "Clear"]
+LABELS = ["Ground, with dots", "Without tone", "Left out", "Never cut", "Like everything else"]
 STICKY = "mindcanvas.drawingtag.action"
 
 
@@ -23,8 +24,8 @@ def run():
     while True:
         go.SetCommandPrompt("Select objects to tag")
         go.ClearCommandOptions()
-        i_act = ui.add_option_list(go, "Tag", ACTIONS, act_i)
-        ui.add_option_toggle(go, "Mode", o_remove)
+        i_act = ui.add_option_list(go, "Tag", ACTIONS, act_i, label="In drawings it is", labels=LABELS)
+        ui.add_option_toggle(go, "Mode", o_remove, label="Put this mark on or take it off")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             if go.OptionIndex() == i_act:

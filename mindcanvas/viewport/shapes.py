@@ -87,6 +87,7 @@ class Drag(object):
         self.changes = changes      # driver params to set ({} = no change)
         self.ghost = ghost          # polylines
         self.text = text
+        self.blocked = False        # it can't be let go here
 
 
 class Handle(object):

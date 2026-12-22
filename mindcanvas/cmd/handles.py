@@ -5,12 +5,11 @@ roof plate / overhang / pitch); click the arrow out of a wall's face to flip it.
 mouse on an assembly to see what it is. SnapHead: a window / door drag lands its head on the brick
 coursing (like MCOpening's SnapHead)."""
 
-import Rhino
-
 from ..viewport import overlay
+from .. import ask
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():
@@ -20,23 +19,21 @@ def run():
     opt_l = RI.Custom.OptionToggle(st["labels"] if on else True, "Off", "On")
     opt_s = RI.Custom.OptionToggle(bool(st["snap"]), "No", "Yes")
     go = RI.Custom.GetOption()
-    go.SetCommandPrompt("Viewport handles and hover labels (Enter to apply)")
+    go.SetCommandPrompt("Handles and labels in the view (Enter when done)")
     go.AcceptNothing(True)
+    if not on:
+        overlay.enable(True, True, bool(opt_s.CurrentValue))
     while True:
         go.ClearCommandOptions()
-        ui.add_option_toggle(go, "Handles", opt_h)
-        ui.add_option_toggle(go, "Labels", opt_l)
+        ui.add_option_toggle(go, "Handles", opt_h, label="Arrows to drag")
+        ui.add_option_toggle(go, "Labels", opt_l, label="Labels under the mouse")
         ui.add_option_toggle(go, "SnapHead", opt_s)
-        res = go.Get()
-        if res == RI.GetResult.Option:
-            continue
-        if res != RI.GetResult.Nothing:
-            return ui.Result.Cancel
-        break
-    h, l = bool(opt_h.CurrentValue), bool(opt_l.CurrentValue)
-    if h or l:
-        overlay.enable(h, l, bool(opt_s.CurrentValue))
-    else:
-        overlay.disable()
-    ui.say("Handles {}, hover labels {}.".format("on" if h else "off", "on" if l else "off"))
+        if go.Get() != RI.GetResult.Option:
+            break
+        if opt_h.CurrentValue or opt_l.CurrentValue:
+            overlay.enable(bool(opt_h.CurrentValue), bool(opt_l.CurrentValue), bool(opt_s.CurrentValue))
+        else:
+            overlay.disable()
+        ui.doc().Views.Redraw()
+    ui.say("Handles {}, hover labels {}.".format("on" if opt_h.CurrentValue else "off", "on" if opt_l.CurrentValue else "off"))
     return ui.Result.Success

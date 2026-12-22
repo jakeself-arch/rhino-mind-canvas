@@ -8,13 +8,13 @@ boundary edge the ridge or the eaves run parallel to), Flip (shed: high side), S
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, units
+from .. import ask, engine, library, meta, units
 from ..kinds import roof as roofkind
 from . import chain, ui
 from .floor import SYSTEM_OPTIONS, pick_edge_angle, system_override
 from .wall import LOD_OPTIONS
 
-RI = Rhino.Input
+RI = ask
 SHAPE_OPTIONS = ["Flat", "Shed", "Gable"]
 RIDGE_OPTIONS = ["Long", "Short", "Edge"]
 STICKY = "mindcanvas.roof.settings"
@@ -33,7 +33,7 @@ def run():
     if not names:
         ui.say("No roof assemblies in library/assemblies.")
         return ui.Result.Cancel
-    name = ui.current_assembly(lib, roofkind.KIND, doc)   # Assembly option changes it; no dialog
+    name = ui.current_assembly(lib, roofkind.KIND, doc)
     sticky = scriptcontext.sticky.get(STICKY, {})
 
     def _defaults(asm_name):
@@ -56,25 +56,23 @@ def run():
     while True:
         go.SetCommandPrompt("Select closed roof boundaries (plate line) [{}]".format(name))
         go.ClearCommandOptions()
-        i_asm = go.AddOption("Assembly")
+        i_asm = ui.add_option_style(go, lib, roofkind.KIND, name)
         ui.add_option_double(go, "PlateHeight", opt_plate)
         i_shape = ui.add_option_list(go, "Shape", SHAPE_OPTIONS, shape_i)
-        ui.add_option_double(go, "Pitch", opt_pitch)
+        ui.add_option_double(go, "Pitch", opt_pitch, label="Pitch (x in 12)")
         ui.add_option_double(go, "Overhang", opt_ov)
         ui.add_option_double(go, "Rake", opt_rake)
         i_ridge = ui.add_option_list(go, "Ridge", RIDGE_OPTIONS, ridge_i)
         ui.add_option_toggle(go, "Flip", opt_flip)
-        i_sys = ui.add_option_list(go, "System", SYSTEM_OPTIONS, sys_i)
+        i_sys = ui.add_option_list(go, "System", SYSTEM_OPTIONS, sys_i, label="Framing", labels=["As the style", "Wood", "Metal"])
         i_lod = ui.add_option_list(go, "Detail", LOD_OPTIONS, lod_i)
-        i_draw = go.AddOption("Draw")
+        i_draw = go.AddOption("Draw", label="Draw one")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                picked = ui.pick_assembly(lib, roofkind.KIND, "Mind Canvas - Roof")
-                if picked:
-                    name = picked
-                    shape_i, opt_pitch, opt_ov, opt_rake = _defaults(name)
+                name = ui.style_option(go, lib, roofkind.KIND)
+                shape_i, opt_pitch, opt_ov, opt_rake = _defaults(name)
             elif oi == i_shape:
                 shape_i = go.Option().CurrentListOptionIndex
             elif oi == i_ridge:

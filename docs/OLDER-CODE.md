@@ -6,6 +6,22 @@ built and feel. The list is in the order the work should be done: what you would
 Checked at 0.2.0-test.12. The times are real Rhino times from the test runs in October and December. Nothing here
 changes a model that is already drawn: every rebuild has to give the same assembly, and a test holds it to that.
 
+**Where it stands**: 1, 2 and 3 are rebuilt. The 99 recorded assemblies are made of the same solids as before. The list
+below is the review as it was written. What came of it:
+
+| | Before | Now |
+|---|---|---|
+| Objects in the 26 recorded roofs | 4,832 | 2,025 |
+| in the 28 floors | 1,038 | 504 |
+| in the 30 curtain walls | 7,320 | 2,576 (a straight 20 foot one: 282, now 83) |
+| Trims to make the curtain walls | 1,130 | 0 |
+| Handles on a floor, a roof, a stair, a curtain wall | 1, 3, 0, 2 | every edge, end, leg, grid line and size |
+| Under the mouse while you draw | an outline, nothing, a band | the roof's planes, every tread, every pane |
+
+A change that can't be built leaves the assembly as it was, for all four, from the panel, the handles and the edit
+commands (`commit.py`). Still open: 4 for a change of style in `engine.set_assembly`, and 6. Both wait for the wall work.
+In Rhino: `tests/test_older_tools.py`, part of `MCTest`.
+
 ## What makes the cabinets feel good
 
 1. The preview is the real thing. The layout is solved in about a millisecond, so every cabinet is on screen under

@@ -5,6 +5,8 @@
     python tools/make_test_version.py --add claude/porches "Porches and decks" --pull 21 --test tests/test_porches.py
                                       --news "PO draws a porch on a floor edge."      one more part, for good
                                       --before claude/house-starter    its place in the list, which is also the order in MCTest
+                                      --at 9d9a541                     only up to this commit, while the branch goes on. It stays there until
+                                                                       the part is added again
 
 What it is made of stands in tools/test_version.json (of the test version, once there is one). The branches themselves
 and main are only read. It works in a folder of its own, so the project folder can hold unsaved work. When two builds
@@ -108,6 +110,7 @@ def main():
     ap.add_argument("--pull", type=int)
     ap.add_argument("--test")
     ap.add_argument("--before", metavar="BRANCH")
+    ap.add_argument("--at", metavar="COMMIT")
     ap.add_argument("--skip", action="append", default=[], metavar="BRANCH")
     ap.add_argument("--news", action="append", default=[])
     a = ap.parse_args()
@@ -127,7 +130,12 @@ def main():
     config = json.loads(read(work, CONFIG) or read(ROOT, CONFIG)) if not a.fresh else here
     if a.add:
         config["parts"] = [p for p in config["parts"] if p["branch"] != a.add[0]]
-        part = {"title": a.add[1], "branch": a.add[0], "pull": a.pull, "test": a.test, "news": a.news}
+        at = None
+        if a.at:
+            at = git(ROOT, "rev-parse", "-q", "--verify", a.at + "^{commit}", may_fail=True)[1]
+            if not at or not git(ROOT, "merge-base", "--is-ancestor", at, "{}/{}".format(a.remote, a.add[0]), may_fail=True)[0]:
+                sys.exit("{} is not a commit of {}.".format(a.at, a.add[0]))
+        part = {"title": a.add[1], "branch": a.add[0], "at": at, "pull": a.pull, "test": a.test, "news": a.news}
         at = [i for i, p in enumerate(config["parts"]) if p["branch"] == a.before]
         config["parts"].insert(at[0] if at else len(config["parts"]), dict((k, v) for k, v in part.items() if v))
     last = json.loads(git(ROOT, "show", old + ":version.json"))["version"] if exists else None
@@ -137,7 +145,7 @@ def main():
         if p["branch"] in a.skip:
             print("{} stays as it is".format(p["title"]))
         elif git(ROOT, "rev-parse", "-q", "--verify", ref, may_fail=True)[0]:
-            merge(work, ref, p["title"])
+            merge(work, p.get("at") or ref, p["title"])
         else:
             print("{}: the branch {} is gone, so it was merged into main or dropped".format(p["title"], p["branch"]))
     if exists and not a.add and git(work, "rev-parse", "HEAD") == git(ROOT, "rev-parse", old):

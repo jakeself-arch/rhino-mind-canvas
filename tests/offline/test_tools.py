@@ -210,7 +210,7 @@ assert remove.delete(doc, [doc.Objects.FindId(door2.Id)], lib) == (1, []) and fd
 # the toolbar's button knows the tool that is on
 assert launch.tool() is None
 from mindcanvas import boot
-assert boot._tool("drawwall") == "MCDrawWall" and boot._tool("flip") is None
+assert [boot.command_name(n) for n in ("drawwall", "flip", "assembly", "editroof")] == ["MCDrawWall", "MCFlip", "MCSetAssembly", "MCEditRoof"]
 on = []
 launch.on_change("test", lambda: on.append(launch.tool()))
 fi.script("esc")

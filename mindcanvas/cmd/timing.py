@@ -1,18 +1,16 @@
 """MCTiming: record how long tools, edits and rebuilds take. On starts a new log, Report prints the sums and where the
 file is, Off stops. Off costs nothing."""
 
-import Rhino
-
-from .. import timing
+from .. import ask, timing
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():
     go = RI.Custom.GetOption()
     go.SetCommandPrompt("Timing log is {}".format("on" if timing.is_on() else "off"))
-    i_on, i_off, i_report = go.AddOption("On"), go.AddOption("Off"), go.AddOption("Report")
+    i_on, _, i_report = go.AddOption("On", label="Start a new log"), go.AddOption("Off", label="Stop"), go.AddOption("Report", label="Show the times")
     go.AcceptNothing(True)
     res = go.Get()
     if res == RI.GetResult.Nothing:

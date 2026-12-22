@@ -32,10 +32,14 @@ SNAP_KEYS = ("assembly", "width", "height", "sill", "head")   # opening changes 
 
 
 class Field(object):
-    def __init__(self, key, label, type_, choices=None, doors_only=False):
+    """type: assembly | length | number | choice | bool | text. A setting that isn't one plain value of the driver
+    brings its own get(lib, driver) -> value and put(lib, driver, new) -> the changes to its params."""
+
+    def __init__(self, key, label, type_, choices=None, doors_only=False, get=None, put=None, check=None):
         self.key, self.label, self.type = key, label, type_
         self.choices = tuple(choices or ())
         self.doors_only = doors_only
+        self.get, self.put, self.check = get, put, check
 
     def __repr__(self):
         return "Field({})".format(self.key)
@@ -56,7 +60,7 @@ FIELDS = {
     "curtain_wall": [_assembly(), Field("height", "Height", "length"),
                      Field("base_offset", "Base offset", "length"),
                      Field("reference", "Location line", "choice", cwsettings.REFERENCES),
-                     Field("style", "Style", "choice", cwsettings.STYLES),
+                     Field("style", "Joints", "choice", cwsettings.STYLES),
                      Field("spacing", "Grid spacing", "length"),
                      Field("flip", "Flip side", "bool"), _lod()],
     "floor": [_assembly(), Field("base_offset", "Elevation", "length"),
@@ -76,7 +80,7 @@ FIELDS = {
               Field("side", "Curve on the stair's", "choice", stairkind.SIDES),
               Field("flip", "Up the other way", "bool"),
               Field("laps", "Laps (closed curve)", "number"),
-              Field("style", "Style", "choice", stairkind.STYLES),
+              Field("style", "Built as", "choice", stairkind.STYLES),
               Field("max_riser", "Max riser", "length")],
     "cabinet": [_assembly("Style"), Field("run", "Run", "choice", cabcat.RUN_NAMES),
                 Field("length", "Length", "length"),
@@ -220,6 +224,8 @@ def coerce(field, raw):
 def value(lib, driver, field):
     if field.type == "assembly":
         return meta.get(driver, meta.ASSEMBLY)
+    if field.get is not None:
+        return field.get(lib, driver)
     try:
         s = settings(lib, driver)
     except Exception:
@@ -265,7 +271,7 @@ def apply(doc, lib, drivers, field, new, snap=True):
             if field.type == "assembly":
                 out.append(engine.set_assembly(doc, d, new, lib))
             else:
-                out.append(engine.update_params(doc, d, companions(lib, d, field.key, new), lib))
+                out.append(engine.update_params(doc, d, _changes(lib, d, field, new), lib))
         return out
 
 
@@ -289,9 +295,17 @@ def _apply_batch(doc, lib, todo, field, new):
                 kind = lib.assembly(new).get("kind", kind)
                 prm.pop("layers", None)
             else:
-                prm.update(companions(lib, d, field.key, new))
+                for k, v in _changes(lib, d, field, new).items():
+                    if v is None:
+                        prm.pop(k, None)
+                    else:
+                        prm[k] = v
             meta.write_driver(doc, d, kind, name, prm)
     return engine.build_many(doc, [doc.Objects.FindId(d.Id) for d in todo], lib)
+
+
+def _changes(lib, driver, field, new):
+    return field.put(lib, driver, new) if field.put is not None else companions(lib, driver, field.key, new)
 
 
 def companions(lib, driver, key, new):

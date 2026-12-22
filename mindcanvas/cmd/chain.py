@@ -9,10 +9,10 @@ MCWall, MCCurtainWall, MCFloor, MCRoof and MCStair.
 
 import Rhino
 
-from .. import docutil, engine, launch, meta, remove, theme
-from . import ui
+from .. import ask, docutil, engine, launch, meta, remove, theme
+from . import snapping, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 DONE, STOP, UNDO, OTHER = "done", "stop", "undo", "other"
 
@@ -61,9 +61,11 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
         picked(gp)             reads the option that was used; True when the band must be made again
         band()                 a new band with the current settings
         prompt()               optional text for the prompt
-    ring: the line closes when it is finished (floors and roofs)."""
+    ring: the line closes when it is finished (floors and roofs).
+    Every point snaps to walls and to the points before it, and lines up with them (cmd/snapping.py)."""
     if first is not None:
         band.points.append(first)
+    snap = snapping.Snapper(doc)
     arc = 0                                     # 1: the next point is on an arc, 2: it ends the arc
     while True:
         n = len(band.points)
@@ -73,21 +75,16 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
                             "Next point" + (" (Enter to finish)" if n >= need else ""))
         gp.AcceptNothing(True)
         gp.AcceptUndo(True)
-        i_close = gp.AddOption("Close") if n >= 3 and not ring else -1
-        i_arc = gp.AddOption("Line" if arc else "Arc") if n else -1
-        i_undo = gp.AddOption("Undo") if n else -1
+        i_close = gp.AddOption("Close", label="Close the loop") if n >= 3 and not ring else -1
+        i_arc = gp.AddOption("Line" if arc else "Arc", label="Straight again" if arc else "Arc next") if n else -1
         if settings is not None:
             settings.options(gp)
         if n:
             gp.SetBasePoint(band.points[-1], True)
-            gp.Constrain(G.Plane(G.Point3d(0, 0, band.points[0].Z), G.Vector3d.ZAxis), False)
-        gp.MouseMove += band.on_mouse_move
-        gp.DynamicDraw += band.on_draw
+        snap.attach(gp, band, band.points)
         res = gp.Get()
         if res == RI.GetResult.Point:
-            p = gp.Point()
-            if n:
-                p = G.Point3d(p.X, p.Y, band.points[0].Z)
+            p = snap.point(gp)                  # level with the first point
             if arc == 1:
                 band.through, arc = p, 2
                 continue
@@ -101,7 +98,7 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
                 band.mids[n - 1], band.through = band.through, None
             band.points.append(p)
             arc = 0
-        elif res == RI.GetResult.Undo or res == RI.GetResult.Option and gp.OptionIndex() == i_undo:
+        elif res == RI.GetResult.Undo:
             if arc:
                 band.through, arc = None, 0
             elif n:

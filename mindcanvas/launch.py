@@ -3,7 +3,8 @@
     command("MCDrawWall")     run it on the next Idle; what runs now is stopped first
     stop()                    end the running tool or command
     tool()                    the command name of the tool that is on, or None
-    begin(name) / ended()     boot.run and Rhino's EndCommand say when a tool starts and stops
+    begin(name) / ended()     boot.run and Rhino's EndCommand say when a command starts and stops
+    waiting(on)               ask.py: a prompt that a message can end is up
     on_change(fn)             fn() after either
 
 A tool whose prompt is `stoppable` is asked to stop through a message (it finishes cleanly); other commands are
@@ -84,6 +85,10 @@ def ended():
         _tell()
 
 
+def waiting(on):
+    _state()["ours"] = bool(on)
+
+
 def later(fn):
     """fn() on the next Idle, outside of mouse, selection and window events."""
     def _once(sender, e):
@@ -109,11 +114,11 @@ def command(name):
     st = _state()
     if name == "!":
         stop()
-        _focus()
+        focus()
         return
     if st["tool"] == name:          # its button again: off
         stop()
-        _focus()
+        focus()
         return
     waiting = st["next"] is not None
     st["next"], st["until"] = name, time.time() + WAIT_S
@@ -121,7 +126,7 @@ def command(name):
         stop()
     if not waiting:
         Rhino.RhinoApp.Idle += _run_next
-    _focus()
+    focus()
 
 
 def _run_next(sender, e):
@@ -152,7 +157,7 @@ def _run_next(sender, e):
         Rhino.RhinoApp.WriteLine("Mind Canvas: {} did not start ({}).".format(name, ex))
 
 
-def _focus():
+def focus():
     """Keys typed after a click on the toolbar belong to Rhino."""
     try:
         Rhino.RhinoApp.SetFocusToMainWindow()
@@ -164,7 +169,7 @@ def stoppable(getter):
     """Let the toolbar stop this prompt, and the panel change its style."""
     from . import timing
     getter.AcceptCustomMessage(True)
-    _state()["ours"] = True
+    waiting(True)
     timing.done("tool start", _state()["tool"] or "")
     return getter
 

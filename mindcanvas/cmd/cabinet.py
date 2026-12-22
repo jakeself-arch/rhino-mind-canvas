@@ -14,15 +14,15 @@ handles, MCCabinetPiece, MCCabinets, MCCabinetStyle."""
 import Rhino
 import scriptcontext
 
-from .. import docutil, engine, library, meta, units
+from .. import ask, docutil, engine, library, meta, units
 from ..cabinets import catalog as cat
 from ..cabinets import edit
 from ..cabinets import layout
 from ..kinds import cabinet as cabkind
 from ..viewport import cabinets as view
-from . import ui
+from . import snapping, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 FIRST_STYLE = "Cabinet - Shaker White"
 STICKY = "mindcanvas.cabinet.settings"
@@ -84,14 +84,14 @@ class Settings(object):
         opt_n = RI.Custom.OptionInteger(int(self.count), 0, 200)
         opt_f = RI.Custom.OptionToggle(self.flip, "No", "Yes")
         i_run = ui.add_option_list(gp, "Run", RUN_OPTIONS, cat.RUN_NAMES.index(self.run))
-        i_style = gp.AddOption("Style")
+        i_style = ui.add_option_style(gp, library.get(), cabkind.KIND, self.style, names=edit.style_names(library.get()))
         i_above = -1
         if self.has_above():
-            i_above = ui.add_option_list(gp, "Above", ABOVE_OPTIONS, ABOVE.index(self.above or self.usual_above()))
-        i_w = ui.add_option_double(gp, "Widest", opt_w)
-        i_n = ui._idx(gp.AddOptionInteger("Count", opt_n))
+            i_above = ui.add_option_list(gp, "Above", ABOVE_OPTIONS, ABOVE.index(self.above or self.usual_above()), label="Above the counter")
+        i_w = ui.add_option_double(gp, "Widest", opt_w, label="Widest cabinet")
+        i_n = ui._idx(gp.AddOptionInteger("Count", opt_n, label="Equal cabinets (0 = auto)"))
         i_dim = ui.add_option_list(gp, "Dimensions", DIM_OPTIONS, cat.DIMS.index(self.dims))
-        i_flip = ui.add_option_toggle(gp, "Flip", opt_f)
+        i_flip = ui.add_option_toggle(gp, "Flip", opt_f, label="On the other side of the line")
 
         def read(oi):
             if oi == i_run:
@@ -100,8 +100,7 @@ class Settings(object):
             elif oi == i_above:
                 self.above = ABOVE[gp.Option().CurrentListOptionIndex]
             elif oi == i_style:
-                lib = library.get()
-                self.style = ui.pick_from_list("Mind Canvas - Cabinets", "Cabinet style", edit.style_names(lib), self.style) or self.style
+                self.style = edit.style_names(library.get())[gp.Option().CurrentListOptionIndex]
                 ui.set_current_assembly(cabkind.KIND, self.style, self.doc)
             elif oi == i_w:
                 v = units.to_inches(self.doc, opt_w.CurrentValue)
@@ -124,7 +123,7 @@ class Settings(object):
 
 def draw(doc, lib, s, walls):
     """Pick the corners of one run with its cabinets showing. Returns (points, side), "select", or None."""
-    points = []
+    points, snap = [], snapping.Snapper(doc, lib)
     while True:
         ghost = view.RunGhost(doc, s.style, s.params(), walls)
         ghost.points, ghost.flip = points, s.flip
@@ -134,29 +133,26 @@ def draw(doc, lib, s, walls):
                             ("Next point" if n == 1 else "Next corner (Enter builds the run)"))
         gp.AcceptNothing(n != 1)
         read = s.add_options(gp)
-        i_undo = gp.AddOption("Undo") if n else -1
-        i_sel = gp.AddOption("Select") if n == 0 else -1
+        gp.AcceptUndo(n > 0)
+        i_sel = gp.AddOption("Select", label="From lines") if n == 0 else -1
         if n:
             gp.SetBasePoint(points[-1], True)
-            gp.Constrain(G.Plane(points[0], G.Vector3d.ZAxis), False)
-        gp.MouseMove += ghost.on_mouse_move
-        gp.DynamicDraw += ghost.on_draw
+        snap.attach(gp, ghost, points)
         res = gp.Get()
+        if res == RI.GetResult.Undo and n:
+            points.pop()
+            continue
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
-            if oi == i_undo:
-                points.pop()
-            elif oi == i_sel:
+            if oi == i_sel:
                 return "select"
             else:
                 read(oi)
             continue
         if res == RI.GetResult.Point:
-            p = gp.Point()
-            if points:
-                p = G.Point3d(p.X, p.Y, points[0].Z)
-                if p.DistanceTo(points[-1]) <= doc.ModelAbsoluteTolerance * 10:
-                    continue
+            p = snap.point(gp)
+            if points and p.DistanceTo(points[-1]) <= doc.ModelAbsoluteTolerance * 10:
+                continue
             points.append(p)
             continue
         if res == RI.GetResult.Nothing and n >= 2:

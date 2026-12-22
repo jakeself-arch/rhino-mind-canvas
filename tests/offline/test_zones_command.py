@@ -5,16 +5,16 @@ python tests/offline/test_zones_command.py"""
 import types
 
 import finishdoc as fd
+import fakepanel
 
 doc, lib = fd.install()
 import Rhino
-import System
 
 said = []
 Rhino.RhinoApp.WriteLine = said.append
 R = types.SimpleNamespace(Point="point", Option="option", Nothing="nothing", Cancel="cancel", Undo="undo", String="string", Object="object",
                           CustomMessage="message")
-script, picks, drawn = [], [], []
+script, drawn = [], []
 fd.Obj.RuntimeSerialNumber = 1
 fd.Obj.Visible = True
 fd.Obj.Document = property(lambda self: doc)
@@ -36,37 +36,34 @@ class Display(object):
 
 
 class Getter(object):
-    """script: ("at", wall id, station, height) | ("opt", label[, index]) | ("text", s) | "enter" | "esc" | "undo"."""
+    """script: ("at", wall id, station, height) | ("opt", name[, value]) in the panel | ("say", s) the answer it asks for | ("text", s) typed in
+    the command line | "enter" | "esc" | "undo"."""
 
     def __init__(self):
         self.labels, self.undo = [], False
         self.MouseMove, self.DynamicDraw = Handlers(), Handlers()
 
     def __getattr__(self, name):
-        if name.startswith(("Set", "Accept", "Permit", "Enable")):
+        if name.startswith(("Set", "Accept", "Permit", "Enable", "Clear")):
             return lambda *a: None
         raise AttributeError(name)
 
     def AcceptUndo(self, on):
         self.undo = on
 
-    def AddOption(self, label):
-        assert label.isalnum() and label not in self.labels, label
+    def AddOption(self, label, value, hidden):
+        assert hidden and label.isalnum() and label not in self.labels, label
         self.labels.append(label)
         return len(self.labels)
-
-    def AddOptionList(self, label, values, i):
-        assert 0 <= i < len(values)
-        return self.AddOption(label)
 
     def Get(self):
         self.a = script.pop(0)
         if self.a in ("enter", "esc", "undo"):
             assert self.a != "undo" or self.undo
             return {"enter": R.Nothing, "esc": R.Cancel, "undo": R.Undo}[self.a]
-        if self.a[0] == "opt":
-            assert self.a[1] in self.labels, "{} is not offered: {}".format(self.a[1], self.labels)
-            return R.Option
+        if self.a[0] in ("opt", "say"):
+            self.said = fakepanel.do(*self.a[1:]) if self.a[0] == "opt" else fakepanel.say(self.a[1])
+            return R.CustomMessage
         if self.a[0] == "text":
             return R.String
         e = types.SimpleNamespace(WindowPoint=types.SimpleNamespace(X=self.a, Y=0), Viewport=None, Display=Display())
@@ -74,18 +71,13 @@ class Getter(object):
             f(self, e)
         return R.Point
 
-    def GetLiteralString(self):
-        self.a = script.pop(0)
-        return {"enter": R.Nothing, "esc": R.Cancel}[self.a] if isinstance(self.a, str) else R.String
+    GetLiteralString = Get
+
+    def CustomMessage(self):
+        return self.said
 
     def StringResult(self):
         return self.a[1]
-
-    def OptionIndex(self):
-        return self.labels.index(self.a[1]) + 1
-
-    def Option(self):
-        return types.SimpleNamespace(CurrentListOptionIndex=self.a[2])
 
     def Point2d(self):
         return types.SimpleNamespace(X=self.a, Y=0)
@@ -95,8 +87,9 @@ class Getter(object):
 
 
 Rhino.Input = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(GetPoint=Getter, GetString=Getter, GetOption=Getter, GetObject=Getter))
-Rhino.Commands = types.SimpleNamespace(Result=types.SimpleNamespace(Success="ok", Cancel="cancel", Failure="failure", Nothing="none"))
-System.Array = {System.String: list}
+Rhino.Commands = types.SimpleNamespace(Result=types.SimpleNamespace(Success="ok", Cancel="cancel", Failure="failure", Nothing="none"),
+                                       Command=types.SimpleNamespace(InCommand=lambda: True))
+fakepanel.install()
 Rhino.RhinoMath = types.SimpleNamespace(UnitScale=lambda a, b: 1.0 / 12)
 doc.Objects.UnselectAll = lambda: None
 doc.Objects.Select = lambda i, on: True
@@ -110,17 +103,9 @@ from mindcanvas.viewport import ghost, overlay, shapes
 from mindcanvas.zones import edit, joints, model
 joints.build = lambda ctx: []
 
-launch.stoppable = lambda g: g
 props.selected = lambda d: []
 
 
-def choose(title, msg, items, default=None):
-    v = picks.pop(0)
-    assert v in items, v
-    return v
-
-
-ui.pick_from_list = choose
 G = fd.G
 FC, RE, LS, CO = "Ext - 2x6 Wood, Fiber Cement", "Ext - Rammed Earth, 18\" Solid", "Ext - Limestone Veneer / 2x6 Wood", "Ext - Concrete, 10\""
 obj = lambda i: doc.Objects.FindId(i)
@@ -142,11 +127,11 @@ ghost.hit = fake_hit
 ghost._tag = lambda *a: None
 
 
-def play(answers, choices=()):
-    script[:], picks[:] = list(answers), list(choices)
+def play(answers):
+    script[:] = list(answers)
     del said[:]
     out = zones.run()
-    assert not script and not picks, (script, picks)
+    assert not script, script
     return out
 
 
@@ -158,7 +143,7 @@ win = fd.add_opening(doc, lib, a, "Window - Fixed", 120, width=36, height=48, si
 # split with a click (limestone: whole courses), undo it, split by typing, a click past the walls
 assert play([at(a, 60, 25.4), "undo", at(None, 0, 0), at(a, 60, 25.4), "enter"]) == "ok"
 assert lines(a) == [[[0.0, 24.0]]] and raw(a)[0]["style"] == LS and any("Click on a wall" in s for s in said) and drawn
-play([("opt", "LowerStyle"), at(b, 30, 5), ("text", "2'-6\""), ("text", "abc"), ("text", "40'"), "enter"], [RE])
+play([("opt", "LowerStyle", RE), at(b, 30, 5), ("text", "2'-6\""), ("text", "abc"), ("opt", "At", "40'"), "enter"])
 assert lines(b) == [[[0.0, 5.0]], [[0.0, 30.0]]] and any("not a height" in s for s in said) and any("below the top" in s for s in said), (lines(b), said)
 # take one out, move a line by clicking it, a window's sill is where a new line snaps
 play([("opt", "Remove"), at(b, 30, 6), at(b, 30, 29), ("text", "2'"), "enter"])
@@ -173,9 +158,10 @@ before = raw(a)
 play([("opt", "Step"), at(a, 10, 24), at(b, 60, 24), ("opt", "Step"), at(a, 10, 24), at(a, 12, 24), ("text", "3'"), ("opt", "Step"), at(a, 10, 24), "esc", "enter"])
 assert raw(a) == before and any("same wall" in s for s in said) and any("at least" in s for s in said)
 # joint, shift, another style, the window's part
-play([("opt", "Joint", 1), at(a, 30, 24), ("opt", "Shift"), at(a, 30, 10), ("text", "-1-1/2"), ("opt", "Shift"), at(a, 30, 90), "enter"])
+play([("opt", "LineJoint"), ("opt", "Choose", 1), at(a, 30, 24), ("opt", "Shift"), at(a, 30, 10), ("say", "-1-1/2"), ("opt", "Shift"), at(a, 30, 90), "enter"])
 assert raw(a)[0]["joint"] == "gap" and raw(a)[0]["align"] == "exterior" and raw(a)[0]["shift"] == -1.5 and any("own part stays" in s for s in said)
-play([("opt", "PartStyle"), at(a, 30, 10), ("opt", "Joint", 0), "enter", ("opt", "PartStyle"), at(b, 30, 90), "enter"], [CO, FC.replace("2x6 Wood, Fiber Cement", "6\" Metal Stud, Fiber Cement")])
+play([("opt", "PartStyle"), at(a, 30, 10), ("opt", "Choose", CO), ("opt", "Joint", 0), ("opt", "LineJoint"), "enter", "enter", ("opt", "PartStyle"), at(b, 30, 90),
+      ("opt", "Choose", FC.replace("2x6 Wood, Fiber Cement", "6\" Metal Stud, Fiber Cement")), "enter"])
 assert raw(a)[0]["style"] == CO and meta.get(obj(b), meta.ASSEMBLY).startswith("Ext - 6\"") and lines(b) == [[[0.0, 41.0]]]
 pick.one = lambda d, p, k=None: obj(win)
 play([("opt", "WindowIn"), "enter"])
@@ -212,7 +198,6 @@ assert lines(a) == [[[0.0, 24.0], [114.0, 48.0], [224.0, 24.0]]] and meta.params
 wallnet.apply(doc, lib, runs.stretch(wallnet.net(doc, lib), a, 0, -24), "shorter")
 assert lines(a) == [[[0.0, 24.0], [90.0, 48.0], [200.0, 24.0]]]
 fd.Attrs.DeleteUserString = lambda self, k: self.d.pop(k, None)
-fd.Attrs.RemoveFromAllGroups = lambda self: None
 _, c = wallnet.split(doc, lib, obj(a), 170)
 assert lines(a) == [[[0.0, 24.0], [90.0, 48.0]]] and lines(c) == [[[0.0, 48.0], [30.0, 24.0]]]
 # match copies the parts, not the places of the steps

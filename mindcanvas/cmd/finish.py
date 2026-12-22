@@ -10,19 +10,19 @@ Walls selected beforehand get the active style at once. Options:
     Extent     one wall, or all the walls that run on around the corners
     Undo       take back the last click
 
-Typed lengths are checked (5-1/8, 1'-6", 0.5); a value that makes no sense says why and changes nothing.
+They all are in the panel while the command runs. Typed lengths are checked (5-1/8, 1'-6", 0.5); a value that makes no
+sense says why and changes nothing.
 """
 
 import copy
 
-import Rhino
 import scriptcontext
 
-from .. import capture, library, meta, units
+from .. import ask, capture, library, meta, units
 from ..finishes import edit, face as faces, preview, styles
 from . import profilecapture, ui
 
-RI = Rhino.Input
+RI = ask
 EXTENT = "mindcanvas.finish.connected"
 PARTS = ("base", "casing", "head", "crown", "rail", "corner", "inside")
 PART_LABELS = ("Base", "Casing", "Head", "Crown", "Rail", "OutsideCorner", "InsideCorner")
@@ -61,30 +61,14 @@ def current(doc, lib, type_):
     return FIRST[type_] if FIRST[type_] in names else (names[0] if names else None)
 
 
-def ask_text(prompt, default=""):
-    gs = RI.Custom.GetString()
-    gs.SetCommandPrompt(prompt)
-    if default:
-        gs.SetDefaultString(default)
-    gs.AcceptNothing(True)
-    res = gs.GetLiteralString()
-    if res == RI.GetResult.String:
-        return (gs.StringResult() or "").strip()
-    if res == RI.GetResult.Nothing:
-        return default
-    return None
-
-
-def ask_length(prompt, default):
-    """A typed length in inches (a string as typed when it can't be read is refused), None when cancelled."""
-    while True:
-        t = ask_text(prompt, default)
-        if t is None or t == "":
-            return None if t is None else ""
-        try:
-            return units.parse_length(t)
-        except (ValueError, ZeroDivisionError):
-            ui.say("'{}' is not a length. Try 5-1/8, 0.5 or 1'-6\".".format(t))
+def length_text(t, empty=None):
+    """A typed length in inches; ValueError with a sentence for anything else. empty: what no text means."""
+    if not str(t).strip():
+        return empty
+    try:
+        return units.parse_length(t)
+    except (ValueError, ZeroDivisionError):
+        raise ValueError("'{}' is not a length. Try 5-1/8, 0.5 or 1'-6\".".format(t))
 
 
 class Session(object):
@@ -161,11 +145,6 @@ class Session(object):
             self.p.style = style
 
     # -- options -----------------------------------------------------------------------------------------
-    def choose(self):
-        n = ui.pick_from_list("Mind Canvas - {}".format(self.type.title()), "Style", styles.names(self.view, self.type), self.p.style)
-        if n:
-            self.set_style(n)
-
     def pick(self):
         h = self.ask_face("Click a wall face to use its {}".format(WORD[self.type]))
         if h is None:
@@ -201,14 +180,8 @@ class Session(object):
         z = self.p.height(h) if self.type == "siding" and not self.connected else None
         self.do("Removed {} from".format(WORD[self.type]), edit.remove, self.targets(h), self.type, z)
 
-    def heights(self):
-        a = ask_length("Siding starts how high above the wall's base (Enter = the bottom)", "0")
-        if a is None:
-            return
-        b = ask_length("Siding ends how high above the wall's base (Enter = the top)", "")
-        if b is None:
-            return
-        a, b = a or 0.0, (None if b == "" else b)
+    def heights(self, a, b):
+        """Siding on a part of the height only: from a to b (None = the top) above the wall's base."""
         if a < 0 or (b is not None and b - a < 2.0):
             ui.say("The top must be at least 2\" above the bottom.")
             return
@@ -239,29 +212,48 @@ class Session(object):
                 self.p.record, self.p.profiles = rec, profiles
                 n = len(edit.users(self.doc, name))
                 gp = self.getter("{}: {} (Enter to update {} wall{})".format(name, self.facts(rec, part), n, "" if n == 1 else "s"))
+                gp.EnterText("Update {} wall{}".format(n, "" if n == 1 else "s") if n else "Keep this")
                 acts = {}
-                add = lambda label, fn: acts.__setitem__(gp.AddOption(label), fn)
+
+                def box(key, label, now, fn):
+                    """A typed setting: fn(text) -> the new record, or it raises and the box shows why."""
+                    acts[ui.add_option_text(gp, key, now, label=label, check=fn)] = lambda: fn(ui.option_text(gp))
+
+                def choice(key, label, values, now, fn, labels=None):
+                    values = list(values)
+                    if now is not None and now not in values:
+                        values.append(now)
+                    acts[ui.add_option_list(gp, key, values, values.index(now) if now is not None else None, labels=labels, label=label)] = \
+                        lambda: fn(values[gp.Value()])
+
+                def button(key, label, fn):
+                    acts[gp.AddOption(key, label=label)] = fn
+
                 if self.type == "siding":
                     st = styles.siding(rec)
                     for key, label, lo, hi in styles.FIELDS[st["joint"]]:
-                        add(label, lambda k=key, l=label: self.length_field(rec, k, l))
-                    add("Material", lambda: self.material(rec))
+                        now = st[key]
+                        now = ", ".join(fmt(v).strip('"') for v in now) if isinstance(now, list) else fmt(now)
+                        box(label, None if key != "board" else "Board (5, 3, 7 repeat)", now, lambda t, k=key: self.length_field(rec, k, t))
                 else:
                     i_part = ui.add_option_list(gp, "Part", PART_LABELS, PARTS.index(part))
-                    if part != "inside":
-                        add("Profile", lambda: self.profile(rec, part))
-                        add("DrawnProfile", lambda: self.drawn(name, rec, part, profiles))
+                    if part == "inside":
+                        box("Size", "Size", self.sub_now(rec, "inside", "size"), lambda t: self.sub_field(rec, "inside", "size", t))
                     else:
-                        add("Size", lambda: self.sub_field(rec, "inside", "size", "Inside corner size"))
+                        from .. import trims
+                        choice("Profile", "Profile", trims.profiles(self.view), self.profile_now(rec, part), lambda v: self.set_profile(rec, part, v))
+                        button("DrawnProfile", "Profile from a curve", lambda: self.drawn(name, rec, part, profiles))
                     if part in ("casing", "head") and rec.get("casing"):
-                        add("Reveal", lambda: self.sub_field(rec, "casing", "reveal", "Reveal between jamb and casing"))
-                        add("Corners", lambda: self.toggle(rec["casing"], "join", ("miter", "butt"), "Corners"))
-                        add("WindowBottom", lambda: self.toggle(rec["casing"], "window", ("frame", "stool", "open"), "Window bottom"))
+                        c = rec["casing"] if isinstance(rec["casing"], dict) else {}
+                        box("Reveal", "Reveal", self.sub_now(rec, "casing", "reveal"), lambda t: self.sub_field(rec, "casing", "reveal", t))
+                        choice("Corners", "Corners", ("miter", "butt"), c.get("join", "miter"), lambda v: self.casing(rec, "join", v))
+                        choice("WindowBottom", "Window bottom", ("frame", "stool", "open"), c.get("window", "frame"), lambda v: self.casing(rec, "window", v))
                     if part == "rail":
-                        add("Height", lambda: self.sub_field(rec, "rail", "at", "Rail height"))
-                    add("Off", lambda: self.off(rec, part))
-                    add("Material", lambda: self.material(rec))
-                i_as, i_lib, i_reset = gp.AddOption("SaveAs"), gp.AddOption("ToLibrary"), gp.AddOption("Reset")
+                        box("Height", "Height", self.sub_now(rec, "rail", "at"), lambda t: self.sub_field(rec, "rail", "at", t))
+                    button("Off", "None here", lambda: self.off(rec, part))
+                choice("Material", "Material", sorted(self.lib.data["materials"]), rec.get("material"), lambda v: styles.edited(rec, {"material": v}))
+                i_as = ui.add_option_text(gp, "SaveAs", "", label="Save as a new one")
+                i_lib, i_reset = gp.AddOption("ToLibrary"), gp.AddOption("Reset", label="As in the library")
                 res = gp.Get()
                 if res == RI.GetResult.Nothing:
                     break
@@ -274,15 +266,15 @@ class Session(object):
                 if self.type == "trim" and k == i_part:
                     part = PARTS[gp.Option().CurrentListOptionIndex]
                 elif k in acts:
-                    new = acts[k]()
-                    if new is not None:
-                        try:
+                    try:
+                        new = acts[k]()
+                        if new is not None:
                             styles.resolve(self.with_profiles(profiles), new)
                             rec = new
-                        except styles.StyleError as ex:
-                            ui.say(str(ex))
+                    except (styles.StyleError, ValueError) as ex:
+                        ui.say(str(ex))
                 elif k == i_as:
-                    t = ask_text("Name of the new style", styles.free_name(self.view, name))
+                    t = ui.option_text(gp)
                     if t:
                         before = self.snapshot([])
                         new = self.do("", edit.new_style, t, rec, profiles)
@@ -291,7 +283,7 @@ class Session(object):
                             self.edits += 1
                             self.set_style(new)
                             ui.say("Saved as '{}'. '{}' is unchanged.".format(new, name))
-                    return
+                            return
                 elif k == i_lib:
                     if rec != start:
                         self.do("Updated '{}':".format(name), edit.restyle, name, rec, profiles)
@@ -330,22 +322,15 @@ class Session(object):
             t += ", reveal {}, {}, window {}".format(fmt(p.get("reveal", 0.1875)), p.get("join", "miter"), p.get("window", "frame"))
         return t
 
-    def length_field(self, rec, key, label):
-        cur = styles.siding(rec)[key]
-        many = isinstance(cur, list)
-        t = ask_text(label + (" (several widths repeat: 5, 3, 7)" if many or key == "board" else ""),
-                     ", ".join(fmt(v).strip('"') for v in cur) if many else fmt(cur).strip('"'))
-        if not t:
-            return None
+    def length_field(self, rec, key, t):
         vals = [x.strip() for x in t.split(",") if x.strip()]
-        if len(vals) > 1 and key != "board":
-            ui.say("Type one length.")
+        if not vals:
             return None
+        if len(vals) > 1 and key != "board":
+            raise ValueError("Type one length.")
+        for v in vals:
+            length_text(v)
         return styles.edited(rec, {key: vals if len(vals) > 1 else vals[0]})
-
-    def material(self, rec):
-        n = ui.pick_from_list("Mind Canvas - Material", "Material", sorted(self.lib.data["materials"]), rec.get("material"))
-        return styles.edited(rec, {"material": n}) if n else None
 
     def _part(self, rec, part):
         """(a copy of the record, the dict of one part in it)."""
@@ -369,13 +354,9 @@ class Session(object):
             p.setdefault("at", 36)
         return out
 
-    def profile(self, rec, part):
-        from .. import trims
-        names = trims.profiles(self.view)
+    def profile_now(self, rec, part):
         cur = ((rec.get("casing") or {}).get("head") or [{}])[0] if part == "head" else rec.get(part) or {}
-        n = ui.pick_from_list("Mind Canvas - Trim", "Profile for the {}".format(part), names,
-                              cur.get("profile") if isinstance(cur, dict) else cur)
-        return self.set_profile(rec, part, n) if n else None
+        return (cur.get("profile") if isinstance(cur, dict) else cur) or None
 
     def drawn(self, name, rec, part, profiles):
         """A profile from a closed curve in the model: X out of the wall, Y up (casing: away from the opening)."""
@@ -400,21 +381,21 @@ class Session(object):
         profiles[n] = d
         return self.set_profile(rec, part, n)
 
-    def sub_field(self, rec, part, key, label):
-        out, p = self._part(rec, part)
-        v = ask_text(label, fmt(p.get(key, {"reveal": 0.1875, "at": 36, "size": 0.75}[key])).strip('"'))
-        if not v:
+    def sub_now(self, rec, part, key):
+        return fmt(self._part(rec, part)[1].get(key, {"reveal": 0.1875, "at": 36, "size": 0.75}[key]))
+
+    def sub_field(self, rec, part, key, t):
+        if not t:
             return None
-        p[key] = v
+        length_text(t)
+        out, p = self._part(rec, part)
+        p[key] = t
         return out
 
-    def toggle(self, d, key, values, label):
-        """Next value of a setting of the casing. Works on a copy like the others."""
-        rec = copy.deepcopy(self.p.record)
-        c = rec["casing"]
-        c[key] = values[(values.index(c.get(key, values[0])) + 1) % len(values)]
-        ui.say("{}: {}".format(label, c[key]))
-        return rec
+    def casing(self, rec, key, v):
+        out = copy.deepcopy(rec)
+        out["casing"][key] = v
+        return out
 
     def off(self, rec, part):
         if part == "head":
@@ -449,17 +430,19 @@ class Session(object):
             part = "" if lo <= 0 and hi is None else ", {} to {}".format(fmt(lo), fmt(hi) if hi is not None else "the top")
             gp = self.getter("Click wall faces for '{}'{} (Enter to finish)".format(self.p.style, part))
             acts = {}
-            add = lambda label, fn: acts.__setitem__(gp.AddOption(label), fn)
-            add("Style", self.choose)
-            add("Pick", self.pick)
-            add("Edit", self.edit_style)
-            add("Detach", self.detach)
-            add("Remove", self.remove)
+            add = lambda key, label, fn: acts.__setitem__(gp.AddOption(key, label=label), fn)
+            names = styles.names(self.view, self.type)
+            i_style = ui.add_option_style(gp, self.lib, self.type, self.p.style, names=names)
+            i_ext = ui.add_option_list(gp, "Extent", ["OneWall", "AroundCorners"], 1 if self.connected else 0, label="A click covers")
             if self.type == "siding":
-                add("Heights", self.heights)
-            i_ext = ui.add_option_list(gp, "Extent", ["OneWall", "AroundCorners"], 1 if self.connected else 0)
+                i_from = ui.add_option_text(gp, "From", fmt(lo) if lo > 0 else "", label="From (empty = the bottom)", check=length_text)
+                i_to = ui.add_option_text(gp, "To", fmt(hi) if hi is not None else "", label="Up to (empty = the top)", check=length_text)
+            add("Pick", "Take from a wall", self.pick)
+            add("Edit", "Edit this style", self.edit_style)
+            add("Detach", "Give one its own", self.detach)
+            add("Remove", "Take off a wall", self.remove)
             if self.type == "trim":
-                i_one = gp.AddOption("SingleProfile")
+                i_one = gp.AddOption("SingleProfile", label="One profile only")
             if self.undo:
                 gp.AcceptUndo(True)
             res = gp.Get()
@@ -475,6 +458,12 @@ class Session(object):
                 if k == i_ext:
                     self.connected = gp.Option().CurrentListOptionIndex == 1
                     scriptcontext.sticky[EXTENT] = self.connected
+                elif k == i_style:
+                    self.set_style(names[gp.Option().CurrentListOptionIndex])
+                elif self.type == "siding" and k == i_from:
+                    self.heights(length_text(ui.option_text(gp), 0.0), hi)
+                elif self.type == "siding" and k == i_to:
+                    self.heights(lo, length_text(ui.option_text(gp)))
                 elif self.type == "trim" and k == i_one:
                     return "single"
                 elif k in acts:

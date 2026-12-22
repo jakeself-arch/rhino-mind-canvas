@@ -6,7 +6,7 @@ text fields. They are light on purpose: one Drawable each, repainted only when t
     Segments([(value, text)], value, fn)
     Tabs([(value, text)], value, fn)
     Check(text, on, fn)
-    Field(read, write)          a text box: Enter or leaving it commits, Esc puts the value back, a value
+    Field(read, write)          a text box: Enter or leaving it commits (then on_enter()), Esc puts the value back, a value
                                 that can't be used keeps the text, outlines the box and shows why
     StyleRow(...)               swatch, name, one fact, badge
     label(text, style, color, wrap)      divider()      rows(...)      row(...)
@@ -530,7 +530,7 @@ class Field(object):
     def __init__(self, read, write, width=None, height=None, hint="", align="right", on_text=None):
         self.read, self.write, self.on_text = read, write, on_text
         self.loaded, self.error, self.busy = "", None, False
-        self.hint = hint
+        self.hint, self.on_enter = hint, None
         self.width, self.height = FIELD if width is None else width, height or theme.num("size.control")
         b = self.box = forms.TextBox()
         b.ShowBorder = False
@@ -600,6 +600,8 @@ class Field(object):
             self.commit()
             if not self.error:
                 self.box.SelectAll()
+                if self.on_enter is not None:
+                    self.on_enter()
         elif e.Key == forms.Keys.Escape:
             e.Handled = True
             self.busy = True

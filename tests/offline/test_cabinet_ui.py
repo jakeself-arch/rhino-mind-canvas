@@ -8,6 +8,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cabinet_doc
+import fakepanel
 import Rhino
 import System
 import scriptcontext
@@ -129,12 +130,8 @@ System.Drawing = types.SimpleNamespace(Color=types.SimpleNamespace(FromArgb=lamb
 Rhino.DocObjects = types.SimpleNamespace(ObjectType=Enum())
 
 
-class Opt(object):
-    def __init__(self, v, *a):
-        self.CurrentValue = v
-
-
-R = types.SimpleNamespace(Option="option", Point="point", Nothing="nothing", Cancel="cancel", Object="object")
+R = types.SimpleNamespace(Option="option", Point="point", Nothing="nothing", Cancel="cancel", Object="object", Undo="undo", String="string",
+                          CustomMessage="message")
 SCRIPT = []            # what the next getters answer: ("point", x, y) | ("option", name, value) | "enter" | "esc"
 DRAWN = []
 
@@ -163,22 +160,16 @@ VIEW = types.SimpleNamespace(ActiveViewport=Viewport())
 
 class Getter(object):
     def __init__(self):
-        self.opts, self.MouseMove, self.DynamicDraw, self.i = [], Event(), Event(), 0
+        self.names, self.MouseMove, self.DynamicDraw = [], Event(), Event()
 
-    def _add(self, name, kind, data=None):
-        self.opts.append([name, kind, data, 0])
-        return len(self.opts)
+    def AddOption(self, name, value, hidden):
+        assert hidden and name.isalnum() and name not in self.names, "Rhino takes letters and digits only in option names"
+        self.names.append(name)
+        return len(self.names)
 
-    AddOption = lambda self, n: self._add(n, "plain")
-    AddOptionDouble = lambda self, n, o: (self._add(n, "value", o), o)
-    AddOptionInteger = lambda self, n, o: (self._add(n, "value", o), o)
-    AddOptionToggle = lambda self, n, o: (self._add(n, "value", o), o)
-
-    def AddOptionList(self, n, vals, cur):
-        assert all(v.isalnum() for v in vals), "Rhino takes letters and digits only in option names"
-        return self._add(n, "list", vals)
-
-    SetCommandPrompt = AcceptNothing = SetBasePoint = Constrain = PermitObjectSnap = lambda self, *a: None
+    CustomMessage = lambda self: self.said
+    SetCommandPrompt = AcceptNothing = AcceptUndo = AcceptCustomMessage = SetDefaultString = SetBasePoint = Constrain = PermitObjectSnap = lambda self, *a: None
+    AddConstructionPoint = ConstrainToConstructionPlane = PermitElevatorMode = lambda self, *a: None
 
     def Get(self):
         step = SCRIPT.pop(0)
@@ -186,17 +177,15 @@ class Getter(object):
             return R.Nothing
         if step == "esc":
             return R.Cancel
-        if step[0] == "option":
-            i, o = next((i, o) for i, o in enumerate(self.opts) if o[0] == step[1])
-            self.i = i + 1
-            if o[1] == "list":
-                o[3] = list(o[2]).index(step[2])
-            elif o[1] == "value":
-                o[2].CurrentValue = step[2]
-            return R.Option
+        if step == "undo":
+            return R.Undo
+        if step[0] in ("option", "say"):
+            self.said = fakepanel.do(*step[1:]) if step[0] == "option" else fakepanel.say(step[1])
+            return R.CustomMessage
         self.at = step[1:]
         p = G.Point3d(step[1] / 12.0, step[2] / 12.0, 0)
-        e = types.SimpleNamespace(WindowPoint=self.Point2d(), Viewport=VIEW.ActiveViewport, CurrentPoint=p, Display=Display())
+        e = types.SimpleNamespace(WindowPoint=self.Point2d(), Viewport=VIEW.ActiveViewport, Point=p, CurrentPoint=p, ShiftKeyDown=False,
+                                  Display=Display())
         self.MouseMove(self, e)
         self.DynamicDraw(self, e)
         self.p = p
@@ -205,14 +194,11 @@ class Getter(object):
     Point = lambda self: self.p
     Point2d = lambda self: types.SimpleNamespace(X=self.at[0], Y=-self.at[1])
     View = lambda self: VIEW
-    OptionIndex = lambda self: self.i
-    Option = lambda self: types.SimpleNamespace(CurrentListOptionIndex=self.opts[self.i - 1][3])
+    GetLiteralString = Get
 
 
-STRINGS = []
-Rhino.Input = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(
-    GetPoint=Getter, GetOption=Getter, OptionDouble=Opt, OptionInteger=Opt, OptionToggle=Opt),
-    RhinoGet=types.SimpleNamespace(GetString=lambda *a: STRINGS.pop(0)))
+Rhino.Input = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(GetPoint=Getter, GetOption=Getter, GetString=Getter))
+fakepanel.install()
 Rhino.Commands = types.SimpleNamespace(Result=types.SimpleNamespace(Success="ok", Cancel="cancel", Failure="failure", Nothing="nothing"))
 
 from mindcanvas import library, meta
@@ -228,7 +214,7 @@ def ok(result="ok", at=None):
 
 # -- MCCabinet: options, a straight run, a corner, a run that cannot be built, Enter ------------------------------
 SCRIPT += [("option", "Run", "Base"), ("option", "Widest", 30 / 12.0), ("point", 0, 0), ("point", 144, 0), "enter",
-           ("option", "Run", "Kitchen"), ("point", 0, 400), ("point", 100, 400), ("option", "Undo", None), ("point", 160, 400),
+           ("option", "Run", "Kitchen"), ("point", 0, 400), ("point", 100, 400), "undo", ("point", 160, 400),
            ("point", 160, 280), "enter", ("point", 0, 900), ("point", 2, 900), "enter", "enter"]
 ok(at=cabinet.run())
 runs = edit.runs(doc)
@@ -262,16 +248,14 @@ assert len(edit.runs(doc)) == 3
 # -- MCCabinetPiece ---------------------------------------------------------------------------------------------------
 fresh = lambda d: doc.Objects.FindId(d.Id)
 SCRIPT += [("option", "Do", "Type"), ("option", "Type", "Sink"), ("point", 60, -20), ("point", 60, -200),
-           ("option", "Do", "Width"), ("point", 60, -20), ("option", "Do", "Hold"), ("point", 60, -20), "enter"]
-STRINGS += [("ok", "33")]
+           ("option", "Do", "Width"), ("point", 60, -20), ("say", "33"), ("option", "Do", "Hold"), ("point", 60, -20), "enter"]
 ok(at=cabinetpiece.run())
 p = meta.params(fresh(a))["pieces"]
 assert len(p) == 1 and p[0]["type"] == "sink" and p[0]["width"] == 33 and p[0]["pin"], p
-SCRIPT += [("option", "Do", "Clear"), ("point", 60, -20), ("option", "Undo", None), "esc"]
+SCRIPT += [("option", "Do", "Clear"), ("point", 60, -20), "undo", "esc"]
 ok("cancel", cabinetpiece.run())
 assert meta.params(fresh(a))["pieces"] == p
-SCRIPT += [("option", "Do", "Width"), ("point", 60, -20), "enter"]
-STRINGS += [("ok", "nonsense")]
+SCRIPT += [("option", "Do", "Width"), ("point", 60, -20), ("say", "nonsense"), "enter"]
 cabinetpiece.run()
 assert meta.params(fresh(a))["pieces"] == p and "nonsense" in LOG[-1]
 SCRIPT += [("option", "Do", "Equalize"), ("point", 60, -20), "enter"]
@@ -284,7 +268,7 @@ PICK = []
 SCRIPT += ["enter"]
 ok(at=cabinetdim.run())
 assert all(meta.params(d)["dims"] == "both" for d in edit.runs(doc))
-SCRIPT += [("option", "Off", None)]
+SCRIPT += [("option", "Dimensions", "Off")]
 ok(at=cabinetdim.run())
 assert all("dims" not in meta.params(d) for d in edit.runs(doc))
 

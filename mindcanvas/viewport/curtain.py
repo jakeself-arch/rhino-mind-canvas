@@ -80,6 +80,9 @@ def shape(doc, lib, d):
             p = bay.world(0.3 * bay.c, ctx.bands[0].d_ext, g.base_z + h.z * s)
             out.handles.append(H("transom{}".format(i), "Stack joint" if h.kind == "stack" else "Transom", p, G.Vector3d.ZAxis, _transom(drag, m, i, s)))
 
+    dots = getattr(shapes, "_dots", None)           # the points of its line, as on a wall (the direct editing of walls brings them)
+    if dots is not None:
+        out.dots = dots(doc, lib, d, g.base_z, s)
     out.lines = [name or "Curtain wall", "{}, {} high".format(cwkind.bays_text(ctx), fmt(height))]
     if abs(base) > 1e-6:
         out.lines[1] += ", base " + fmt(base)

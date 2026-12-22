@@ -2,16 +2,16 @@
 
 The first point is the bottom. The line you draw is one side of the stair (Side), corners become landings, Arc makes a
 curved flight. Its line has to be about as long as the stair: the tag counts risers and treads, and says so when nothing
-fits. FitCurve takes a curve that is already there (cmd/stair.py). `Placing` is the same preview on such a curve."""
+fits. From a curve (FitCurve) takes one that is already there (cmd/stair.py). `Placing` is the same preview on such a curve."""
 
 import scriptcontext
 import Rhino
 
-from .. import geo, library, units
+from .. import ask, library, units
 from ..kinds import stair as stairkind
 from . import chain, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 SIDES = ["Left", "Right"]
 STICKY = "mindcanvas.stair.settings"
@@ -91,15 +91,15 @@ class Settings(object):
         return changed
 
     def options(self, gp):
-        self.i_style = gp.AddOption("Style")
+        self.i_style = ui.add_option_style(gp, self.lib, stairkind.KIND, self.name)
         ui.add_option_double(gp, "FloorHeight", self.height)
         ui.add_option_double(gp, "Width", self.width)
-        self.i_side = ui.add_option_list(gp, "Side", SIDES, self.side)
+        self.i_side = ui.add_option_list(gp, "Side", SIDES, self.side, label="The line is its")
         ui._idx(gp.AddOptionInteger("Floors", self.floors))
         ui._idx(gp.AddOptionInteger("LandingsPerFloor", self.landings))
         ui.add_option_double(gp, "Elevation", self.elevation)
-        ui.add_option_double(gp, "MaxRiserInches", self.riser)
-        self.i_fit = gp.AddOption("FitCurve")
+        ui.add_option_double(gp, "MaxRiserInches", self.riser, label="Highest riser")
+        self.i_fit = gp.AddOption("FitCurve", label="From a curve")
 
     def picked(self, gp):
         i = gp.OptionIndex()
@@ -107,8 +107,8 @@ class Settings(object):
             self.fit = True
             return chain.OTHER
         if i == self.i_style:
-            if ui.pick_assembly(self.lib, stairkind.KIND, "Stair style"):
-                self.style_changed()
+            ui.style_option(gp, self.lib, stairkind.KIND)
+            self.style_changed()
         elif i == self.i_side:
             self.side = gp.Option().CurrentListOptionIndex
         for opt, least, back in ((self.height, 12.0, "height"), (self.width, 12.0, "width")):
@@ -188,7 +188,7 @@ class Placing(object):
                                 "Click where it STARTS, on the side the stair goes (Enter = as drawn)" if self.curve.IsClosed else
                                 "Click near its BOTTOM, on the side the stair goes (Enter = as drawn)")
             gp.AcceptNothing(True)
-            ui.add_option_toggle(gp, "ClickLandings", landings)
+            ui.add_option_toggle(gp, "ClickLandings", landings, label="Click landings after this")
             gp.MouseMove += self.on_mouse_move
             gp.DynamicDraw += self.on_draw
             res = gp.Get()

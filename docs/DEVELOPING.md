@@ -122,6 +122,13 @@ Its parts belong to the **host** (`mc.driver` = host id) and carry `mc.x.opening
 `engine.build(opening)` re-reads the opening's line (`sync_from_geometry`) and builds the host;
 after every host build `engine` moves each opening line to where the host put it.
 
+- **Groups** (`grouping.py`): an opening's parts and its line are a Rhino group of their own (`MC opening <id>`), everything else of the
+  wall is the wall's group. So a click takes one thing, and Move, Delete and the gumball carry the opening's line. `engine._bake` picks the
+  group from the part's `opening` extra. `meta.parts_of(host)` still returns both, `grouping.own_parts(host)` leaves the openings out.
+- **Selecting** an assembly from code: `selection.select(doc, ids)`, never `doc.Objects.Select(driver)`: it takes what a click takes.
+- **Dragging** (`viewport/press.py`, `sliding.py`): `overlay` owns a click on an opening; `press.drag` returns a body with `move(ray, fine)` ->
+  `shapes.Drag`, `sliding.Track` (plain Python) says where it stops. A blocked drag has no changes.
+- An opening that can't be placed is in `BuildResult.skipped`, and in `lost` when it showed before: edits raise, live mode puts it back.
 - **Hosts** resolve openings while making their context: `ctx.openings = openings.resolve(ctx,
   driver_obj, place)` where `place(ctx, station, half_width) -> (plane, s)` is host specific
   (`kinds/wall.place_opening` keeps openings inside their run: right up to a free end, and at a
@@ -141,7 +148,8 @@ after every host build `engine` moves each opening line to where the host put it
   `Veneer.spans / _apply_openings / _mo_parts`) read the records directly.
 - Opening types are data (`library/openings/*.json`); add keys to `core.DEFAULTS` with a
   default so existing types keep working.
-- Live mode: moving / deleting an opening rebuilds its host; deleting a host deletes its
+- Live mode (`live.Follow`): one user command is followed in one undo record; an edit that can't be built is put back from the
+  Replace event's old object. Moving / deleting an opening rebuilds its host; deleting a host deletes its
   openings. Wrap engine-side edits of driver objects in `live.quiet()`.
 
 ## Curtain walls
@@ -191,11 +199,13 @@ stack and no components; the kind builds everything itself.
   `setting` (setting block seat). A new joint style = a new section function + an entry in
   `V_STYLE` / `H_STYLE`.
 - **Build** (`build.py`): every bay end gets a `BayEnd` (glass edge u, `struct` / `cover` /
-  `miter` cut lines); horizontals are swept between those lines (trimmed at facets), verticals
+  `miter` cut lines); horizontals run between those lines (`mitered`: made at
+  their true shape from planar faces), verticals
   are extruded plan sections, corners are built in world plan (L tube from two legs + covers
   clipped on the bisector). **Every part is a block instance** whose name is
   `MC CW <role> <dims> #<hash>`; the hash covers every number that shapes it, so identical
-  members share a definition. Parts carry `mc.x.length` (mullions, transoms, caps, plates) and
+  members share a definition. Tubes, panels and panes are objects of their own (`OWN`, `PANES`); the small pieces of a bay
+  or a grid line share one (`mindcanvas/pieces.py`). Parts carry `mc.x.length` (mullions, transoms, caps, plates) and
   `mc.x.area` + `mc.x.panel` + `mc.x.cell` on the first lite of each panel.
 - **Openings** in a curtain wall: `kinds.curtainwall.place_opening` snaps an opening to the bay
   nearest its station; `Builder._openings` sizes it to the bay's clear width, adds a head transom
@@ -207,6 +217,10 @@ stack and no components; the kind builds everything itself.
   bays, rows) feeds `schedule.curtain_walls`.
 - Drawing: `drawing.sectioncut.wall_frame` works for any kind with bands (a curtain wall uses the
   bay chord under the point); `sectioncut.make_plan` makes a horizontal cut for plan details.
+- **Drawing and dragging**: `context(doc, lib, curve, name, params)` plans a wall on any curve and `curtainwall/lines.py` is
+  that wall as polylines (1 to 2 ms), so what shows is what gets built. `viewport/curtain.py` has the handles and the band
+  while drawing; `curtainwall/edit.py` moves a grid line, a transom or an end and keeps doors in their bays. Tests:
+  `python tests/offline/test_curtain_edit.py`.
 
 ## Floors and roofs
 Kinds `floor` (`kinds/floor.py`, code in `mindcanvas/floors/`) and `roof` (`kinds/roof.py`, code
@@ -254,6 +268,15 @@ face of the rim, for roofs the plate line (outside face of the wall framing). Sh
   (floors: along the joists; roofs: along the slope of the face under the point).
 - **Joins** (Phase 7, below): floors get per-edge `ctx.join_insets`, roofs their `wall_depth` /
   `wall_ext` / `wall_int` from the walls along their boundary; `base_offset` is still set by hand.
+- **Pieces** (`mindcanvas/pieces.py`): `Kit.add(name, make, ...)` looks a block up by its name before it builds it, puts small
+  pieces of a group in one object (`mc.x.count`, `mc.x.members` for the cut list) and names a piece that can't be built.
+- **Drawing and dragging**: `outline.py` moves an edge of the outline and finds what it lines up with; `roofs/lines.py` is a
+  roof as lines, before it exists too (`of_style`); handles in `viewport/outlines.py`. Tests: `test_outline.py`,
+  `test_pieces.py`.
+- **Changes** to floors, roofs, stairs and curtain walls go through `commit.py`: worked out before the model is touched, and
+  put back when building fails. A kind joins in with its own `update_params`.
+- **Records**: `python tests/offline/test_assemblies.py` holds 99 floors, roofs, curtain walls and stairs to what they are
+  made of (`tests/offline/golden`); `tests/test_older_tools.py` does the same in Rhino.
 
 ## Joins (Phase 7)
 `mindcanvas/joins/`: `plan.py` (pure 2D rules, no Rhino: testable anywhere), `find.py` (detection
@@ -582,7 +605,7 @@ inches along the line as drawn), `own_style` (a detached run's copy, tagged `fro
 ## The new UI (toolbar, panel, styles, temporary dimensions)
 Read [UI.md](UI.md) first: modules, how another kind of object plugs in, the rules. Beyond it:
 - `python3 tests/offline/run_all.py` runs every offline test (plain Python 3, a stand-in for Rhino in `tests/offline/fake`;
-  `fakedoc.py` is a document, `fakeinput.py` scripts the command line). In Rhino: `tests/run_ui_test.py` in an empty model.
+  `fakedoc.py` is a document, `fakeinput.py` scripts the mouse and keys, `fakepanel.py` the panel). In Rhino: `tests/run_ui_test.py` in an empty model.
 - `eto/inspector.py` is the older window; `MCInspector` and double-click now open `eto/workspace.py`. Its `enable_double_click`
   is still what the UI uses.
 - `dev.maybe_reload` reloads only when a source file changed, and closes and reopens the UI around it.
@@ -729,7 +752,7 @@ Material entries: see `library/materials/core.json` (color, render, section, pri
 ## Commands
 Command logic lives in `mindcanvas/cmd/<name>.py` with `run()`; `commands/MC<Name>.py` is a
 6-line entry script (copy an existing one). Shared helpers in `mindcanvas/cmd/ui.py`
-(`select_drivers`, `pick_from_list`, `pick_assembly`, `current_assembly` /
+(`select_drivers`, `pick_from_list` (in the panel, never a dialog), `pick_assembly`, `current_assembly` /
 `set_current_assembly`, option helpers, `report`).
 Engine API (any kind, incl. curtain walls): `engine.create / build / build_many / update_params / set_override / set_assembly /
 rebuild_all / add_opening / update_opening / delete_openings / rebuild_as`.
