@@ -9,7 +9,8 @@ takes the next step:
     "Name"                  what a click in the panel does: a button, or a check box that turns over
     ("Height", 9.0)         a number set in the panel (model units); ("Location", 2) picks a value, ("Title", "x") a text
     ("say", "9'")           an answer typed into the box of a question
-    ("type", "Height")      the start of an option typed in the command line; ("type", "Height", "9'") with a value
+    ("type", "Height")      a word typed in the command line; ("type", "Height", "9'") with a value. Like Rhino, it only knows
+                            the full names it was given
 
 CARDS: what the panel was given each time, newest last (ask.Card).
 The view is a plan of 800 by 600 pixels, `VIEW.scale` pixels to a foot. Osnap and SmartTrack are off, as nothing in most tests
@@ -57,6 +58,17 @@ class Camera(object):
 VIEW = Camera()
 AIDS = types.SimpleNamespace()
 TRACK = types.SimpleNamespace()
+ALIASES = {"S": "'_Snap", "M": "_Move"}
+
+
+class AliasList(object):
+    @staticmethod
+    def IsAlias(name):
+        return name.upper() in ALIASES
+
+    @staticmethod
+    def GetMacro(name):
+        return ALIASES.get(name.upper())
 
 
 def aids(**k):
@@ -121,7 +133,7 @@ class Getter(object):
     def AddOption(self, name, value="", hidden=False):
         assert name.isalnum(), name
         assert hidden, name + " would show in Rhino's command line"
-        assert name not in self.names, name + " twice"
+        assert name.lower() not in [n.lower() for n in self.names], name + " twice"
         self.names.append(name)
         return 10 + len(self.names)             # Rhino's numbers are its own
 
@@ -179,9 +191,12 @@ class Getter(object):
             assert s != "stop" or self.message, "this prompt can't be stopped"
             self.said = "mindcanvas.stop"
             return KEYS[s]
-        if s[0] == "type":
-            assert s[1] in self.names, (s, self.names)
-            self.i, self.value = 11 + self.names.index(s[1]), s[2] if len(s) > 2 else None
+        if s[0] == "type":                              # Rhino wants the full name of an option it doesn't list
+            low = [n.lower() for n in self.names]
+            if s[1].lower() not in low:
+                Rhino.RhinoApp.WriteLine("Unknown command: " + s[1])
+                return self.Get()
+            self.i, self.value = 11 + low.index(s[1].lower()), s[2] if len(s) > 2 else None
             return R.Option
         self.said = fakepanel.say(s[1]) if s[0] == "say" else fakepanel.do(*(s if isinstance(s, tuple) else (s,)))
         return R.CustomMessage
@@ -215,7 +230,7 @@ def install():
     fakepanel.install()
     Rhino.Display = types.SimpleNamespace(PointStyle=types.SimpleNamespace(RoundSimple=0))
     Rhino.ApplicationSettings = types.SimpleNamespace(
-        ModelAidSettings=AIDS, SmartTrackSettings=TRACK, OsnapModes=types.SimpleNamespace(Midpoint=1, Perpendicular=2),
+        CommandAliasList=AliasList, ModelAidSettings=AIDS, SmartTrackSettings=TRACK, OsnapModes=types.SimpleNamespace(Midpoint=1, Perpendicular=2),
         AppearanceSettings=types.SimpleNamespace(ViewportBackgroundColor=types.SimpleNamespace(R=157, G=163, B=170)))
     Rhino.fake_view = VIEW
     aids()

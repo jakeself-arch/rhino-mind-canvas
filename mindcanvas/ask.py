@@ -21,8 +21,9 @@ Commands use this module the way they would use Rhino.Input:
 How it works: a change in the panel is queued and a message ends the running Get() (Rhino's own way for a window that
 works beside a command), and the getter answers GetResult.Option as if the option had been clicked. Every option is
 also known to the command line under its name without being listed: typing the first letters and Enter puts the cursor
-in its box, and Height=9' sets it. If the panel can't open, the options are listed in the command line as before,
-so a fault in the UI never leaves a command without its settings.
+in its box, and Height=9' sets it. Rhino only takes the full name of an option it doesn't list, so each short form (h, he,
+hei...) is given to it as a name of its own (short_names). If the panel can't open, the options are listed in the
+command line as before, so a fault in the UI never leaves a command without its settings.
 """
 
 import re
@@ -38,6 +39,8 @@ ENTER, UNDO = "enter", "undo"
 LENGTH_HINT = "Try a length like 8', 7-6 or 92 1/2 (inches)."
 LABELS = {"SetLOD": "Set the detail level", "BaseOffset": "Base offset", "SnapHead": "Snap heads to the brick coursing",
           "HeadCourse": "Head course", "SaveAs": "Save as a new one", "ToLibrary": "Save to the library", "FixAll": "Fix all"}
+SNAPS = frozenset(("end", "near", "point", "mid", "cen", "int", "perp", "tan", "quad", "knot", "vertex", "from", "along", "between",
+                   "percentage"))       # words Rhino takes for one snap while it waits for a point
 presenter = None                        # tests put their own here: show(card) -> True
 
 
@@ -64,6 +67,26 @@ def words(name):
         return name
     s = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z][a-z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name).split(" ")
     return " ".join([s[0][:1].upper() + s[0][1:]] + [w if w.isupper() and len(w) > 1 else w.lower() for w in s[1:]])
+
+
+def _runs_inside(word):
+    """An alias of Rhino's that works while a command runs, such as S for Snap or Z for Zoom."""
+    try:
+        names = Rhino.ApplicationSettings.CommandAliasList
+        return bool(names.IsAlias(word)) and str(names.GetMacro(word) or "").strip().startswith("'")
+    except Exception:
+        return False                        # not known: the setting gets the word
+
+
+def short_names(names, undo=False):
+    """{first letters: the names that start with them}, for names Rhino doesn't list. Left out is what Rhino already understands
+    at a prompt: full names, numbers, its snaps, its own Undo, aliases that run inside a command."""
+    full, out = set(n.lower() for n in names), {}
+    for n in names:
+        for k in range(1, len(n)):
+            out.setdefault(n[:k].lower(), []).append(n)
+    return {t: ns for t, ns in out.items() if t not in full and t not in SNAPS and not t.isdigit()
+            and not (undo and "undo".startswith(t)) and not _runs_inside(t)}
 
 
 # -- values --------------------------------------------------------------------------------------------------
@@ -216,7 +239,7 @@ class Getter(object):
         self._opts, self._index = [], []        # ours, and the hidden one's index in Rhino
         self._prompt, self._enter, self._undo, self._custom, self._asks = "", False, False, False, None
         self._result = self._used = self._focus = self._typed = self._go = self._note = None
-        self._listed = {}
+        self._listed, self._short = {}, None    # _short: {index in Rhino: (letters, names)}, None before Rhino has them
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -248,13 +271,30 @@ class Getter(object):
 
     # options
     def ClearCommandOptions(self):
-        self._opts, self._index = [], []
+        self._opts, self._index, self._short = [], [], None
         self._g.ClearCommandOptions()
 
     def _add(self, o):
+        if self._short:
+            self._hide()                    # a short form may be this one's name
         self._opts.append(o)
+        self._short = None
         self._index.append(_first(self._g.AddOption(o.name, "", True)))      # typed, never listed
         return len(self._opts)
+
+    def _hide(self):
+        """Rhino knows the full names and nothing else."""
+        self._g.ClearCommandOptions()
+        self._index, self._short = [_first(self._g.AddOption(o.name, "", True)) for o in self._opts], None
+
+    def _shorten(self):
+        """The first letters of each name too. Where a word is the answer, a short one is not a setting."""
+        self._short = {}
+        if self._kind != "GetString":
+            for t, names in short_names([o.name for o in self._opts], self._undo).items():
+                k = _first(self._g.AddOption(t, "", True))
+                if k:
+                    self._short[k] = t, names
 
     def AddOption(self, name, label=None, tip=None):
         return self._add(Option(name, "action", label=label, tip=tip))
@@ -342,6 +382,8 @@ class Getter(object):
         self._typed = None
         if self._listed:
             self._unlist()
+        if self._short is None:
+            self._shorten()
         while True:
             card = Card(_title(), self._prompt, self._opts, self._enter or keys, self._undo, self._focus)
             card.keys, card.asks, card.go, card.note = keys, self._asks, self._go, self._note
@@ -397,9 +439,17 @@ class Getter(object):
         k = self._g.OptionIndex()
         if self._listed:
             return self._read_listed(k)
-        if k not in self._index:
+        if k in (self._short or {}):
+            t, names = self._short[k]
+            if len(names) > 1:
+                w = [words(n) for n in names]
+                Rhino.RhinoApp.WriteLine("Mind Canvas: {} could be {} or {}.".format(t, ", ".join(w[:-1]), w[-1]))
+                return None
+            i = self._find(names[0]) - 1
+        elif k in self._index:
+            i = self._index.index(k)
+        else:
             return None
-        i = self._index.index(k)
         o = self._opts[i]
         if o.kind == "action":
             return i + 1
@@ -447,8 +497,7 @@ class Getter(object):
 
     def _unlist(self):
         self._listed = {}
-        self._g.ClearCommandOptions()
-        self._index = [_first(self._g.AddOption(o.name, "", True)) for o in self._opts]
+        self._hide()
 
     def _read_listed(self, k):
         if k not in self._listed:
