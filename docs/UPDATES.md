@@ -53,6 +53,7 @@ which branch Rhino runs from then on. **Install** in `MCGetUpdates` points them 
   python tools/make_test_version.py --push --add claude/porches "Porches and decks" --pull 21 --test tests/test_porches.py --news "PO draws a porch on a floor edge."
   ```
 
+  With `--at <commit>` only the finished part of a branch that goes on comes along.
   Run `python tools/make_test_version.py --push` after one of its branches changed. It merges into the branch `test-version`, runs the offline
   tests and only then pushes. main and the feature branches are only read. When two builds change the same lines it says where and how to go on.
 

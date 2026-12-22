@@ -2,7 +2,8 @@
 
 One version with the new toolbar and panel, wall types by height, cabinets, siding and trim, lighter brick, the house starter, drawing sets, and one-click updates.
 Its first run in Rhino on Dec 21 found faults, and they are fixed from 0.2.0-test.10 on. Updating, going back and
-`MCTest` passed there with 0.2.0-test.11. Wall types by height came after that and are new to Rhino. Steps that need a hand on the mouse are still untried.
+`MCTest` passed there with 0.2.0-test.11. Wall types by height, and windows and doors that
+select and drag on their own, came after that and are new to Rhino. Steps that need a hand on the mouse are still untried.
 If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
 
 ## Install
@@ -26,7 +27,7 @@ If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
 7. **Openings, floor, roof:** `OP`, then `FL` and `RF` with a click inside the house. The floor should have open web trusses.
-   `VW` > `SectionA` cuts through it.
+   `VW` > `SectionA` cuts through it. Click a window: only the window is selected. Drag it along the wall, then a door. Ctrl+Z once puts each back.
 8. **Styles:** `WS`, change a layer's thickness. Every wall with that style follows.
 9. **Wall types by height:** `WZ`, move over an outside wall and type `2'`. The bottom turns to stone with a thin cap. Click `Step`, two places along
    the wall, and type `4'`: the line steps up between them. Esc, select the wall and drag the line. Ctrl+Z once puts it back.
@@ -50,6 +51,6 @@ If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0
 There `GU` offers to switch to the newer version again.
 
 ## The longer lists
-[Toolbar and panel](TESTING-UI.md) from step 6, [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
+[Toolbar and panel](TESTING-UI.md) from step 6, [windows and doors](DIRECT.md#test-it-in-rhino), [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
 [siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5,
 [drawing sets](SHEETS.md#testing-it-in-rhino-8) from step 4 (`MCTest` has done step 3 and leaves that file open). Skip their steps about branches.
