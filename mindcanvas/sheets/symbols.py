@@ -18,7 +18,9 @@ D = Rhino.DocObjects
 AT = "mc.dwg.at"
 ITEM = "mc.dwg.item"                    # on a tag: the id of what it tags
 DASHED = "Dashed"
-FORMER = {"MC Elevation Tag": ("MC Callout",), "MC Interior Elevation": ("MC Callout Pointer",), "MC Exterior Elevation": ("MC Callout Pointer",)}
+FORMER = {"MC View Tag": ("MC Callout", "MC Elevation Tag"), "MC Section Arrow": ("MC Callout Pointer",),
+          "MC Exterior Elevation Arrow": ("MC Callout Pointer", "MC Exterior Elevation"),
+          "MC Interior Elevation Arrow": ("MC Callout Pointer", "MC Interior Elevation")}
 
 
 # -- blocks --------------------------------------------------------------------------------------------------------
@@ -145,20 +147,16 @@ def _turn(d, t):
     return math.degrees(math.atan2(y, x)) - 90.0, (x, y)
 
 
-def _bubble(key, t, where, at, options=None, rot=None):
+def _bubble(key, t, where, at, options=None):
     n, s = links.callout(where, t.id)
-    out = [Want(key, glyphs.SYMBOLS["MC Callout"], {"Number": n, "Sheet": s}, at, options)]
-    if rot is not None:
-        out.append(Want(key + "|to", glyphs.SYMBOLS["MC Callout Pointer"], {}, at, rot=rot, follow=key))
-    return out
+    return [Want(key, glyphs.SYMBOLS["MC Callout"], {"Number": n, "Sheet": s}, at, options)]
 
 
-def _elevation(key, t, where, at, options, rot, v):
-    """An elevation tag: number over sheet, and a triangle that points the way the elevation looks."""
+def _view(key, t, where, at, options, rot, v):
+    """The tag of a section or an elevation: number over sheet, and a triangle that points the way the drawing looks."""
     n, s = links.callout(where, t.id)
-    text = glyphs.SYMBOLS["MC Elevation Tag"]
-    arrow = glyphs.SYMBOLS["MC Interior Elevation" if t.kind == "interior" else "MC Exterior Elevation"]
-    r = glyphs.elevation_reach(v)
+    text, arrow = glyphs.SYMBOLS["MC View Tag"], glyphs.SYMBOLS[glyphs.ARROWS[t.kind]]
+    r = glyphs.view_reach(v)
     ps = [(v[0] * (r + y) + v[1] * x, v[1] * (r + y) - v[0] * x) for x, y in arrow.lines[0][0]]
     b = text.box
     box = (min([b[0]] + [p[0] for p in ps]), min([b[1]] + [p[1] for p in ps]), max([b[2]] + [p[0] for p in ps]), max([b[3]] + [p[1] for p in ps]))
@@ -203,22 +201,24 @@ def callout_wants(d, book, where, levels, k, content):
                         continue
                     s = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
                     key = "call|{}|{}".format(t.id, tag)
-                    out += _bubble(key, t, where, p, rot=rot)
-                    out.append(Want(key + "|line", pts=[(p[0] + s[0] * R, p[1] + s[1] * R), (p[0] + s[0] * (R + 0.4), p[1] + s[1] * (R + 0.4))],
-                                    anchor=p, follow=key))
+                    r, h = glyphs.view_reach(v), 0.5 * glyphs.VIEW_W          # the triangle stands on the cut line
+                    at = (p[0] - v[0] * r, p[1] - v[1] * r)
+                    out += _view(key, t, where, at, None, rot, v)
+                    out.append(Want(key + "|line", pts=[(p[0] - s[0] * h, p[1] - s[1] * h), (p[0] + s[0] * (h + 0.45), p[1] + s[1] * (h + 0.45))],
+                                    anchor=at, follow=key))
             elif _on_level(t, n_level, levels):
-                g = glyphs.elevation_reach(v) + glyphs.ELEV_H           # the tip touches the line
+                g = glyphs.view_reach(v) + glyphs.VIEW_H           # the tip touches the line
                 m = (0.5 * (a[0] + b[0]) - v[0] * g, 0.5 * (a[1] + b[1]) - v[1] * g)
                 along = [(m[0] + (b[0] - a[0]) * f, m[1] + (b[1] - a[1]) * f) for f in (0.0, 0.2, -0.2, 0.35, -0.35)]
-                out += _elevation("call|{}|a".format(t.id), t, where, m, along, rot, v)
+                out += _view("call|{}|a".format(t.id), t, where, m, along, rot, v)
         elif t.kind == "elevation" and n_level is not None and abs(n_level) == lowest and content is not None:
             x0, y0, x1, y1 = content
-            g = glyphs.elevation_reach(v) + glyphs.ELEV_H + 0.1
+            g = glyphs.view_reach(v) + glyphs.VIEW_H + 0.1
             side = {(0, 1): ((x0, y0 - g), (x1, y0 - g)), (0, -1): ((x0, y1 + g), (x1, y1 + g)), (1, 0): ((x0 - g, y0), (x0 - g, y1)),
                     (-1, 0): ((x1 + g, y0), (x1 + g, y1))}.get((int(round(v[0])), int(round(v[1]))))
             if side is not None:
                 opts = placing.between(*side)
-                out += _elevation("call|{}|a".format(t.id), t, where, opts[0], opts, rot, v)
+                out += _view("call|{}|a".format(t.id), t, where, opts[0], opts, rot, v)
     return out
 
 

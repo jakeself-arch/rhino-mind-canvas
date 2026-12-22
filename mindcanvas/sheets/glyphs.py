@@ -17,8 +17,8 @@ from . import numbering
 R = 0.25                # callout circle: 1/2 in. across
 TAG_R = 0.1875          # door tag: 3/8 in. across
 SMALL = 3.0 / 32        # smallest text on a sheet
-ELEV_W, ELEV_H = 0.3, 0.42              # elevation tag: its triangle
-ELEV_TEXT, ELEV_GAP = (0.2, -0.155, 0.175), 0.05        # half the width, bottom and top of its words; room between
+VIEW_W, VIEW_H = 0.3, 0.32              # section and elevation tags: the triangle
+VIEW_TEXT, VIEW_GAP = (0.2, -0.155, 0.175), 0.05        # half the width, bottom and top of the words; room between
 
 
 class Field(object):
@@ -96,34 +96,30 @@ def callout():
                  "Number of a drawing over the sheet it is on")
 
 
-def pointer():
-    """Points up; turned to the direction of view. It hugs the callout's circle and leaves it free."""
-    a = math.sqrt(2) * R
-    p = arc(0, 0, R + 0.012, 135, 45, 12) + [(0, a + 0.05), None]
-    p[-1] = p[0]
-    return Glyph("MC Callout Pointer", (-0.19, 0.17, 0.19, a + 0.05), [], [(p, "black")], [], "Direction a section or elevation looks")
-
-
-def elevation_text():
-    """The words of an elevation tag stay level and stand behind its triangle, whichever way that points."""
-    x, y0, y1 = ELEV_TEXT
-    return Glyph("MC Elevation Tag", (-x, y0, x, y1), [([(-x, 0), (x, 0)], "Tags")], [(rect(-x, y0, x, y1), "white")],
+def view_text():
+    """The words of a section or elevation tag stay level and stand behind the triangle, whichever way that points."""
+    x, y0, y1 = VIEW_TEXT
+    return Glyph("MC View Tag", (-x, y0, x, y1), [([(-x, 0), (x, 0)], "Tags")], [(rect(-x, y0, x, y1), "white")],
                  [(Field("Number", "1"), 0, 0.105, 0.115, "center", False), (Field("Sheet", "A-201"), 0, -0.095, SMALL, "center", False)],
-                 "Number of an elevation over the sheet it is on")
+                 "Number of a section or elevation over the sheet it is on")
 
 
-def elevation_arrow(inside):
-    """A slim triangle, its base at (0, 0), pointing up; turned to the direction of view. Outside: solid black."""
-    p = [(-0.5 * ELEV_W, 0), (0.5 * ELEV_W, 0), (0, ELEV_H), (-0.5 * ELEV_W, 0)]
-    return Glyph("MC Interior Elevation" if inside else "MC Exterior Elevation", (-0.5 * ELEV_W, 0, 0.5 * ELEV_W, ELEV_H), [(p, "Callouts")],
-                 [(p, "white" if inside else "black")], [], "Direction an {} elevation looks".format("interior" if inside else "exterior"))
+ARROWS = {"section": "MC Section Arrow", "elevation": "MC Exterior Elevation Arrow", "interior": "MC Interior Elevation Arrow"}
 
 
-def elevation_reach(v):
+def view_arrow(kind):
+    """A triangle, its base at (0, 0), pointing up; turned to the direction of view. Solid black, and an outline for
+    interior elevations."""
+    p = [(-0.5 * VIEW_W, 0), (0.5 * VIEW_W, 0), (0, VIEW_H), (-0.5 * VIEW_W, 0)]
+    return Glyph(ARROWS[kind], (-0.5 * VIEW_W, 0, 0.5 * VIEW_W, VIEW_H), [(p, "Callouts")], [(p, "white" if kind == "interior" else "black")], [],
+                 "Direction the drawing looks: " + kind)
+
+
+def view_reach(v):
     """How far the triangle's base is from the middle of the words when it points along v (a unit vector)."""
-    x, y0, y1 = ELEV_TEXT
+    x, y0, y1 = VIEW_TEXT
     y = y1 if v[1] > 0 else -y0
-    return min(x / abs(v[0]) if abs(v[0]) > 1e-6 else 1e9, y / abs(v[1]) if abs(v[1]) > 1e-6 else 1e9) + ELEV_GAP
+    return min(x / abs(v[0]) if abs(v[0]) > 1e-6 else 1e9, y / abs(v[1]) if abs(v[1]) > 1e-6 else 1e9) + VIEW_GAP
 
 
 def drawing_title():
@@ -190,8 +186,8 @@ def title_block(w, h):
     return Glyph(name, (0, 0, w, h), lines, [], texts, "Title block, plain. Swap it with MCSheets, TitleBlock")
 
 
-SYMBOLS = dict((g.name, g) for g in (door_tag(), window_tag(), tag(), callout(), pointer(), elevation_text(), elevation_arrow(True),
-                                    elevation_arrow(False), drawing_title(), north(), cover_title()))
+SYMBOLS = dict((g.name, g) for g in (door_tag(), window_tag(), tag(), callout(), view_text(), view_arrow("section"),
+                                    view_arrow("elevation"), view_arrow("interior"), drawing_title(), north(), cover_title()))
 TAG_OF = {"Door": "MC Door Tag", "Window": "MC Window Tag", "": "MC Tag"}
 
 

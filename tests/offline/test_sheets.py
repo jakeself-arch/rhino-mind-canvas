@@ -390,8 +390,8 @@ def test_undo_of_names_and_pages():
     assert v.PageName == "A-207 Elevations"
 
 
-def test_elevation_tags():
-    """Triangles: solid black outside, black lines inside; the words level; tags of the first look are redrawn in place."""
+def test_view_tags():
+    """Triangles: solid black for sections and exterior elevations, black lines for interior ones; the words level; tags of the first look are redrawn in place."""
     import math
     H = made()
     x = Drawing(kind="interior", title="Kitchen", depth=11.0, source={"type": "line", "v": [0.0, 9.0]})
@@ -401,7 +401,7 @@ def test_elevation_tags():
     b, e = book(H), plan()
     k = e.d.scale * units.inch_scale(H.doc)
     kinds_ = dict((i, y.d.kind) for i, y in b.entries.items())
-    n = dict.fromkeys(("interior", "elevation"), 0)
+    n = dict.fromkeys(("interior", "elevation", "section"), 0)
     for o in e.symbols:
         key = store.text(o, store.KEY).split("|")
         kind = kinds_.get(key[1])
@@ -409,27 +409,34 @@ def test_elevation_tags():
             continue
         n[kind] += 1
         inside = kind == "interior"
-        assert o.InstanceDefinition.Name == ("MC Interior Elevation" if inside else "MC Exterior Elevation")
+        assert o.InstanceDefinition.Name == glyphs.ARROWS[kind]
         g = glyphs.SYMBOLS[o.InstanceDefinition.Name]
         assert [c for _, c in g.fills] == ["white" if inside else "black"]
         words = next(q for q in e.symbols if store.text(q, store.KEY) == "|".join(key[:-1]))
-        assert words.InstanceDefinition.Name == "MC Elevation Tag" and abs(words.InstanceXform[0, 1]) < 1e-9 and words.InstanceXform[0, 0] > 0
-        tip, base = sd.Point3d(0, glyphs.ELEV_H, 0), sd.Point3d(0, 0, 0)
+        assert words.InstanceDefinition.Name == "MC View Tag" and abs(words.InstanceXform[0, 1]) < 1e-9 and words.InstanceXform[0, 0] > 0
+        tip, base = sd.Point3d(0, glyphs.VIEW_H, 0), sd.Point3d(0, 0, 0)
         tip.Transform(o.InstanceXform), base.Transform(o.InstanceXform)
         z = b.entries[key[1]].d.z                                    # it points where the drawing looks, away from its words
-        way = ((tip.X - base.X) / k / glyphs.ELEV_H, (tip.Y - base.Y) / k / glyphs.ELEV_H)
+        way = ((tip.X - base.X) / k / glyphs.VIEW_H, (tip.Y - base.Y) / k / glyphs.VIEW_H)
         assert math.hypot(way[0] + z[0], way[1] + z[1]) < 1e-3, (way, z)
         w = words.InsertionPoint
         d = ((base.X - w.X) / k, (base.Y - w.Y) / k)
         assert abs(d[0] * way[1] - d[1] * way[0]) < 1e-3 and 0.15 < d[0] * way[0] + d[1] * way[1] < 0.3, d
-    assert n == {"interior": 1, "elevation": 4}, n
+        if kind == "section":                                        # the cut line runs through the triangle's base, square to it
+            c = next(q for q in e.symbols if store.text(q, store.KEY) == "|".join(key[:-1]) + "|line").Geometry
+            u = ((c.PointAtEnd.X - c.PointAtStart.X) / k, (c.PointAtEnd.Y - c.PointAtStart.Y) / k)
+            assert abs(u[0] * way[0] + u[1] * way[1]) < 1e-3 and 0.7 < math.hypot(*u) < 0.8
+            f = 0.5 * glyphs.VIEW_W / math.hypot(*u)
+            assert math.hypot(c.PointAtStart.X + u[0] * f * k - base.X, c.PointAtStart.Y + u[1] * f * k - base.Y) < 1e-3 * k
+    assert n == {"interior": 1, "elevation": 4, "section": 4}, n
     # a set from before: circles with arrows, one of them moved by hand
     at = {}
     for o in list(e.symbols):
         new = o.InstanceDefinition.Name if isinstance(o, sd.InstanceObject) else ""
         if new in symbols.FORMER:
-            o.InstanceDefinition = H.doc.InstanceDefinitions[symbols.block(H.doc, glyphs.SYMBOLS[symbols.FORMER[new][0]])]
-            if new == "MC Elevation Tag":
+            old = glyphs.Glyph(symbols.FORMER[new][0], (-0.25, -0.25, 0.25, 0.25), [(glyphs.circle(0, 0, 0.25), "Callouts")])
+            o.InstanceDefinition = H.doc.InstanceDefinitions[symbols.block(H.doc, old)]
+            if new == "MC View Tag":
                 at[store.text(o, store.KEY)] = o
     key, o = sorted(at.items())[0]
     H.doc.Objects.Transform(o.Id, sd.Transform.Translation(3 * k, 0, 0), True)
@@ -438,8 +445,8 @@ def test_elevation_tags():
     now = dict((store.text(q, store.KEY), q) for q in plan().symbols)
     assert len(now) == len(plan().symbols)
     for i, p in where.items():
-        assert now[i].InstanceDefinition.Name == "MC Elevation Tag" and now[i].InsertionPoint.DistanceTo(p) < 1e-3 * k, i
-        assert now[i + "|to"].InstanceDefinition.Name in ("MC Interior Elevation", "MC Exterior Elevation")
+        assert now[i].InstanceDefinition.Name == "MC View Tag" and now[i].InsertionPoint.DistanceTo(p) < 1e-3 * k, i
+        assert now[i + "|to"].InstanceDefinition.Name in glyphs.ARROWS.values()
     refresh.run(H.doc)
     assert dict((store.text(q, store.KEY), q.Id) for q in plan().symbols) == dict((i, q.Id) for i, q in now.items())
 
