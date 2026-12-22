@@ -179,6 +179,7 @@ class Getter(object):
         return self._add(n, "list", vals)
 
     SetCommandPrompt = AcceptNothing = SetBasePoint = Constrain = PermitObjectSnap = lambda self, *a: None
+    AddConstructionPoint = ConstrainToConstructionPlane = PermitElevatorMode = lambda self, *a: None
 
     def Get(self):
         step = SCRIPT.pop(0)
@@ -196,7 +197,8 @@ class Getter(object):
             return R.Option
         self.at = step[1:]
         p = G.Point3d(step[1] / 12.0, step[2] / 12.0, 0)
-        e = types.SimpleNamespace(WindowPoint=self.Point2d(), Viewport=VIEW.ActiveViewport, CurrentPoint=p, Display=Display())
+        e = types.SimpleNamespace(WindowPoint=self.Point2d(), Viewport=VIEW.ActiveViewport, Point=p, CurrentPoint=p, ShiftKeyDown=False,
+                                  Display=Display())
         self.MouseMove(self, e)
         self.DynamicDraw(self, e)
         self.p = p

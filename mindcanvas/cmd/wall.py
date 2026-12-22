@@ -5,7 +5,7 @@ import Rhino
 
 from .. import docutil, engine, house, library, meta, units
 from ..kinds import wall as wallkind
-from . import ui
+from . import snapping, ui
 
 RI = Rhino.Input
 G = Rhino.Geometry
@@ -21,7 +21,7 @@ def _draw_polyline(doc, lib, name, params):
     from ..viewport import ghost
     params = dict(params)
     band = ghost.WallBand(doc, lib, name, params)
-    closed = False
+    closed, snap = False, snapping.Snapper(doc, lib)
     while True:
         gp = RI.Custom.GetPoint()
         n = len(band.points)
@@ -35,10 +35,7 @@ def _draw_polyline(doc, lib, name, params):
         i_ref = ui.add_option_list(gp, "Location", REF_OPTIONS, ref_i)
         if n:
             gp.SetBasePoint(band.points[-1], True)
-            z = band.points[0].Z
-            gp.Constrain(G.Plane(G.Point3d(0, 0, z), G.Vector3d.ZAxis), False)
-        gp.MouseMove += band.on_mouse_move
-        gp.DynamicDraw += band.on_draw
+        snap.attach(gp, band, band.points)
         res = gp.Get()
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
@@ -54,10 +51,7 @@ def _draw_polyline(doc, lib, name, params):
             band = _rebuilt(band, doc, lib, name, params)
             continue
         if res == RI.GetResult.Point:
-            p = gp.Point()
-            if band.points:
-                p = G.Point3d(p.X, p.Y, band.points[0].Z)
-            band.points.append(p)
+            band.points.append(snap.point(gp))
             continue
         if res == RI.GetResult.Nothing and n >= 2:
             break
