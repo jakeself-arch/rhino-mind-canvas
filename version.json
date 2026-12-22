@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0-test.16",
+  "version": "0.2.0-test.17",
   "made": "2026-12-22",
   "parts": [
     {
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "09497b4b4c"
+      "commit": "a29a0670f7"
     },
     {
       "title": "Cabinets",
@@ -61,6 +61,12 @@
       "branch": "claude/direct-edit",
       "pull": 27,
       "commit": "548dce9a8b"
+    },
+    {
+      "title": "Floors, roofs, stairs and curtain walls",
+      "branch": "claude/revamp-older-tools",
+      "pull": 28,
+      "commit": "31ed009827"
     },
     {
       "title": "Drawing sets",

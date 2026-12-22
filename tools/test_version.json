@@ -107,6 +107,19 @@
       ]
     },
     {
+      "title": "Floors, roofs, stairs and curtain walls",
+      "branch": "claude/revamp-older-tools",
+      "at": "31ed00982772758c76f40816e17abeb76ed625c3",
+      "pull": 28,
+      "test": "tests/test_older_tools.py",
+      "news": [
+        "The real thing shows under the mouse before you click: a roof's planes, every tread of a stair, every pane of a curtain wall.",
+        "Drag them when they are done: the sides of a floor or roof, the ends, legs and landings of a stair, the grid lines and ends of a curtain wall.",
+        "They look the same and are made of half the objects or fewer. In a model you already have, that comes when one is rebuilt: UP, Enter rebuilds everything.",
+        "ST draws a stair in place. A change that can't be built says why and leaves things as they were."
+      ]
+    },
+    {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,

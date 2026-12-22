@@ -1,3 +1,9 @@
+Floors, roofs, stairs and curtain walls
+- The real thing shows under the mouse before you click: a roof's planes, every tread of a stair, every pane of a curtain wall.
+- Drag them when they are done: the sides of a floor or roof, the ends, legs and landings of a stair, the grid lines and ends of a curtain wall.
+- They look the same and are made of half the objects or fewer. In a model you already have, that comes when one is rebuilt: UP, Enter rebuilds everything.
+- ST draws a stair in place. A change that can't be built says why and leaves things as they were.
+
 Walls you click and drag
 - The orange line is gone. Click a wall to select it, drag it, or drag its ends and corners. Walls joined to it follow.
 - Move, Copy, Mirror, Scale, Paste, Delete and the gumball work on the wall itself. Copies keep their windows and doors, and one undo takes back one thing.
