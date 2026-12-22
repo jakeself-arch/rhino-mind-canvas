@@ -1,6 +1,6 @@
 {
-  "version": "0.2.0-test.8",
-  "made": "2026-12-21",
+  "version": "0.2.0-test.9",
+  "made": "2026-12-22",
   "parts": [
     {
       "title": "New toolbar and panel",
@@ -12,7 +12,7 @@
       "title": "One-click updates",
       "branch": "claude/one-click-updates",
       "pull": 19,
-      "commit": "66d9e54d98"
+      "commit": "93e53914a3"
     },
     {
       "title": "Cabinets",
@@ -36,13 +36,13 @@
       "title": "House starter",
       "branch": "claude/house-starter",
       "pull": 20,
-      "commit": "44d1cb9787"
+      "commit": "e7b4a59e2e"
     },
     {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,
-      "commit": "e2bc5a2020"
+      "commit": "6b76d761e1"
     }
   ]
 }
