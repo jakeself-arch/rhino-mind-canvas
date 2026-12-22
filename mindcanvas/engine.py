@@ -109,10 +109,10 @@ def _bake(doc, ctx, part, driver_id, group_index):
         attrs.SetUserString(meta.EXTRA_PREFIX + k, v if isinstance(v, str) else json.dumps(v))
     attrs.AddToGroup(group_index)
     if part.block is not None:
-        return doc.Objects.AddInstanceObject(part.block, part.xform, attrs)
+        return docutil.in_model(doc, doc.Objects.AddInstanceObject(part.block, part.xform, attrs))
     if isinstance(part.geometry, Rhino.Geometry.LinearDimension):      # a cabinet run's dimensions
-        return doc.Objects.AddLinearDimension(part.geometry, attrs)
-    return doc.Objects.Add(part.geometry, attrs)
+        return docutil.in_model(doc, doc.Objects.AddLinearDimension(part.geometry, attrs))
+    return docutil.in_model(doc, doc.Objects.Add(part.geometry, attrs))
 
 
 def build(doc, driver_id, lib=None, sync=True, joined=True):

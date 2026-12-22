@@ -3,7 +3,7 @@
 import scriptcontext
 import Rhino
 
-from .. import engine, house, library, meta, units
+from .. import docutil, engine, house, library, meta, units
 from ..kinds import wall as wallkind
 from . import ui
 
@@ -65,7 +65,7 @@ def _draw_polyline(doc, lib, name, params):
     pts = list(band.points)
     if closed:
         pts.append(G.Point3d(pts[0]))
-    oid = doc.Objects.AddCurve(G.PolylineCurve(pts))
+    oid = docutil.in_model(doc, doc.Objects.AddCurve(G.PolylineCurve(pts)))
     return [doc.Objects.FindId(oid)], params
 
 

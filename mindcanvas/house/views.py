@@ -199,7 +199,7 @@ def _make_cut(doc, led, want, vp):
     a.LayerIndex = docutil.ensure_layer(doc, want["cut_layer"], (236, 0, 140))
     a.SetUserString(NAME_KEY, want["name"])
     a.SetUserString(CLIP_KEY, "cut")
-    add = lambda ids: doc.Objects.AddClippingPlane(plane, size[0], size[1], System.Array[System.Guid](ids), a)
+    add = lambda ids: docutil.in_model(doc, doc.Objects.AddClippingPlane(plane, size[0], size[1], System.Array[System.Guid](ids), a))
     oid = add([vp.Id] if vp is not None else [])
     if oid == System.Guid.Empty and vp is None:         # a plane that cuts no view: make it in one, then let go
         first = model_view(doc).ActiveViewport

@@ -25,7 +25,7 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mindcanvas import brickswap, engine, library, meta, units
+from mindcanvas import brickswap, docutil, engine, library, meta, units
 
 G = Rhino.Geometry
 LOG = os.path.join(ROOT, "light_brick_test.log")
@@ -261,7 +261,7 @@ def run(doc, log=None):
     global LOG
     LOG = log or LOG
     del problems[:]
-    if doc.Objects.Count:
+    if docutil.object_count(doc):
         Rhino.RhinoApp.WriteLine("This test needs a new, empty file. Nothing was changed.")
         return False
     if os.path.exists(LOG):

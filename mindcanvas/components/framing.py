@@ -346,6 +346,12 @@ class Layout(object):
             out.insert(0, (zb, opf.sill_bottom))
         return out
 
+    def _in_wall_of(self, opf, p):
+        """False for a bay straight across the room, in another side of the same wall."""
+        seg = self.segs[opf.seg]
+        ok, t = seg.ClosestPoint(p)
+        return seg.PointAt(t).DistanceTo(p) <= self.D
+
     def exclusions(self, crv):
         """z-ranges a cavity piece (plan curve) must leave empty: the framed opening."""
         amp = G.AreaMassProperties.Compute(crv)
@@ -355,7 +361,7 @@ class Layout(object):
         out = []
         for opf in self.ops:
             x = opf.op.local(c)[0]
-            if opf.x0 - 1e-9 < x < opf.x1 + 1e-9:
+            if opf.x0 - 1e-9 < x < opf.x1 + 1e-9 and self._in_wall_of(opf, c):
                 out.append((None if opf.door else opf.sill_bottom, opf.head_top))
         return out
 

@@ -11,7 +11,7 @@ import Eto.Forms as forms
 import Rhino
 import scriptcontext
 
-from .. import library, meta, props, units
+from .. import enums, library, meta, props, units
 from ..cabinets import edit, look
 from ..cabinets import style as cabstyle
 from . import cabinetview, tiles
@@ -61,7 +61,7 @@ class CabinetStyleWindow(object):
         scroll = forms.Scrollable()
         scroll.Content = self.tiles_panel
         scroll.Width = COLS * (TILE_W + 10) + 26
-        scroll.Border = getattr(forms.BorderType, "None")
+        scroll.Border = enums.none(forms.BorderType)
         self.fields = {}
         lay = forms.DynamicLayout()
         lay.Spacing = drawing.Size(6, 4)

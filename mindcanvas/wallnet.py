@@ -370,7 +370,7 @@ def split(doc, lib, d, station):
             a.DeleteUserString(LOCKS)
             a.DeleteUserString(meta.JOINED)
             a.RemoveFromAllGroups()
-            new = doc.Objects.AddCurve(parts[1], a)
+            new = docutil.in_model(doc, doc.Objects.AddCurve(parts[1], a))
             e.on_failure(lambda: (engine.delete_parts(doc, new), doc.Objects.Delete(new, True)))
             doc.Objects.Replace(d.Id, parts[0])
             _write_entries(doc, doc.Objects.FindId(d.Id), {})          # its runs are numbered anew

@@ -856,7 +856,7 @@ def _write(doc, f, d, tol):
     with _quiet():
         attrs = Rhino.DocObjects.ObjectAttributes()
         attrs.LayerIndex = docutil.ensure_driver_layer(doc)
-        oid = doc.Objects.AddCurve(d.curve, attrs)
+        oid = docutil.in_model(doc, doc.Objects.AddCurve(d.curve, attrs))
         w = doc.Objects.FindId(oid)
         meta.write_driver(doc, w, "wall", d.assembly, d.params)
     w = _set_text(doc, doc.Objects.FindId(oid), {masses.MASS: str(f.obj.Id), LINE: json.dumps(d.sig)})
@@ -1149,7 +1149,7 @@ def from_wall(doc, wall_obj, lib=None):
         raise ValueError("The wall's plan is not one region.")
     solid = geo.extrude_region(region[0], info.base_z, info.height, tol)
     with _quiet():
-        mid = doc.Objects.AddBrep(solid)
+        mid = docutil.in_model(doc, doc.Objects.AddBrep(solid))
     show_arrows(True)
     m = masses.write(doc, doc.Objects.FindId(mid), meta.get(wall_obj, meta.ASSEMBLY), {"flip": False}, kind="wall")
     _set_text(doc, doc.Objects.FindId(wall_obj.Id), {masses.MASS: str(m.Id)})

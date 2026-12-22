@@ -78,8 +78,9 @@ def _line(doc, what, book, facts):
     if gp.Get() != RI.GetResult.Point:
         return None
     b = gp.Point()
-    if a.DistanceTo(b) < 6.0 * facts.inch:
-        ui.say("The line is too short.")
+    if ((b.X - a.X) ** 2 + (b.Y - a.Y) ** 2) ** 0.5 < 6.0 * facts.inch:
+        ui.say("The line is too short." if a.DistanceTo(b) < 6.0 * facts.inch else
+               "The line has no length in plan. Draw it in a plan or top view.")
         return None
     depth = RI.Custom.OptionDouble(float(scriptcontext.sticky.get(STICKY + ".depth", 12.0)), 0.0, 1000.0)
     gp = RI.Custom.GetPoint()

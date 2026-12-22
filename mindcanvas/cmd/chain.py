@@ -9,7 +9,7 @@ MCWall, MCCurtainWall, MCFloor, MCRoof and MCStair.
 
 import Rhino
 
-from .. import engine, launch, meta, remove, theme
+from .. import docutil, engine, launch, meta, remove, theme
 from . import ui
 
 RI = Rhino.Input
@@ -146,7 +146,7 @@ def draw_curve(doc, title, closed=False):
     band, ring, how = points(doc, Line(doc), title, need=3 if closed else 2, ring=closed)
     if how != DONE:
         return None
-    return doc.Objects.FindId(doc.Objects.AddCurve(ghost.path(band.points, band.mids, ring)))
+    return doc.Objects.FindId(docutil.in_model(doc, doc.Objects.AddCurve(ghost.path(band.points, band.mids, ring))))
 
 
 class Loop(object):
@@ -158,7 +158,7 @@ class Loop(object):
     def add(self, curve, name, params):
         """Build on a new curve. When that fails nothing stays behind and the tool goes on."""
         doc = self.doc
-        oid = doc.Objects.AddCurve(curve)
+        oid = docutil.in_model(doc, doc.Objects.AddCurve(curve))
         try:
             r = engine.create(doc, doc.Objects.FindId(oid), name, params, self.lib)
         except Exception as ex:

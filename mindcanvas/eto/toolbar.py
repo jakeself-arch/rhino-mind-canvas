@@ -8,7 +8,7 @@ import Eto.Drawing as drawing
 import Eto.Forms as forms
 import Rhino
 
-from .. import launch, theme, uicommands
+from .. import enums, launch, theme, uicommands
 from . import kit
 from . import widgets as w
 
@@ -94,7 +94,7 @@ class Toolbar(object):
         self.bar = Bar()
         self.at = None
         f = self.form = forms.Form()
-        f.WindowStyle = getattr(forms.WindowStyle, "None")
+        f.WindowStyle = enums.none(forms.WindowStyle)
         f.ShowInTaskbar = f.Resizable = f.Minimizable = f.Maximizable = False
         f.ShowActivated = False
         f.CanFocus = False

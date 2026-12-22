@@ -405,12 +405,12 @@ class DetailGeometry(GeometryBase):
 
     def SetScale(self, model, mu, page, pu):
         assert not self.IsProjectionLocked
-        self.scale = page / model              # page inches per model inch
+        self.scale = (page / UNITS[str(pu)]) / (model / UNITS[str(mu)])         # paper size / real size
         return True
 
     @property
     def PageToModelRatio(self):
-        return self.scale * DOC.k_page / DOC.k_model if self.scale else 0.0
+        return self.scale or 0.0
 
 
 # -- objects ---------------------------------------------------------------------------------------------------------------------

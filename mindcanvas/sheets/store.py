@@ -234,9 +234,7 @@ def detail_ratio(doc, detail):
         r = detail.DetailGeometry.PageToModelRatio
     except Exception:
         return None
-    if not r:
-        return None
-    return units.inch_scale(doc) ** -1 / r * page_inch(doc)
+    return 1.0 / r if r else None           # Rhino's ratio has no units: 1/48 at a quarter inch to the foot, in any model
 
 
 def read_pages(doc):
@@ -331,14 +329,16 @@ class Txn(object):
             i = O.AddCurve(geom, attrs)
         else:
             i = O.Add(geom, attrs)
-        return self._added(i)
+        return self._added(i, attrs)
 
     def add_block(self, index, xform, attrs):
-        return self._added(self.doc.Objects.AddInstanceObject(index, xform, attrs))
+        return self._added(self.doc.Objects.AddInstanceObject(index, xform, attrs), attrs)
 
-    def _added(self, i):
+    def _added(self, i, attrs):
         if i == System.Guid.Empty:
             raise RuntimeError("Rhino could not add an object to the drawing")
+        if attrs.Space == D.ActiveSpace.ModelSpace:
+            docutil.in_model(self.doc, i)
         self.log.append(("add", i, None))
         return i
 
