@@ -93,6 +93,18 @@
       ]
     },
     {
+      "title": "Every setting in the panel",
+      "branch": "claude/ui-every-command",
+      "pull": 26,
+      "test": "tests/test_panel_options.py",
+      "news": [
+        "A running command shows its settings in the panel, and each change counts at once. The command line lists no options any more.",
+        "Type a value and press Enter, and the keyboard is back in the view. Short names still work: type he and Enter for the height.",
+        "The commands that edit walls, floors, roofs, stairs and openings show each change in the model right away, with Undo.",
+        "CL opens a list of every command with its key and what it does. Click one to start it."
+      ]
+    },
+    {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,
