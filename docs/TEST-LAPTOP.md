@@ -77,7 +77,7 @@ For C to H open one new model in feet and run `MCSetup`. Osnap and SmartTrack on
 | # | Do | Expect |
 | --- | --- | --- |
 | F1 | `CL`, and type `stone base` without clicking first. Arrow down, arrow up, Enter, Esc | The cursor is in the search box. **Split by height** is on top, the arrows mark a row, and Enter starts it |
-| F2 | `CL` with a wall selected. Then type `curved wall`, `make the wall taller` and `sectoin` | Six closed groups, with **For this wall** above them. On top each time: Wall, Wall settings, Section cut |
+| F2 | `CL` with a wall selected. Then type `round wall`, `make the wall taller` and `sectoin` | Six closed groups, with **For this wall** above them. On top each time: Wall, Wall settings, Section cut |
 | F3 | Point at **Siding**, press **+**. `Ctrl+K`, type `stone base` | Siding is under **Kept on top**, also after the next restart. Ctrl+K shows the same results as the tab |
 | F4 | `W`, click a start, type `12'` in **Height**, Enter, click the next point | The panel shows style, height and location line. The command line shows a prompt and **no list of options**. The wall is 12' high, without another click in between. Esc |
 | F5 | `W`, type `he` Enter, then `tall` Enter in the box, Esc | The cursor is in **Height**. A sentence says why `tall` can't be used, and the command goes on |
