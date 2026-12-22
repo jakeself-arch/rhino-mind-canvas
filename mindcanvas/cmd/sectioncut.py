@@ -4,13 +4,12 @@ along their joists, roofs along the slope of the face you click (eave to ridge).
 horizontal plane at the picked height instead (a plan detail; CutHeight overrides the height)."""
 
 import scriptcontext
-import Rhino
 
-from .. import library, meta, units
+from .. import ask, library, meta, units
 from ..drawing import sectioncut, styles
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.sectioncut.settings"
 CUTTABLE = ("wall", "curtain_wall", "floor", "roof", "stair", "cabinet")
 
@@ -40,11 +39,11 @@ def run():
     while True:
         go.SetCommandPrompt("Pick a wall, curtain wall, floor, roof, stair or cabinets where to cut")
         go.ClearCommandOptions()
-        i_scale = ui.add_option_list(go, "Scale", options, scale_i)
+        i_scale = ui.add_option_list(go, "Scale", options, scale_i, labels=names)
         ui.add_option_toggle(go, "Perspective", o_persp)
-        ui.add_option_toggle(go, "Plan", o_plan)
-        ui.add_option_double(go, "DepthInches", o_depth)
-        ui.add_option_double(go, "CutHeightInches", o_cut)
+        ui.add_option_toggle(go, "Plan", o_plan, label="Cut level, as a plan")
+        ui.add_option_double(go, "DepthInches", o_depth, label="Shows this far behind")
+        ui.add_option_double(go, "CutHeightInches", o_cut, label="Cut height (0 = click)")
         res = go.Get()
         if res == RI.GetResult.Option:
             if go.OptionIndex() == i_scale:

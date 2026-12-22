@@ -2,11 +2,11 @@
 
 import Rhino
 
-from .. import units
+from .. import ask, units
 from ..sheets import store
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 D = Rhino.DocObjects
 NUMBERS = [("Dash_A_101", "A-101"), ("Plain_A101", "A101"), ("Dot_A1_1", "A1.1")]
@@ -42,15 +42,8 @@ def pick_drawing(doc, book, prompt, preselect=True):
 
 
 def ask_text(prompt, default):
-    """A text, Enter for the default, None for Esc."""
-    gs = RI.Custom.GetString()
-    gs.SetCommandPrompt(prompt)
-    gs.SetDefaultString(default or "")
-    gs.AcceptNothing(True)
-    r = gs.GetLiteralString()
-    if r == RI.GetResult.String:
-        return gs.StringResult().strip() or default
-    return default if r == RI.GetResult.Nothing else None
+    """A text typed in the panel, Enter for the default, None for Esc."""
+    return ask.text(prompt, default or "")
 
 
 def region_on_drawing(doc, book):

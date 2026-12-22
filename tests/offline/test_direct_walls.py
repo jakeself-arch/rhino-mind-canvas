@@ -269,6 +269,16 @@ assert L.params(b)["height"] == 108 and L.ends(b) == [(7, 0), (7, 6)]
 clean("scaled")
 L.undo()
 
+# the model goes from feet to inches: everything is scaled by 12, no wall gets higher
+for o in alive():
+    doc.Objects.Select(o.Id)
+type(doc).ModelUnitSystem = "in"
+L.transform(ld.scale(12, 12, 12), name="Units")
+assert L.params(b)["height"] == 108 and L.ends(b) == [(84, 0), (84, 144)] and L.params(win)["station"] == 48
+type(doc).ModelUnitSystem = "ft"
+L.undo()
+clean("units")
+
 # -- windows between walls -----------------------------------------------------------------------------------------------------------------------------
 far = L.wall(W, (0, 40), (20, 40))
 L.click(grouping.opening_parts(doc, L.fresh(win))[0])

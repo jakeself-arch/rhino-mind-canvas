@@ -12,11 +12,11 @@ skips each step). Risers come from the floor height, treads are fitted to the cu
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, pathlines, units
+from .. import ask, engine, library, meta, pathlines, units
 from ..kinds import stair as stairkind
 from . import chain, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 SIDE_OPTIONS = ["Left", "Right"]
 STICKY = "mindcanvas.stair.settings"
@@ -103,8 +103,8 @@ def run():
     if not names:
         ui.say("No stair assemblies in library/assemblies.")
         return ui.Result.Cancel
-    name = ui.current_assembly(lib, stairkind.KIND, doc)   # Assembly option changes it; no dialog
-    st =scriptcontext.sticky.get(STICKY, {})
+    name = ui.current_assembly(lib, stairkind.KIND, doc)
+    st = scriptcontext.sticky.get(STICKY, {})
     opt_h = ui.length_option(float(st.get("height", stairkind.DEFAULTS["height"])), doc)
     opt_floors = RI.Custom.OptionInteger(int(st.get("floors", 1)), 1, 100)
     opt_laps = RI.Custom.OptionDouble(float(st.get("laps", 1.0)), 0.05, 50.0)
@@ -122,21 +122,21 @@ def run():
     while True:
         go.SetCommandPrompt("Select the curve along one side of the stair (closed = winds around) [{}]".format(name))
         go.ClearCommandOptions()
-        i_asm = go.AddOption("Assembly")
+        i_asm = ui.add_option_style(go, lib, stairkind.KIND, name)
         ui.add_option_double(go, "FloorHeight", opt_h)
         ui._idx(go.AddOptionInteger("Floors", opt_floors))
-        ui.add_option_double(go, "Laps", opt_laps)
+        ui.add_option_double(go, "Laps", opt_laps, label="Laps (closed curve)")
         ui.add_option_double(go, "Width", opt_w)
         ui.add_option_double(go, "Elevation", opt_el)
-        i_side = ui.add_option_list(go, "Side", SIDE_OPTIONS, side_i)
-        ui.add_option_double(go, "MaxRiserInches", opt_r)
+        i_side = ui.add_option_list(go, "Side", SIDE_OPTIONS, side_i, label="The curve is its")
+        ui.add_option_double(go, "MaxRiserInches", opt_r, label="Highest riser")
         ui._idx(go.AddOptionInteger("LandingsPerFloor", opt_lc))
-        i_draw = go.AddOption("Draw")
+        i_draw = go.AddOption("Draw", label="Draw one")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                name = ui.pick_assembly(lib, stairkind.KIND, "Mind Canvas - Stair") or name
+                name = ui.style_option(go, lib, stairkind.KIND)
             elif oi == i_side:
                 side_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:

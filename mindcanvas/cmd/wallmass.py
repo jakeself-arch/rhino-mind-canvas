@@ -15,12 +15,11 @@ With MCLive on, moving, scaling or face-dragging a mass rebuilds its walls when 
 """
 
 import scriptcontext
-import Rhino
 
-from .. import library, live, masses, meta, wallmasses
+from .. import ask, library, live, masses, wallmasses
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.wallmass.settings"
 MODE_OPTIONS = ["Auto", "Strip", "Perimeter"]
 
@@ -83,20 +82,18 @@ def run():
         go.SetCustomGeometryFilter(_solids(doc))
         go.SetCommandPrompt("Select solids to use as wall masses [{}, {}] (Enter to finish)".format(
             name, MODE_OPTIONS[mode_i]))
-        i_asm = go.AddOption("Assembly")
-        i_mode = ui.add_option_list(go, "Mode", MODE_OPTIONS, mode_i)
-        i_setmode = go.AddOption("SetMode")
-        i_flip = go.AddOption("Flip")
-        i_convert = go.AddOption("Convert")
+        i_asm = ui.add_option_style(go, lib, "wall", name)
+        i_mode = ui.add_option_list(go, "Mode", MODE_OPTIONS, mode_i, label="A solid is")
+        i_setmode = go.AddOption("SetMode", label="Read others this way")
+        i_flip = go.AddOption("Flip", label="Flip some")
+        i_convert = go.AddOption("Convert", label="Give walls a mass")
         show = RI.Custom.OptionToggle(masses.is_visible(doc), "Off", "On")
-        i_show = ui.add_option_toggle(go, "Show", show)
+        i_show = ui.add_option_toggle(go, "Show", show, label="Show the masses")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                picked = ui.pick_assembly(lib, "wall", "Mind Canvas - Wall mass")
-                if picked:
-                    name = picked
+                name = ui.style_option(go, lib, "wall")
             elif oi == i_mode:
                 mode_i = go.Option().CurrentListOptionIndex
             elif oi == i_setmode:

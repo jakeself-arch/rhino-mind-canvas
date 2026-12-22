@@ -1,12 +1,12 @@
 """MCPrintCheck: before printing, find what is wrong on the sheets: drawings out of date, callouts to nowhere, missing
 tags, texts that overlap, double numbers. It steps through them; Show goes there, Fix repairs what can be repaired."""
 
-import Rhino
-
 from ..sheets import check, edit, refresh, snapshot, store, watch
+from .. import ask
 from . import sheetui, ui
 
-RI = Rhino.Input
+RI = ask
+LABELS = {"Fix": "Fix this", "Show": "Show it", "FixAll": "Fix all", "Back": "Back", "List": "List them all", "Done": "Stop here"}
 
 
 def find(doc):
@@ -36,7 +36,8 @@ def run():
         for name, show in (("Fix", x.fix), ("Show", x.refs or x.sheet), ("FixAll", any(y.fix for y in issues)), ("Back", i > 0), ("List", True),
                            ("Done", True)):
             if show:
-                act[ui._idx(go.AddOption(name))] = name
+                act[go.AddOption(name, label=LABELS[name])] = name
+        go.EnterText("Next")
         r = go.Get()
         if r == RI.GetResult.Nothing:
             i += 1

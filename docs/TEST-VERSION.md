@@ -4,6 +4,7 @@ One version with the new toolbar and panel, wall types by height, cabinets, sidi
 Its first run in Rhino on Dec 21 found faults, and they are fixed from 0.2.0-test.10 on. Updating, going back and
 `MCTest` passed there with 0.2.0-test.11. Wall types by height, snapping,
 and windows and doors that select and drag on their own, came after that and are new to Rhino. Steps that need a hand on the mouse are still untried.
+Every option named below is a setting in the panel while the command runs, with these names or plainer ones ([the list](COMMANDS.md)).
 If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
 
 ## Install
@@ -23,7 +24,7 @@ If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0
 ## By hand, in another new model
 5. **House starter:** type `HS`, Enter, Enter. The file should get feet and inches, layers, levels, dimension styles, named views and
    six empty sheets, A-001 to A-202. Ctrl+Z once takes all of it away. Ctrl+Y brings back everything but the sheets, and `RS` puts those back.
-   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more and choose `Ceilings` 12' and `FloorTruss` 24": Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
+   If Ctrl+Y does nothing, type `HS`, Enter, Enter again and note that. Then type `HS` once more, press **12' ceilings** in the panel and pick the 24" floor: Level 2 moves up. `VW` > `Level1` opens the plan to draw in.
 6. **Walls:** `W` Enter, click the four corners of a house, close it, draw a wall across, Esc. They should be as tall as Level 1. Select the
    middle wall, click a distance and type `8' 6`. Ctrl+Z once puts it back.
    **Snapping**, with Osnap and SmartTrack on: a small mark jumps to corners and faces of the walls that are there and to the points you clicked before. A
@@ -53,6 +54,6 @@ If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0
 There `GU` offers to switch to the newer version again.
 
 ## The longer lists
-[Toolbar and panel](TESTING-UI.md) from step 6, [snapping](SNAPPING.md#try-it-with-the-mouse), [windows and doors](DIRECT.md#test-it-in-rhino), [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
+[Toolbar and panel](TESTING-UI.md) from step 6, [settings in the panel](COMMANDS.md#try-it-with-the-mouse), [snapping](SNAPPING.md#try-it-with-the-mouse), [windows and doors](DIRECT.md#test-it-in-rhino), [wall types by height](WALL-ZONES.md#test-it-in-rhino), [cabinets](CABINETS.md#first-test-in-rhino) from step 4,
 [siding and trim](SIDING-AND-TRIM.md#first-test-in-rhino) from step 3, [light brick](LIGHT-BRICK.md#first-test-in-rhino) from step 6, [house starter](HOUSE.md) from its step 5,
 [drawing sets](SHEETS.md#testing-it-in-rhino-8) from step 4 (`MCTest` has done step 3 and leaves that file open). Skip their steps about branches.

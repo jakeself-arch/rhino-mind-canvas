@@ -4,11 +4,11 @@ Click a wall at the height where one wall type stops and another starts, or type
 part under the line gets the active lower style; the part above it stays what the wall was. A click on a line that
 is there moves it. Options:
 
-    LowerStyle     the style the next click puts below the line
+    LowerStyle     the style the next click puts below the line        At       type a height instead of clicking
     Step           move a stretch of a line up or down: two places along the wall, then the height
     Level          make a line level again
     PartStyle      another style for the part you click
-    Joint          what finishes a line: Ledge, ShadowGap, None
+    Joint          what finishes the next lines: Ledge, ShadowGap, None        LineJoint   the same for a line that is there
     Shift          move a part out (+) or in (-)
     WindowIn       a window that crosses a line sits in the part above or below it
     Remove         take a line away; the part above it reaches down
@@ -16,15 +16,14 @@ is there moves it. Options:
     Undo           take back the last change
 """
 
-import Rhino
 import scriptcontext
 
-from .. import launch, library, meta, safe, units
+from .. import ask, launch, library, meta, safe, units
 from ..viewport import ghost
 from ..zones import edit, model
 from . import pick, ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.zones.style"
 JOINTS = ("Ledge", "ShadowGap", "None")
 JOINT_KEYS = ("ledge", "gap", "none")
@@ -41,6 +40,14 @@ def lower_style(lib):
     if n in names:
         return n
     return next((x for x in FIRST if x in names), names[0] if names else None)
+
+
+def typed_check(text):
+    if text:
+        try:
+            units.parse_typed(text)
+        except ValueError:
+            raise ValueError("'{}' is not a height. Try 2', 2'-6\" or 30\".".format(text))
 
 
 def typed_height(text):
@@ -275,7 +282,7 @@ class Session(object):
             return
         w, st, h, _ = q
         i = w.part_at(st, h)
-        n = ui.pick_from_list("Mind Canvas - Wall zones", "Style", self.lib.assemblies("wall"), w.name(i))
+        n = ui.pick_from_list("Mind Canvas - Wall zones", "Style of this part", self.lib.assemblies("wall"), w.name(i))
         if not n or n == w.name(i):
             return
         if i < len(w.raw):
@@ -289,12 +296,14 @@ class Session(object):
             rs = styles.assign(self.doc, self.lib, [self.doc.Objects.FindId(w.driver.Id)], n)
             self.done(w, rs[0] if rs else None, "Now '{}'".format(n))
 
-    def set_joint(self, k):
-        self.joint = JOINT_KEYS[k]
-        q = self.ask_line("Click the line to finish with {} (Enter: the next lines you make)".format(JOINTS[k]))
+    def line_joint(self):
+        k = ask.pick("What finishes the line", JOINTS, JOINTS[JOINT_KEYS.index(self.joint)], labels=[ask.words(j) for j in JOINTS])
+        if k is None:
+            return
+        q = self.ask_line("Click the line to finish with {}".format(ask.words(JOINTS[k]).lower()))
         if q is not None:
             w, st, i = q
-            self.commit(w, model.change(w.raw, i, joint=self.joint), "Joint: " + JOINTS[k], "wall zone joint")
+            self.commit(w, model.change(w.raw, i, joint=JOINT_KEYS[k]), "Joint: " + ask.words(JOINTS[k]).lower(), "wall zone joint")
 
     def shift(self):
         q = self.ask("Click the part to move out or in")
@@ -304,12 +313,10 @@ class Session(object):
         i = w.part_at(st, h)
         if i >= len(w.raw):
             raise model.ZoneError("The wall's own part stays on its line. Shift the part next to it, or use Location line in the panel.")
-        gs = RI.Custom.GetString()
-        gs.SetCommandPrompt("How many inches out (+) or in (-)")
-        gs.SetDefaultString(fmt(units.parse_length(w.raw[i].get("shift", 0) or 0)))
-        if gs.GetLiteralString() != RI.GetResult.String:
+        now = fmt(units.parse_length(w.raw[i].get("shift", 0) or 0))
+        t = ask.text("How many inches out (+) or in (-)", now)
+        if t is None or t == now:
             return
-        t = (gs.StringResult() or "").strip()
         try:
             v = (-1.0 if t.startswith("-") else 1.0) * units.parse_length(t.lstrip("+-"))
         except (ValueError, ZeroDivisionError):
@@ -389,16 +396,18 @@ class Session(object):
         while True:
             gp = self.getter("Click a wall where '{}' should stop, or type the height (Enter to finish)".format(self.style))
             acts = {}
-            add = lambda label, fn: acts.__setitem__(gp.AddOption(label), fn)
-            add("LowerStyle", self.choose)
-            add("Step", self.step)
-            add("Level", self.level)
-            add("PartStyle", self.part_style)
-            i_joint = ui.add_option_list(gp, "Joint", JOINTS, JOINT_KEYS.index(self.joint))
-            add("Shift", self.shift)
-            add("WindowIn", self.window_in)
-            add("Remove", self.remove)
-            add("SaveStyle", self.save)
+            add = lambda key, label, fn: acts.__setitem__(gp.AddOption(key, label=label), fn)
+            i_low = ui.add_option_style(gp, self.lib, "wall", self.style, "LowerStyle", label="Style below the line")
+            i_joint = ui.add_option_list(gp, "Joint", JOINTS, JOINT_KEYS.index(self.joint), label="New lines end in a")
+            i_at = ui.add_option_text(gp, "At", "", label="Split at (2', 2'-6\")", check=typed_check)
+            add("Step", "Step a line", self.step)
+            add("Level", "Make a line level", self.level)
+            add("PartStyle", "Style of a part", self.part_style)
+            add("LineJoint", "Joint of a line", self.line_joint)
+            add("Shift", "Move a part in or out", self.shift)
+            add("WindowIn", "Window in a part", self.window_in)
+            add("Remove", "Take a line away", self.remove)
+            add("SaveStyle", "Save as one style", self.save)
             if self.undo:
                 gp.AcceptUndo(True)
             res = gp.Get()
@@ -409,7 +418,13 @@ class Session(object):
             elif res == RI.GetResult.Option:
                 k = gp.OptionIndex()
                 if k == i_joint:
-                    self.attempt(self.set_joint, gp.Option().CurrentListOptionIndex)
+                    self.joint = JOINT_KEYS[gp.Option().CurrentListOptionIndex]
+                elif k == i_low:
+                    self.style = self.lib.assemblies("wall")[gp.Option().CurrentListOptionIndex]
+                    scriptcontext.sticky[STICKY] = self.style
+                elif k == i_at:
+                    if ui.option_text(gp):
+                        self.attempt(self.typed, ui.option_text(gp))
                 elif k in acts:
                     self.attempt(acts[k])
             elif res == RI.GetResult.Point:
@@ -425,13 +440,6 @@ class Session(object):
             else:
                 break
         return ui.Result.Success if self.edits else ui.Result.Cancel
-
-    def choose(self):
-        n = ui.pick_from_list("Mind Canvas - Wall zones", "Style below the line", self.lib.assemblies("wall"), self.style)
-        if n:
-            self.style = n
-            scriptcontext.sticky[STICKY] = n
-
 
 def run():
     return Session().run()

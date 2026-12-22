@@ -10,6 +10,7 @@ menu and the short keys all read it. Plain Python (no Rhino): tests/offline/test
     register(Command)           add a command (or replace the one that runs the same Rhino command)
     register_tool(Command)      the same, and give it a place in the toolbar
     search(text)                the commands that match, best first
+    grouped(installed, text)    every command in the order of the Commands tab, [(group, [Command])]
     menu_for(kind, state)       the right-click menu of what is selected
 """
 
@@ -73,8 +74,51 @@ COMMANDS = TOOLBAR[1:] + [
             words="install upgrade latest new version download"),
     Command("Test this version", "", "MCTest", "Run every check in a new, empty model and copy the report.", words="check self test report"),
     Command("Timing log", "", "MCTiming", "Record how long tools, edits and rebuilds take.", words="speed slow performance"),
+    Command("All commands", "CL", "MCCommands", "Open the list of every command with its key and what it does.", words="list help keys shortcuts reference"),
+    Command("Curtain wall from curves", "", "MCCurtainWall", "Turn selected curves into curtain walls.", words="convert lines glazing"),
+    Command("Floor from curves", "", "MCFloor", "Turn closed curves into floors, or draw one with every setting.", words="convert slab boundary"),
+    Command("Roof from curves", "", "MCRoof", "Turn closed curves into roofs, with shape, pitch and ridge.", words="convert gable hip shed boundary"),
+    Command("Wall settings", "", "MCEdit", "Height, base, location line, flip and detail of the selected walls.", kinds=WALLS, words="edit height base"),
+    Command("Curtain wall settings", "", "MCEditCurtainWall", "Grid, bays, transoms, spandrels and joints of a curtain wall.",
+            kinds=("curtain_wall",), words="edit spacing transom mullion slab"),
+    Command("Floor settings", "", "MCEditFloor", "Elevation, joist span, spacing and framing of a floor.", kinds=("floor",), words="edit joist truss span"),
+    Command("Roof settings", "", "MCEditRoof", "Pitch, shape, overhang, ridge and framing of a roof.", kinds=("roof",), words="edit rafter ridge gable"),
+    Command("Stair settings", "", "MCEditStair", "Height, width, landings, risers and start of a stair.", kinds=("stair",), words="edit landing riser flight"),
+    Command("Window and door settings", "", "MCEditOpening", "Type, size, sill and swing of windows and doors, or remove them.",
+            kinds=("opening",), words="edit sill hinge size remove"),
+    Command("Set style", "", "MCSetAssembly", "Give the selected walls, floors or roofs another style.", kinds=ANY[:5], words="swap assembly type retype"),
+    Command("Paint a style", "", "MCPaintAssembly", "Pick a style, then click everything that should get it.", words="bucket brush assembly"),
+    Command("Style editor window", "", "MCAssemblyEditor", "Edit a style on a drawn section of its layers.", words="assembly visual section layers"),
+    Command("Style layers", "AL", "MCAssemblyLayers", "A Rhino layer for each style: draw on it and the curve becomes that wall or floor.", words="layer watch assembly"),
+    Command("House", "HS", "MCHouse", "Get a file ready for a house: levels, layers, views and starting styles.", words="template start new project levels stories"),
+    Command("Open a view", "VW", "MCView", "Open one of the house's plans, elevations or sections.", words="plan elevation section 3d level"),
+    Command("People, trees and shrubs", "", "MCEntourage", "Place line-drawn figures that turn to face the view.", words="entourage people tree plant figure"),
+    Command("Drawing look in the view", "", "MCDisplaySetup", "Hatches and line weights of a drawing scale, live in the active view.", words="section hatch display mode"),
+    Command("Mark for drawings", "", "MCDrawingTag", "Leave an object out of drawings, keep it uncut or draw it as ground.", words="exclude stipple tone tag"),
+    Command("Profile from curves", "", "MCProfileCapture", "Turn closed curves into a trim profile for the library.", words="trim molding capture"),
+    Command("Light brick", "LB", "MCLightBrick", "Give brick walls from older models the light brick.", words="veneer heavy slow masonry"),
+    Command("Handles and labels", "VH", "MCHandles", "Turn the arrows and hover labels in the view on or off.", words="grips drag viewport"),
+    Command("Live updates on or off", "", "MCLive", "Rebuild by itself when a line is edited, or wait for Rebuild.", words="automatic rebuild"),
+    Command("Library", "", "MCLibrary", "Read the library again, list what is in it and open its folder.", words="reload assemblies materials folder"),
+    Command("Clean up", "", "MCPurge", "Remove parts and blocks that no longer belong to anything.", words="purge orphan unused"),
+    Command("Old tool window", "", "MCPanel", "The first tool window, with every command as a button.", words="panel buttons classic"),
+    Command("Actions menu", "", "MCActions", "Open the right-click menu at the mouse.", words="context menu"),
+    Command("Search", "", "MCSearch", "Find a command by its name or key (Ctrl K).", words="find"),
 ]
-HIDDEN = ("MCActions", "MCSearch")          # they open the menus themselves
+HIDDEN = ("MCActions", "MCSearch")          # they open the menus themselves: not found by the search
+
+GROUPS = [
+    ("Draw", ("MCDrawWall", "MCDrawCurtain", "MCOpening", "MCDrawFloor", "MCDrawRoof", "MCStair", "MCCabinet", "MCWallMass", "MCOpeningMass", "MCDress",
+              "MCWall", "MCCurtainWall", "MCFloor", "MCRoof", "MCEntourage")),
+    ("Change", ("MCInspector", "MCFlip", "MCJoin", "MCSplit", "MCZones", "MCMatch", "MCEdit", "MCLayers", "MCFraming", "MCEditCurtainWall", "MCCurtainGrid",
+                "MCEditFloor", "MCEditRoof", "MCEditStair", "MCEditOpening", "MCCabinetPiece", "MCCabinets", "MCDelete", "MCUpdate")),
+    ("Styles and finishes", ("MCStyles", "MCPickStyle", "MCSetAssembly", "MCPaintAssembly", "MCPalette", "MCSiding", "MCTrim", "MCCabinetStyle",
+                             "MCAssemblyEditor", "MCAssemblyLayers", "MCProfileCapture", "MCLibrary", "MCLightBrick")),
+    ("Measure", ("MCTempDims", "MCMeasureTo", "_Dim", "MCCabinetDim", "MCSchedule")),
+    ("Views, drawings and sheets", ("MCHouse", "MCView", "MCSectionCut", "MCSheets", "MCAddDrawing", "MCEditDrawing", "MCRefresh", "MCMark", "MCRenumber",
+                                    "MCPrintCheck", "MCDrawing", "MCDrawingTag", "MCDisplaySetup")),
+    ("Rhino Mind itself", ("MCCommands", "MCSearch", "MCActions", "MCSetup", "MCUI", "MCHandles", "MCLive", "MCGetUpdates", "MCPurge", "MCTiming", "MCTest", "MCPanel")),
+]
 
 
 def register(cmd):
@@ -119,8 +163,22 @@ def label(command_name):
 def everything(installed=()):
     """COMMANDS plus the installed MC commands nobody described, so the search finds every command."""
     known = set(c.command for c in COMMANDS)
-    return COMMANDS + [Command(label(n), "", n, "Runs {}.".format(n)) for n in sorted(installed)
+    return [c for c in COMMANDS if c.command not in HIDDEN] + [Command(label(n), "", n, "Runs {}.".format(n)) for n in sorted(installed)
                        if n not in known and n not in HIDDEN]
+
+
+def grouped(installed=(), text=""):
+    """[(group, [Command])]: every command once, those that fit `text`. What no group names comes last."""
+    every = dict((c.command, c) for c in COMMANDS + everything(installed))
+    words = text.lower().split()
+    fits = lambda c: not words or _score(c, words) is not None
+    out, used = [], set()
+    for title, names in GROUPS:
+        cs = [every[n] for n in names if n in every]
+        used.update(c.command for c in cs)
+        out.append((title, [c for c in cs if fits(c)]))
+    out.append(("More", [c for n, c in every.items() if n not in used and fits(c)]))
+    return [(t, cs) for t, cs in out if cs]
 
 
 def _score(c, words):
@@ -148,7 +206,7 @@ def _score(c, words):
         else:
             return None
         total += s
-    return total
+    return total + (20 if c.tool else 0)        # "door" places one before it edits one
 
 
 def search(text, installed=(), recent=()):

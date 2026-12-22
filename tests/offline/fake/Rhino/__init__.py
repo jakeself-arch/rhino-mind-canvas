@@ -7,7 +7,7 @@ class _Any(object):
 class RhinoMath(object):
     DefaultAngleTolerance = 0.0174
     @staticmethod
-    def UnitScale(a, b): return 1.0 / 12.0   # inches -> feet
+    def UnitScale(a, b): return 1.0 if b == "in" else 1.0 / 12.0   # inches -> the model (feet)
 class UnitSystem(object):
     Inches = "in"; Feet = "ft"
 DocObjects = _Any(); Commands = _Any(); Input = _Any(); UI = _Any(); RhinoApp = _Any(); RhinoDoc = _Any()

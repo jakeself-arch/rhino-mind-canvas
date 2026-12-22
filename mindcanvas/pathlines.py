@@ -58,7 +58,8 @@ def skip(go, but=None):
     """Keep the unseen lines out of a GetObject that asks for curves (but: this kind may be picked, to change its type)."""
     def ok(o, geom, ci):
         return not is_hidden(o.Id) or meta.get(o, meta.TYPE, "wall") == but
-    go.SetCustomGeometryFilter(Rhino.Input.Custom.GetObjectGeometryFilter(ok))
+    from . import ask as RI
+    go.SetCustomGeometryFilter(RI.Custom.GetObjectGeometryFilter(ok))
 
 
 def _make():

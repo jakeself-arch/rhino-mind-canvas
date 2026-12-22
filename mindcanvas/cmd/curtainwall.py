@@ -1,17 +1,17 @@
 """MCCurtainWall: turn curves into curtain walls (or draw a new polyline).
 
-Pick a curtain-wall assembly, then select curves. Options: Assembly, Height, Spacing (grid
-module), Style (Captured / SSG4 / SSG2 / Butt / Unitized), Detail level, Draw."""
+Select curves; the panel has the settings: Style, Height, Spacing (grid module), Joints
+(Captured / SSG4 / SSG2 / Butt / Unitized), Detail level, Draw."""
 
 import scriptcontext
 import Rhino
 
-from .. import engine, library, meta, pathlines, units
+from .. import ask, engine, library, meta, pathlines, units
 from ..kinds import curtainwall as cwkind
 from . import chain, ui
 from .wall import LOD_OPTIONS
 
-RI = Rhino.Input
+RI = ask
 STYLE_OPTIONS = ["Captured", "SSG4", "SSG2", "Butt", "Unitized"]
 STICKY = "mindcanvas.curtainwall.settings"
 
@@ -29,7 +29,7 @@ def run():
     if not names:
         ui.say("No curtain-wall assemblies in library/assemblies.")
         return ui.Result.Cancel
-    name = ui.current_assembly(lib, cwkind.KIND, doc)   # Assembly option changes it; no dialog
+    name = ui.current_assembly(lib, cwkind.KIND, doc)
     st = scriptcontext.sticky.get(STICKY, {})
 
     def _defaults(asm_name):
@@ -49,20 +49,18 @@ def run():
     while True:
         go.SetCommandPrompt("Select curtain wall curves [{}]".format(name))
         go.ClearCommandOptions()
-        i_asm = go.AddOption("Assembly")
+        i_asm = ui.add_option_style(go, lib, cwkind.KIND, name)
         ui.add_option_double(go, "Height", opt_h)
         ui.add_option_double(go, "Spacing", opt_sp)
-        i_style = ui.add_option_list(go, "Style", STYLE_OPTIONS, style_i)
+        i_style = ui.add_option_list(go, "Joints", STYLE_OPTIONS, style_i)
         i_lod = ui.add_option_list(go, "Detail", LOD_OPTIONS, lod_i)
-        i_draw = go.AddOption("Draw")
+        i_draw = go.AddOption("Draw", label="Draw one")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_asm:
-                picked = ui.pick_assembly(lib, cwkind.KIND, "Mind Canvas - Curtain Wall")
-                if picked:
-                    name = picked
-                    opt_h, opt_sp, style_i = _defaults(name)
+                name = ui.style_option(go, lib, cwkind.KIND)
+                opt_h, opt_sp, style_i = _defaults(name)
             elif oi == i_style:
                 style_i = go.Option().CurrentListOptionIndex
             elif oi == i_lod:

@@ -9,10 +9,10 @@ MCWall, MCCurtainWall, MCFloor, MCRoof and MCStair.
 
 import Rhino
 
-from .. import docutil, engine, launch, meta, remove, theme
+from .. import ask, docutil, engine, launch, meta, remove, theme
 from . import snapping, ui
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 DONE, STOP, UNDO, OTHER = "done", "stop", "undo", "other"
 
@@ -75,9 +75,8 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
                             "Next point" + (" (Enter to finish)" if n >= need else ""))
         gp.AcceptNothing(True)
         gp.AcceptUndo(True)
-        i_close = gp.AddOption("Close") if n >= 3 and not ring else -1
-        i_arc = gp.AddOption("Line" if arc else "Arc") if n else -1
-        i_undo = gp.AddOption("Undo") if n else -1
+        i_close = gp.AddOption("Close", label="Close the loop") if n >= 3 and not ring else -1
+        i_arc = gp.AddOption("Line" if arc else "Arc", label="Straight again" if arc else "Arc next") if n else -1
         if settings is not None:
             settings.options(gp)
         if n:
@@ -99,7 +98,7 @@ def points(doc, band, title, settings=None, first=None, need=2, ring=False):
                 band.mids[n - 1], band.through = band.through, None
             band.points.append(p)
             arc = 0
-        elif res == RI.GetResult.Undo or res == RI.GetResult.Option and gp.OptionIndex() == i_undo:
+        elif res == RI.GetResult.Undo:
             if arc:
                 band.through, arc = None, 0
             elif n:

@@ -9,10 +9,10 @@ library/profiles/zz_user_profiles.json; family 'trim' lists it in MCTrim.
 import scriptcontext
 import Rhino
 
-from .. import capture, library, pathlines
+from .. import ask, capture, library, pathlines
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.profilecapture.settings"
 FAMILIES = ["Trim", "None"]
 
@@ -50,8 +50,7 @@ def get_base(prompt, curves, plane):
 
 
 def get_name(prompt, default):
-    rc, txt = RI.RhinoGet.GetString(prompt, False, default)
-    return txt.strip() if rc == Rhino.Commands.Result.Success and txt and txt.strip() else None
+    return ask.text(prompt, default) or None
 
 
 def run():
@@ -69,23 +68,28 @@ def run():
         return ui.Result.Cancel
     st = scriptcontext.sticky.get(STICKY, {})
     fam_i = FAMILIES.index(st.get("family", "Trim"))
+    material, name = st.get("material", "Wood Trim"), st.get("name", "Trim - My Profile")
+    materials = sorted(lib.data["materials"])
     go = RI.Custom.GetOption()
     go.AcceptNothing(True)
+    go.EnterText("Save the profile")
     while True:
-        go.SetCommandPrompt("Profile family (Enter to continue)")
+        go.SetCommandPrompt("Name it, then Enter saves the profile")
         go.ClearCommandOptions()
-        i_f = ui.add_option_list(go, "Family", FAMILIES, fam_i)
+        i_n = ui.add_option_text(go, "Name", name)
+        i_m = ui.add_option_list(go, "Material", materials, materials.index(material) if material in materials else 0, labels=materials)
+        i_f = ui.add_option_list(go, "Family", FAMILIES, fam_i, label="Trim lists it", labels=["Yes", "No"])
         res = go.Get()
         if res == RI.GetResult.Option:
-            fam_i = go.Option().CurrentListOptionIndex
+            if go.OptionIndex() == i_n:
+                name = ui.option_text(go) or name
+            elif go.OptionIndex() == i_m:
+                material = materials[go.Option().CurrentListOptionIndex]
+            elif go.OptionIndex() == i_f:
+                fam_i = go.Option().CurrentListOptionIndex
             continue
         if res == RI.GetResult.Nothing:
             break
-        return ui.Result.Cancel
-    material = ui.pick_from_list("Mind Canvas - Profile", "Material", sorted(lib.data["materials"]),
-                                 st.get("material", "Wood Trim"))
-    name = get_name("Profile name", st.get("name", "Trim - My Profile"))
-    if not name:
         return ui.Result.Cancel
     if name in lib.data["profiles"] and not lib.is_user_entry("profiles", name):
         ui.say("'{}' is a library profile; choose another name.".format(name))

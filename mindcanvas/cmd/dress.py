@@ -8,10 +8,10 @@ on top. Select dressed solids again to change their options."""
 
 import Rhino
 
-from .. import dress, library, masses, wallmasses
+from .. import ask, dress, library, masses, wallmasses
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def _solid_filter(doc):
@@ -35,19 +35,18 @@ def run():
         go.SetCommandPrompt("Select massing solids to dress (one story each) [walls: {}; floors: {}]".format(
             wall, floor or "none"))
         go.ClearCommandOptions()
-        i_wall = go.AddOption("Wall")
-        i_floor = go.AddOption("Floor")
-        ui.add_option_toggle(go, "GroundFloor", ground)
+        i_wall = ui.add_option_style(go, lib, "wall", wall, "Wall", label="Walls")
+        names = ["None"] + lib.assemblies("floor")
+        i_floor = ui.add_option_list(go, "Floor", names, names.index(floor or "None"), label="Floors between")
+        ui.add_option_toggle(go, "GroundFloor", ground, label="A floor at the bottom too")
         res = go.GetMultiple(1, 0)
         if res == RI.GetResult.Option:
             oi = go.OptionIndex()
             if oi == i_wall:
-                wall = ui.pick_assembly(lib, "wall", "Mind Canvas - Dress: walls") or wall
+                wall = ui.style_option(go, lib, "wall")
             elif oi == i_floor:
-                names = ["None"] + lib.assemblies("floor")
-                pick = ui.pick_from_list("Mind Canvas - Dress: floors", "Floor between stories", names, floor or "None")
-                if pick:
-                    floor = None if pick == "None" else pick
+                floor = names[go.Option().CurrentListOptionIndex]
+                floor = None if floor == "None" else floor
             continue
         if res != RI.GetResult.Object:
             return ui.Result.Cancel

@@ -4,12 +4,11 @@ Option Match = All (assembly + settings) | AssemblyOnly. See mindcanvas/match.py
 never copied."""
 
 import scriptcontext
-import Rhino
 
-from .. import library, match, meta, props
+from .. import ask, library, match, meta, props
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 WHAT = ["All", "AssemblyOnly"]
 STICKY = "mindcanvas.match.what"
 
@@ -49,7 +48,7 @@ def run():
                      lambda d: meta.get(d, meta.TYPE) == kind and d.Id != src.Id)
         gt.EnablePreSelect(False, True)
         gt.AcceptNothing(True)
-        i_what = ui.add_option_list(gt, "Match", WHAT, what_i)
+        i_what = ui.add_option_list(gt, "Match", WHAT, what_i, label="Copy", labels=["Style and settings", "Style only"])
         res = gt.Get()
         if res == RI.GetResult.Option:
             if gt.OptionIndex() == i_what:

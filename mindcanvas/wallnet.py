@@ -24,7 +24,7 @@ from . import docutil, engine, geo, library, live, meta, pushing, runs, safe, se
 G = Rhino.Geometry
 LOCKS = "mc.locks"
 LOCK_TOL = 1.0 / 64
-CURVED = "it is curved, so drag its points instead."
+CURVED = "it is curved, so drag its dots or use Rhino's Move instead."
 MASS = "a wall mass drives it, so push the mass instead."
 
 _cache = {"key": None, "walls": [], "each": {}}

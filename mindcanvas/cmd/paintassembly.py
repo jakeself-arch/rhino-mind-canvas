@@ -2,14 +2,13 @@
 type, like a paint bucket. Started by the palette's Paint... button with the chosen tile; run on
 its own it asks for the kind and the assembly. Option Assembly changes it; Enter finishes."""
 
-import Rhino
 import scriptcontext
 
-from .. import library, meta, props
+from .. import ask, library, meta, props
 from ..eto import palette
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def _choose(lib, kind=None):
@@ -47,13 +46,12 @@ def run():
         go.AcceptNothing(True)
         go.SetCustomGeometryFilter(RI.Custom.GetObjectGeometryFilter(_ok))
         go.SetCommandPrompt("Click {} to make them '{}' (Enter to finish)".format(props.kind_name(kind, 2), name))
-        i_asm = go.AddOption("Assembly")
+        names = palette.names(lib, kind)
+        i_asm = ui.add_option_style(go, lib, kind, name, names=names)
         res = go.Get()
         if res == RI.GetResult.Option:
             if go.OptionIndex() == i_asm:
-                k, n = _choose(lib, kind)
-                if n:
-                    name = n
+                name = names[go.Option().CurrentListOptionIndex]
             continue
         if res != RI.GetResult.Object:
             break

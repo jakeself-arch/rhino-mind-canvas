@@ -425,7 +425,7 @@ def stretch(walls, id_, end, delta):
     if w.fixed:
         raise Refused("This wall can't be changed here: " + w.fixed)
     if w.closed or w.count() != 1:
-        raise Refused("Drag the corners of this wall with Rhino's points instead.")
+        raise Refused("Drag the corners of this wall instead.")
     r = w.run(0)
     if r.L + delta < MIN_RUN:
         raise Refused("A wall needs to be at least {:.0f}\" long.".format(MIN_RUN))

@@ -606,7 +606,7 @@ inches along the line as drawn), `own_style` (a detached run's copy, tagged `fro
 ## The new UI (toolbar, panel, styles, temporary dimensions)
 Read [UI.md](UI.md) first: modules, how another kind of object plugs in, the rules. Beyond it:
 - `python3 tests/offline/run_all.py` runs every offline test (plain Python 3, a stand-in for Rhino in `tests/offline/fake`;
-  `fakedoc.py` is a document, `fakeinput.py` scripts the command line). In Rhino: `tests/run_ui_test.py` in an empty model.
+  `fakedoc.py` is a document, `fakeinput.py` scripts the mouse and keys, `fakepanel.py` the panel). In Rhino: `tests/run_ui_test.py` in an empty model.
 - `eto/inspector.py` is the older window; `MCInspector` and double-click now open `eto/workspace.py`. Its `enable_double_click`
   is still what the UI uses.
 - `dev.maybe_reload` reloads only when a source file changed, and closes and reopens the UI around it.
@@ -753,7 +753,7 @@ Material entries: see `library/materials/core.json` (color, render, section, pri
 ## Commands
 Command logic lives in `mindcanvas/cmd/<name>.py` with `run()`; `commands/MC<Name>.py` is a
 6-line entry script (copy an existing one). Shared helpers in `mindcanvas/cmd/ui.py`
-(`select_drivers`, `pick_from_list`, `pick_assembly`, `current_assembly` /
+(`select_drivers`, `pick_from_list` (in the panel, never a dialog), `pick_assembly`, `current_assembly` /
 `set_current_assembly`, option helpers, `report`).
 Engine API (any kind, incl. curtain walls): `engine.create / build / build_many / update_params / set_override / set_assembly /
 rebuild_all / add_opening / update_opening / delete_openings / rebuild_as`.

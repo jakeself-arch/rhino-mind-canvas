@@ -1,24 +1,21 @@
-"""MCJoin: show and set how walls join (L / T joins between wall drivers, walls under floors and
-roofs). Pick walls, then set the style of each end and the join priority:
+"""MCJoin: how walls join (L / T joins between wall drivers, walls under floors and roofs). Pick walls, then set each end
+in the panel; each change shows at once:
 
     Start / End  Auto (wrap at an L, core at a T) | Wrap | Miter | Butt | None (never join)
     Priority     at an L the wall with the higher priority runs through (default 0)
     Report       list the joins of the selected walls
 """
 
-import Rhino
-
-from .. import engine, library, meta
+from .. import library, meta, props
 from ..kinds import wall as wallkind
-from . import ui
+from . import liveedit, ui
 
-RI = Rhino.Input
-STYLE_OPTIONS = ["Auto", "Wrap", "Miter", "Butt", "None"]
-KEEP = "Keep"
+STYLES = ("auto", "wrap", "miter", "butt", "none")
 
 
-def _report(doc, lib, drivers):
+def _report(drivers):
     from ..joins import find
+    doc, lib = ui.doc(), library.get()
     for d in drivers:
         ctx = wallkind.make_context(doc, lib, d, meta.get(d, meta.ASSEMBLY), meta.params(d))
         notes = find.describe(ctx)
@@ -29,50 +26,35 @@ def _report(doc, lib, drivers):
             ui.say("  warning: " + w)
 
 
+def _end(key):
+    def get(lib, d):
+        v = str((meta.params(d).get("joins") or {}).get(key, "auto")).lower()
+        return v if v in STYLES else "auto"
+
+    def put(lib, d, v):
+        joins = dict(meta.params(d).get("joins") or {})
+        joins[key] = v
+        return {"joins": dict((k, x) for k, x in joins.items() if x != "auto") or None}
+    return get, put
+
+
+def _priority(lib, d):
+    return round(float(meta.params(d).get("join_priority", 0) or 0), 4)
+
+
+def _set_priority(lib, d, v):
+    if abs(v - round(v)) > 1e-9 or abs(v) > 100:
+        raise ValueError("The priority is a whole number from -100 to 100")
+    return {"join_priority": int(round(v)) or None}
+
+
+FIELDS = [props.Field("start", "At its start", "choice", STYLES, get=_end("start")[0], put=_end("start")[1]),
+          props.Field("end", "At its end", "choice", STYLES, get=_end("end")[0], put=_end("end")[1]),
+          props.Field("priority", "Priority at a corner", "number", get=_priority, put=_set_priority)]
+
+
 def run():
-    doc = ui.doc()
-    lib = library.get()
     drivers = ui.select_drivers("Select walls to join", kind="wall")
     if not drivers:
         return ui.Result.Cancel
-    p = meta.params(drivers[0])
-    cur = p.get("joins") or {}
-    pick = lambda v: STYLE_OPTIONS.index(str(v).capitalize()) if str(v).capitalize() in STYLE_OPTIONS else 0
-    opts = [KEEP] + STYLE_OPTIONS
-    start_i = pick(cur.get("start", "auto")) + 1 if len(drivers) == 1 else 0
-    end_i = pick(cur.get("end", "auto")) + 1 if len(drivers) == 1 else 0
-    opt_pri = RI.Custom.OptionInteger(int(float(p.get("join_priority", 0) or 0)), -100, 100)
-
-    gg = RI.Custom.GetOption()
-    gg.SetCommandPrompt("Wall joins (Enter to apply)")
-    gg.AcceptNothing(True)
-    while True:
-        gg.ClearCommandOptions()
-        i_s = ui.add_option_list(gg, "Start", opts, start_i)
-        i_e = ui.add_option_list(gg, "End", opts, end_i)
-        ui._idx(gg.AddOptionInteger("Priority", opt_pri))
-        i_r = ui._idx(gg.AddOption("Report"))
-        res = gg.Get()
-        if res == RI.GetResult.Option:
-            if gg.OptionIndex() == i_s:
-                start_i = gg.Option().CurrentListOptionIndex
-            elif gg.OptionIndex() == i_e:
-                end_i = gg.Option().CurrentListOptionIndex
-            elif gg.OptionIndex() == i_r:
-                _report(doc, lib, drivers)
-            continue
-        if res == RI.GetResult.Nothing:
-            break
-        return ui.Result.Cancel
-
-    for d in drivers:
-        prm = meta.params(d)
-        joins = dict(prm.get("joins") or {})
-        for key, i in (("start", start_i), ("end", end_i)):
-            if opts[i] != KEEP:
-                joins[key] = opts[i].lower()
-        joins = {k: v for k, v in joins.items() if v != "auto"}
-        changes = {"joins": joins or None, "join_priority": opt_pri.CurrentValue or None}
-        ui.report(engine.update_params(doc, d, changes, lib), "Joined:")
-    doc.Views.Redraw()
-    return ui.Result.Success
+    return liveedit.run(drivers, FIELDS, [("Report", "List the joins", _report)], "Wall joins")

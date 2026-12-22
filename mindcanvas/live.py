@@ -57,7 +57,7 @@ def enable():
     if is_on():
         return
     from . import onestep, pathlines
-    state = {"busy": False, "handlers": None}
+    state = {"busy": False, "handlers": None, "units": None}
     _clear(state)
     guarded = lambda what: lambda sender, e: _mod().heard(what, e)
     replace, delete, idle = guarded("replace"), guarded("delete"), lambda sender, e: _mod().on_idle()
@@ -152,8 +152,13 @@ def _on_transform(state, e):
 def on_idle():
     state = _state()
     if state is not None and not state["busy"]:
+        doc = Rhino.RhinoDoc.ActiveDoc
+        now = None if doc is None else (doc.RuntimeSerialNumber, str(doc.ModelUnitSystem))
         if any(state[k] for k in ("queue", "parts", "added", "steps")):
+            if state["units"] is not None and now is not None and now[0] == state["units"][0] and now != state["units"]:
+                state["steps"] = []         # the model went to other units: everything was scaled, nothing got bigger
             follow(state)
+        state["units"] = now
 
 
 # -- following what the user did -----------------------------------------------------------------------------
