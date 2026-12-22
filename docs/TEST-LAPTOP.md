@@ -55,9 +55,9 @@ For C to G open one new model in feet and run `MCSetup`. Osnap and SmartTrack on
 ## E. Wall types by height
 | # | Do | Expect |
 | --- | --- | --- |
-| E1 | `WZ`, move over an outside wall (**Ext - 2x6 Wood, Fiber Cement**), type `2'` Enter | A line follows the mouse with a height beside it. The bottom turns to stone with a thin metal cap |
-| E2 | Click **Step** in the panel, two places along the wall, type `4'` Enter, Esc | The line steps up between the two places |
-| E3 | Select the wall and drag the line up, then drag a step along the wall. Ctrl+Z twice | Each drag goes back with one undo |
+| E1 | In the Top view select an outside wall (**Ext - 2x6 Wood, Fiber Cement**). Press **Add a base** under **Split by height** in the panel | The panel shows a small drawing of the wall and a card for each part. The bottom turns to stone with a thin metal cap |
+| E2 | Press **Add a step**, type `4'` Enter in one of the two height boxes. Esc, `WZ`, click two other walls in plan, away from their middle, Enter | The line steps up. Both walls get the base, and the panel shows their parts |
+| E3 | Drag the line in the small drawing. In a 3D view drag it with its handle, then drag a step along the wall. Ctrl+Z three times | Each drag goes back with one undo |
 | E4 | Drag a window of that wall across the line | Both parts are cut around it, with one frame and nothing inside |
 
 ## F. The panel and the command list

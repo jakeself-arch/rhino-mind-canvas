@@ -40,8 +40,9 @@ A command shows its settings in the panel while it runs. Rhino's command line ke
    **Floors, roofs, stairs, curtain walls:** click the roof and drag one side of it, then its overhang. Type `ST` and click two points: every tread shows
    before the second click. Drag the end of the stair. Draw a curtain wall, then drag a grid line and an end. Ctrl+Z once puts each back.
 8. **Settings in the panel:** `W` Enter, click a start point, type `12'` in **Height** and Enter, then click the next point. Then `WS`, change a layer's thickness. Every wall with that style follows.
-9. **Wall types by height:** `WZ`, move over an outside wall and type `2'`. The bottom turns to stone with a thin cap. Click **Step** in the panel, two places along
-   the wall, and type `4'`: the line steps up between them. Esc, select the wall and drag the line. Ctrl+Z once puts it back.
+9. **Wall types by height:** select an outside wall in the Top view and press **Add a base** under **Split by height** in the panel. The bottom turns to
+   stone with a thin cap. Press **Add a step**, type `4'` in one of the two height boxes, then drag the line in the small drawing. Ctrl+Z once puts it back.
+   Then Esc, `WZ`, and click two other walls in plan.
 10. **Cabinets:** `CB`, click along an inside wall past a window, Enter. Then `CP`, pick a sink in the panel, click a base cabinet. `CE` on the run and
    change a width.
 11. **Shelves:** `CB`, set the run to shelves in the panel, click three points around a corner, Enter.

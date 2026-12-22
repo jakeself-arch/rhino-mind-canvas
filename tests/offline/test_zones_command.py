@@ -1,95 +1,22 @@
-"""Offline run of MCZones, the drag handles of zone lines, and what other tools do with a wall of several wall types
-(split, longer and shorter, match, styles, siding), with scripted clicks. The walls are built by stand-in layers
+"""The edits of a wall's parts (zones/edit.py), the drag handles of their lines, and what other tools do with a wall of
+several wall types (split, longer and shorter, match, styles, siding). MCZones itself: test_wall_parts.py, the panel:
+test_wall_parts_panel.py. The walls are built by stand-in layers
 (finishdoc); tests/offline/test_zones_build.py checks the real ones. Plain Python 3:
 python tests/offline/test_zones_command.py"""
 import types
 
 import finishdoc as fd
-import fakepanel
 
 doc, lib = fd.install()
 import Rhino
 
 said = []
 Rhino.RhinoApp.WriteLine = said.append
-R = types.SimpleNamespace(Point="point", Option="option", Nothing="nothing", Cancel="cancel", Undo="undo", String="string", Object="object",
-                          CustomMessage="message")
-script, drawn = [], []
 fd.Obj.RuntimeSerialNumber = 1
 fd.Obj.Visible = True
 fd.Obj.Document = property(lambda self: doc)
 
 
-class Handlers(list):
-    def __iadd__(self, fn):
-        self.append(fn)
-        return self
-
-
-class Display(object):
-    def DrawLine(self, a, b, col, width):
-        assert None not in (a, b, col, width)
-        drawn.append((a, b))
-
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
-class Getter(object):
-    """script: ("at", wall id, station, height) | ("opt", name[, value]) in the panel | ("say", s) the answer it asks for | ("text", s) typed in
-    the command line | "enter" | "esc" | "undo"."""
-
-    def __init__(self):
-        self.labels, self.undo = [], False
-        self.MouseMove, self.DynamicDraw = Handlers(), Handlers()
-
-    def __getattr__(self, name):
-        if name.startswith(("Set", "Accept", "Permit", "Enable", "Clear")):
-            return lambda *a: None
-        raise AttributeError(name)
-
-    def AcceptUndo(self, on):
-        self.undo = on
-
-    def AddOption(self, label, value, hidden):
-        assert hidden and label.isalnum() and label not in self.labels, label
-        self.labels.append(label)
-        return len(self.labels)
-
-    def Get(self):
-        self.a = script.pop(0)
-        if self.a in ("enter", "esc", "undo"):
-            assert self.a != "undo" or self.undo
-            return {"enter": R.Nothing, "esc": R.Cancel, "undo": R.Undo}[self.a]
-        if self.a[0] in ("opt", "say"):
-            self.said = fakepanel.do(*self.a[1:]) if self.a[0] == "opt" else fakepanel.say(self.a[1])
-            return R.CustomMessage
-        if self.a[0] == "text":
-            return R.String
-        e = types.SimpleNamespace(WindowPoint=types.SimpleNamespace(X=self.a, Y=0), Viewport=None, Display=Display())
-        for f in self.MouseMove + self.DynamicDraw:
-            f(self, e)
-        return R.Point
-
-    GetLiteralString = Get
-
-    def CustomMessage(self):
-        return self.said
-
-    def StringResult(self):
-        return self.a[1]
-
-    def Point2d(self):
-        return types.SimpleNamespace(X=self.a, Y=0)
-
-    def View(self):
-        return types.SimpleNamespace(ActiveViewport=None)
-
-
-Rhino.Input = types.SimpleNamespace(GetResult=R, Custom=types.SimpleNamespace(GetPoint=Getter, GetString=Getter, GetOption=Getter, GetObject=Getter))
-Rhino.Commands = types.SimpleNamespace(Result=types.SimpleNamespace(Success="ok", Cancel="cancel", Failure="failure", Nothing="none"),
-                                       Command=types.SimpleNamespace(InCommand=lambda: True))
-fakepanel.install()
 Rhino.RhinoMath = types.SimpleNamespace(UnitScale=lambda a, b: 1.0 / 12)
 doc.Objects.UnselectAll = lambda: None
 doc.Objects.Select = lambda i, on: True
@@ -97,9 +24,8 @@ doc.Objects.GetSelectedObjects = lambda x, y: []
 doc.Views = types.SimpleNamespace(Redraw=lambda: None, RedrawEnabled=True)
 
 from mindcanvas import launch, match, meta, props, runs, safe, selection, styles, wallnet
-from mindcanvas.cmd import pick, ui, zones
 from mindcanvas.finishes import edit as fedit
-from mindcanvas.viewport import ghost, overlay, shapes
+from mindcanvas.viewport import overlay, shapes
 from mindcanvas.zones import edit, joints, model
 joints.build = lambda ctx: []
 
@@ -113,69 +39,80 @@ raw = lambda i: meta.params(obj(i)).get("zones")
 lines = lambda i: [z["line"] for z in raw(i) or []]
 
 
-def fake_hit(d, tgts, vp, xy):
-    _, i, st, h = xy[0]
-    if i is None:
-        return None
-    crv = obj(i).Geometry
-    p = crv.PointAt(st / 12.0)
-    return types.SimpleNamespace(driver=obj(i)), G.Point3d(p.X, p.Y, h / 12.0)
+def do(i, change, *a, **k):
+    """change(wall, ...) -> zones, given to the wall."""
+    w = edit.Wall(doc, lib, obj(i))
+    return edit.commit(w, change(w, *a, **k))
 
 
-ghost.targets = lambda d, l, kinds=None: [1]
-ghost.hit = fake_hit
-ghost._tag = lambda *a: None
+def refused(words, i, change, *a, **k):
+    was = raw(i)
+    try:
+        do(i, change, *a, **k)
+    except (model.ZoneError, safe.EditFailed) as ex:
+        assert words in str(ex), ex
+    else:
+        assert False, "it went through"
+    assert raw(i) == was
 
 
-def play(answers):
-    script[:] = list(answers)
-    del said[:]
-    out = zones.run()
-    assert not script, script
-    return out
+def with_(**values):
+    return lambda w, i=0: model.change(w.raw, i, **values)
 
 
-at = lambda i, st, h: ("at", i, st, h)
 a = fd.add_wall(doc, lib, (0, 0), (20, 0), height=120)
 b = fd.add_wall(doc, lib, (20, 0), (20, -15), height=120)
 win = fd.add_opening(doc, lib, a, "Window - Fixed", 120, width=36, height=48, sill=30)
 
-# split with a click (limestone: whole courses), undo it, split by typing, a click past the walls
-assert play([at(a, 60, 25.4), "undo", at(None, 0, 0), at(a, 60, 25.4), "enter"]) == "ok"
-assert lines(a) == [[[0.0, 24.0]]] and raw(a)[0]["style"] == LS and any("Click on a wall" in s for s in said) and drawn
-play([("opt", "LowerStyle", RE), at(b, 30, 5), ("text", "2'-6\""), ("text", "abc"), ("opt", "At", "40'"), "enter"])
-assert lines(b) == [[[0.0, 5.0]], [[0.0, 30.0]]] and any("not a height" in s for s in said) and any("below the top" in s for s in said), (lines(b), said)
-# take one out, move a line by clicking it, a window's sill is where a new line snaps
-play([("opt", "Remove"), at(b, 30, 6), at(b, 30, 29), ("text", "2'"), "enter"])
-assert lines(b) == [[[0.0, 24.0]]]
-play([at(b, 30, 24), at(b, 60, 41), "enter"])
+# a base, its height, another part, one out again
+do(a, edit.based, LS, 24)
+assert lines(a) == [[[0.0, 24.0]]] and raw(a)[0]["style"] == LS
+do(b, edit.based, RE, 5)
+do(b, lambda w: edit.another(w, LS)[0])
+assert lines(b) == [[[0.0, 5.0]], [[0.0, 29.0]]], lines(b)
+refused("below the top", b, lambda w: edit.lifted(w, w.raw, 1, 480))
+refused("below the top", a, lambda w: model.move(w.raw, 0, 10, 120, w.length, w.height))          # one level line, dragged to the top
+do(b, lambda w: model.remove(w.raw, 0)[0])
+do(b, edit.lifted, *[raw(b), 0, 41])
 assert lines(b) == [[[0.0, 41.0]]]
+# a window's sill and a jamb are where a line and a step snap
 assert edit.Wall(doc, lib, obj(a)).snap_height(31.7, 110) == 30 and edit.Wall(doc, lib, obj(a)).snap_station(101) == 102
-# step: two places and a height; level again; a bad one says why and changes nothing
-play([("opt", "Step"), at(a, 102, 24), at(a, 200, 24), ("text", "4'"), "enter"])
+# steps: put in by the button, taken out, level again, and two places with a height
+do(a, edit.stepped, 0)
+n = [s for s, _ in lines(a)[0]]
+assert len(n) == 2 and lines(a)[0][1][1] > 24, lines(a)
+do(a, edit.unstepped, 0, 1)
+assert lines(a) == [[[0.0, 24.0]]]
+do(a, edit.stepped, 0)
+do(a, edit.level, 0)
+assert lines(a) == [[[0.0, 24.0]]]
+do(a, lambda w: model.step(w.raw, 0, 102, 200, 48, w.length, w.height))
 assert lines(a) == [[[0.0, 24.0], [102.0, 48.0], [200.0, 24.0]]]
-before = raw(a)
-play([("opt", "Step"), at(a, 10, 24), at(b, 60, 24), ("opt", "Step"), at(a, 10, 24), at(a, 12, 24), ("text", "3'"), ("opt", "Step"), at(a, 10, 24), "esc", "enter"])
-assert raw(a) == before and any("same wall" in s for s in said) and any("at least" in s for s in said)
-# joint, shift, another style, the window's part
-play([("opt", "LineJoint"), ("opt", "Choose", 1), at(a, 30, 24), ("opt", "Shift"), at(a, 30, 10), ("say", "-1-1/2"), ("opt", "Shift"), at(a, 30, 90), "enter"])
-assert raw(a)[0]["joint"] == "gap" and raw(a)[0]["align"] == "exterior" and raw(a)[0]["shift"] == -1.5 and any("own part stays" in s for s in said)
-play([("opt", "PartStyle"), at(a, 30, 10), ("opt", "Choose", CO), ("opt", "Joint", 0), ("opt", "LineJoint"), "enter", "enter", ("opt", "PartStyle"), at(b, 30, 90),
-      ("opt", "Choose", FC.replace("2x6 Wood, Fiber Cement", "6\" Metal Stud, Fiber Cement")), "enter"])
+refused("at least", a, lambda w: model.step(w.raw, 0, 10, 12, 36, w.length, w.height))
+# a new height for the line keeps its steps
+do(a, edit.based, LS, 30)
+assert lines(a) == [[[0.0, 30.0], [102.0, 54.0], [200.0, 30.0]]]
+do(a, edit.based, LS, 24)
+# joint, in and out, styles, the window's part
+do(a, with_(joint="gap", shift=-1.5))
+assert raw(a)[0]["align"] == "exterior" and raw(a)[0]["shift"] == -1.5
+assert [edit.typed_shift(t) for t in ("-1-1/2", "+2", "", "3")] == [-1.5, 2.0, 0.0, 3.0]
+do(a, with_(joint="none"))
+edit.restyle([edit.Wall(doc, lib, obj(a))], 0, CO)
+edit.restyle([edit.Wall(doc, lib, obj(b))], 1, FC.replace("2x6 Wood, Fiber Cement", "6\" Metal Stud, Fiber Cement"))
 assert raw(a)[0]["style"] == CO and meta.get(obj(b), meta.ASSEMBLY).startswith("Ext - 6\"") and lines(b) == [[[0.0, 41.0]]]
-pick.one = lambda d, p, k=None: obj(win)
-play([("opt", "WindowIn"), "enter"])
-assert meta.params(obj(win)).get("zone") == "lower"
-play([("opt", "WindowIn"), "enter"])
+w = edit.Wall(doc, lib, obj(a))
+assert [(str(o.Id), low) for o, _, low in edit.crossing(w, 0)] == [(str(win), False)]
+edit.lead(w, [obj(win)], True)
+assert meta.params(obj(win)).get("zone") == "lower" and edit.crossing(w, 0)[0][2]
+edit.lead(w, [obj(win)], False)
 assert "zone" not in meta.params(obj(win))
 # a failed build leaves the wall as it was
 from mindcanvas.kinds import wall as wallkind
 real = wallkind.build
 wallkind.build = lambda ctx: (_ for _ in ()).throw(ValueError("no"))
-keep = raw(b)
-play([at(b, 30, 80), "enter"])
+refused("Nothing changed", b, edit.lifted, *[raw(b), 0, 80])
 wallkind.build = real
-assert raw(b) == keep and any("Nothing changed" in s for s in said), said
 
 # the handles: one per level stretch, one per step; a drag past the next line does nothing
 sh = shapes.shape_of(doc, lib, obj(a))
@@ -207,13 +144,17 @@ assert lines(b) == [[[0, 48.0]]] and raw(b)[0]["style"] == CO
 # styles: a lower part counts as use, follows a rename, and can be saved with the wall as one style
 assert set(str(x.Id) for x in styles.users(doc, CO)) == {str(a), str(b), str(c)} and styles.usage(doc)[CO] == 3
 assert not styles.can_delete(doc, lib, CO)[0]
-play([("opt", "SaveStyle"), at(b, 30, 60), ("opt", "SaveStyle"), at(a, 30, 60), "enter"])
+edit.save_style(edit.Wall(doc, lib, obj(b)))
+try:
+    edit.save_style(edit.Wall(doc, lib, obj(a)))
+    assert False
+except model.ZoneError as ex:
+    assert "only hold level lines" in str(ex)
 n = meta.get(obj(b), meta.ASSEMBLY)
 assert "Concrete" in n and raw(b) is None and lib.assembly(n)["zones"][0]["style"] == CO, n
-assert any("only hold level lines" in s for s in said)
 w = edit.Wall(doc, lib, obj(b))
 assert w.raw[0]["line"] == [[0, 48.0]] and shapes.shape_of(doc, lib, obj(b)).handle("zone0.0") is not None
-play([("opt", "Remove"), at(b, 30, 47), "enter"])
+do(b, lambda w: model.remove(w.raw, 0)[0])
 assert raw(b) == [] and edit.Wall(doc, lib, obj(b)).raw == []
 
 # siding on the upper part only

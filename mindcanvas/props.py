@@ -103,7 +103,7 @@ GENERIC = [_assembly(), _lod()]
 
 ACTIONS = {
     "wall": [("Layers...", "MCLayers"), ("Framing...", "MCFraming"), ("Joins...", "MCJoin"),
-             ("Split by height...", "MCZones"), ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
+             ("Trim...", "MCTrim"), ("Add window / door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "curtain_wall": [("Grid editor...", "MCCurtainGrid"), ("All settings...", "MCEditCurtainWall"),
                      ("Add door", "MCOpening"), ("Section cut", "MCSectionCut")],
     "floor": [("Span, spacing, framing...", "MCEditFloor"), ("Section cut", "MCSectionCut")],
