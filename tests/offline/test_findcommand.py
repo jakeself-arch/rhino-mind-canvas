@@ -75,7 +75,7 @@ add stairs: MCStair | roof pitch: MCEditRoof | steeper roof: MCEditRoof | overha
 turn the joists: MCEditFloor | concrete slab: MCDrawFloor | glass wall: MCDrawCurtain | storefront: MCDrawCurtain | mullions: MCCurtainGrid
 kitchen: MCCabinet | kitchen cabinets: MCCabinet | bookshelf: MCCabinet | move the sink: MCCabinetPiece | fridge: MCCabinetPiece
 baseboards: MCTrim | crown molding: MCTrim | window trim: MCTrim | board and batten: MCSiding | cedar shingles: MCSiding
-wall types: MCStyles | insulation: MCStyles | new wall type: MCStyles | change the wall type: MCSetAssembly | stone base: MCZones
+wall types: MCStyles | insulation: MCStyles | new wall type: MCStyles | change the wall type: MCSetAssembly | stone base: MCZones | add a base: MCZones | round wall: MCDrawWall | circle: MCDrawWall
 stone at the bottom of a wall: MCZones | plinth: MCZones | floor plan: MCView | north elevation: MCView | see the first floor: MCView
 print: MCPrintCheck | title block: MCSheets | sheets: MCSheets | door schedule: MCAddDrawing | interior elevations: MCAddDrawing
 line weights: MCDisplaySetup | measure: _Dim | dimension: _Dim | dimension the kitchen: MCCabinetDim | hide the dimensions: MCTempDims

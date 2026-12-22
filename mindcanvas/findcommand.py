@@ -34,7 +34,7 @@ WORDS = {
     "MCJoin": "corner corners clean cleanup miter butt connect intersection meet end ends; join; corner; wall corner; clean corner; clean up corner; connect walls; miter",
     "MCSplit": "cut break divide two separate point; split; split wall; cut wall; break wall; divide wall",
     "MCZones": ("zones horizontal band plinth base wainscot anchor water table stone brick siding step stepped ledge shadow gap two types mixed height bottom top; "
-                "split wall by height; split by height; stone base; brick base; stone bottom; stone bottom wall; two materials; wall types by height; water table; wainscot; stepped base; plinth"),
+                "split wall by height; split by height; add a base; stone base; brick base; stone bottom; stone bottom wall; two materials; wall types by height; water table; wainscot; stepped base; plinth"),
     "MCMatch": "copy paint transfer same properties attributes; match; match properties; copy settings; make same",
     "MCEdit": "height taller shorter tall low base offset location line detail raise lower; wall height; taller wall; wall settings; change wall; edit wall",
     "MCLayers": "stack thickness single only override build up; wall layers; single wall",
