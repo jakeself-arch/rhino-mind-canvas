@@ -8,6 +8,7 @@ for everything the snapping uses, draws the marks once, and times a mouse move i
 is not moved: docs/SNAPPING.md has the steps for that. Rhino's settings are put back at the end.
 """
 
+import math
 import os
 import sys
 import time
@@ -110,12 +111,14 @@ def places(doc, lib, vp, where, plan):
     check(near(hand((14, 6)).at((20, 0), (2, 0)), 20, 0), "the end of the line it was drawn on")
     got = hand((14, 6)).at((14, hi), (3, 2))
     check(near(got, 14, hi), "a wall's face, straight from the start ({}, {:.3f}, {:.3f})".format(got[2], got[0], got[1]))
-    check(near(hand((2, 5), (9, 5)).at((2, 9), (4, 0)), 2, 9, 0.05), "in line with a point picked before")
+    got = hand((2, 5), (9, 5)).at((2, 9), (4, 0))           # on the line; how far along it depends on how the view is turned
+    check(abs(got[0] - 2) < 1e-3 and abs(got[1] - 9) < 1.0 and got[2] == "In line",
+          "in line with a point picked before ({}, {:.3f}, {:.3f})".format(got[2], got[0], got[1]))
     check(near(hand((3, 4), (9, 4), (9, 8)).at((3, 4), (4, 3)), 3, 4), "back on the start")
     check(hand((14, 6)).at((15.4, 9.3))[2] == "nothing", "nothing where there is nothing")
     if plan:
         got = hand().at((8, hi), (0, 3), given=(8.1, hi - 0.1, 9.0))
-        check(abs(got[1] - hi) < 1e-3, "a stud's corner under the mouse doesn't win from the face ({})".format(got[2]))
+        check(abs(got[1] - hi) < 1e-3, "a stud's corner under the mouse doesn't win from the face ({}, {:.3f}, {:.3f})".format(got[2], got[0], got[1]))
 
 
 def drawn(doc, lib, view):
@@ -167,19 +170,23 @@ def run(doc):
     lib = library.get(force_reload=True)
     A = Rhino.ApplicationSettings
     M, T = A.ModelAidSettings, A.SmartTrackSettings
-    was = (M.Osnap, M.Ortho, M.GridSnap, T.UseSmartTrack, T.SmartOrtho)
+    was = (M.Osnap, M.Ortho, M.GridSnap, M.OrthoAngle, T.UseSmartTrack, T.SmartOrtho)
     view = doc.Views.ActiveView
     vp = view.ActiveViewport
-    plane = vp.GetConstructionPlane()
+    plane, name = vp.GetConstructionPlane(), vp.Name
     vp.PushViewProjection()
     rhino_side(doc)
     try:
-        M.Osnap, M.Ortho, M.GridSnap, T.UseSmartTrack, T.SmartOrtho = True, False, False, True, True
+        # square lines come with SmartTrack, whatever its Smart ortho says
+        M.Osnap, M.Ortho, M.GridSnap, T.UseSmartTrack, T.SmartOrtho = True, False, False, True, False
+        check(abs(snapping.Settings().angle - float(M.OrthoAngle)) < 1e-6, "Ortho's angle is in radians ({})".format(M.OrthoAngle))
+        M.OrthoAngle = 0.5 * math.pi
         wall(doc, lib, (0, 0), (20, 0), WOOD)
         selection.touch_model()
         f = units.to_model(doc, 12.0)
         box = G.BoundingBox(G.Point3d(-3 * f, -4 * f, 0), G.Point3d(24 * f, 12 * f, 0))
-        vp.SetProjection(Rhino.Display.DefinedViewportProjection.Top, "Top", True)
+        vp.SetProjection(Rhino.Display.DefinedViewportProjection.Top, None, False)          # a name would rename the view
+        vp.SetConstructionPlane(G.Plane.WorldXY)        # the walls stand at zero, and a view can have its plane anywhere
         vp.ZoomBoundingBox(box)
         places(doc, lib, vp, "from above", True)
         w = wallnet.net(doc, lib)[0]
@@ -197,12 +204,14 @@ def run(doc):
         T.UseSmartTrack = True
         drawn(doc, lib, view)
         speed(doc, lib, vp)
-        vp.SetProjection(Rhino.Display.DefinedViewportProjection.Perspective, "Perspective", True)
+        vp.SetProjection(Rhino.Display.DefinedViewportProjection.Perspective, None, False)
         vp.ZoomBoundingBox(box)
         places(doc, lib, vp, "in perspective", False)
     finally:
-        M.Osnap, M.Ortho, M.GridSnap, T.UseSmartTrack, T.SmartOrtho = was
+        M.Osnap, M.Ortho, M.GridSnap, M.OrthoAngle, T.UseSmartTrack, T.SmartOrtho = was
         vp.PopViewProjection()
+        if vp.Name != name:
+            vp.Name = name
         vp.SetConstructionPlane(plane)
         doc.Views.Redraw()
     say("ALL GOOD" if not problems else "{} PROBLEM(S)".format(len(problems)))

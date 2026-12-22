@@ -54,6 +54,35 @@ class Camera(object):
         return True, self.scale
 
 
+class Eye(Camera):
+    """A real perspective: from `at` to `to`, both (x, y, z), with a lens of `lens` pixels."""
+    Id, IsParallelProjection = "eye", False
+
+    def __init__(self, at, to, lens=900.0):
+        V = G.Vector3d
+        unit = lambda v: V(v.X / v.Length, v.Y / v.Length, v.Z / v.Length)
+        self.at, self.lens, self.plane_z = at, lens, 0.0
+        self.w = unit(V(to[0] - at[0], to[1] - at[1], to[2] - at[2]))
+        self.u = unit(V(self.w.Y, -self.w.X, 0))
+        self.v = V.CrossProduct(self.u, self.w)
+
+    def _seen(self, p):
+        d = G.Vector3d(p.X - self.at[0], p.Y - self.at[1], p.Z - self.at[2])
+        return d * self.u, d * self.v, d * self.w
+
+    def WorldToClient(self, p):
+        x, y, z = self._seen(p)
+        return types.SimpleNamespace(X=400 + x / z * self.lens, Y=300 - y / z * self.lens)
+
+    def GetFrustumLine(self, x, y):
+        d = self.w + self.u * ((x - 400) / self.lens) + self.v * ((300 - y) / self.lens)
+        a, b = G.Point3d(*self.at) + d * 1.0, G.Point3d(*self.at) + d * 2000.0
+        return True, types.SimpleNamespace(From=a, To=b, Direction=G.Vector3d(b.X - a.X, b.Y - a.Y, b.Z - a.Z))
+
+    def GetWorldToScreenScale(self, p):
+        return True, self.lens / self._seen(p)[2]
+
+
 VIEW = Camera()
 AIDS = types.SimpleNamespace()
 TRACK = types.SimpleNamespace()
@@ -61,19 +90,21 @@ TRACK = types.SimpleNamespace()
 
 def aids(**k):
     """Rhino's drawing aids, back to these and then changed by name."""
-    AIDS.__dict__.update(Osnap=False, OsnapModes=0, Ortho=False, OrthoAngle=90.0, GridSnap=False, OsnapPickboxRadius=12)
-    TRACK.__dict__.update(UseSmartTrack=False, SmartOrtho=True, ActivationDelayMilliseconds=300, MaxSmartPoints=4)
+    AIDS.__dict__.update(Osnap=False, OsnapModes=0, Ortho=False, OrthoAngle=1.5707963267948966, GridSnap=False, OsnapPickboxRadius=12)
+    TRACK.__dict__.update(UseSmartTrack=False, SmartOrtho=False, ActivationDelayMilliseconds=300, MaxSmartPoints=4)
     for name, v in k.items():
         assert name in AIDS.__dict__ or name in TRACK.__dict__, name
         setattr(AIDS if name in AIDS.__dict__ else TRACK, name, v)
 
 
 class Mouse(object):
-    """at: where the mouse is, or None for typed coordinates; to: where Rhino puts the point (its own snap); click: False
+    """at: where the mouse is, or None for typed coordinates (shown: Rhino draws the typed point before it ends; the mouse is
+    then where the view says, or `rests` there); to: where Rhino puts the point (its own snap); click: False
     only moves; event: the snap Rhino names; late: Rhino only tells about its snap when it draws, not when the mouse moves."""
 
-    def __init__(self, at, to=None, click=True, shift=False, event="None", late=False):
+    def __init__(self, at, to=None, click=True, shift=False, event="None", late=False, shown=False, rests=None):
         self.at, self.to, self.click, self.shift, self.event, self.late = at, to or at, click, shift, event, late
+        self.shown, self.rests = shown, rests
 
 
 class Event(object):
@@ -83,6 +114,9 @@ class Event(object):
     def __iadd__(self, fn):
         self.fns.append(fn)
         return self
+
+
+KEYBOARD = Event()                  # RhinoApp.KeyboardEvent: a key's number
 
 
 class Display(object):
@@ -159,6 +193,13 @@ class Getter(object):
         if isinstance(s, Mouse):
             self.p = G.Point3d(*s.to)
             if s.at is None:                            # typed: the mouse stays where it was
+                if s.rests is not None:                 # it moved a little and Rhino didn't tell
+                    w = Rhino.fake_view.WorldToClient(G.Point3d(*s.rests))
+                    self.w = types.SimpleNamespace(X=w.X, Y=w.Y)
+                for f in KEYBOARD.fns:
+                    f(13)
+                for f in self.DynamicDraw.fns if s.shown else ():
+                    f(self, types.SimpleNamespace(CurrentPoint=self.p, Display=Display(), Viewport=Rhino.fake_view))
                 return R.Point
             self.OsnapEventType = s.event
             w = Rhino.fake_view.WorldToClient(G.Point3d(*s.at))
@@ -218,6 +259,7 @@ def install():
         ModelAidSettings=AIDS, SmartTrackSettings=TRACK, OsnapModes=types.SimpleNamespace(Midpoint=1, Perpendicular=2),
         AppearanceSettings=types.SimpleNamespace(ViewportBackgroundColor=types.SimpleNamespace(R=157, G=163, B=170)))
     Rhino.fake_view = VIEW
+    Rhino.RhinoApp.KeyboardEvent = KEYBOARD
     aids()
 
 

@@ -1,3 +1,8 @@
+Fixes to snapping while you draw
+- Ortho and Shift draw straight. They were a few degrees off.
+- Coordinates you type, like 30,20, stay exactly where you typed them, wherever the mouse is.
+- The dotted lines for square corners show whenever SmartTrack is on, also when its Smart ortho setting is off.
+
 Split by height, made simpler
 - Select a wall and press Add a base in the panel. The wall stands on 2' of stone. It works in every view, plan too, and on several walls at once.
 - The panel then shows a small drawing of the wall. Drag its lines, type a height, change the style of a part, or add a step or another part.

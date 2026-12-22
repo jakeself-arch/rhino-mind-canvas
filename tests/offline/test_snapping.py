@@ -1,5 +1,6 @@
 """Snapping in the drawing tools, with a scripted mouse and Rhino's settings (mindcanvas/cmd/snapping.py). Plain Python 3:
 python tests/offline/test_snapping.py"""
+import math
 import time
 import types
 
@@ -59,6 +60,16 @@ fi.VIEW.scale = 100.0
 draw((0, 0), (0, 14), (20, 14), "enter", "esc")
 told = [a[0] for n, a in calls if n == "AddConstructionPoint"]
 assert len(told) == 1 + 2 + 3 and not [c for c in calls if c[0] == "Constrain"] and [c for c in calls if c[0] == "ConstrainToConstructionPlane"]
+
+# Rhino gives Ortho's angle in radians, and other angles than 90 are followed too
+assert abs(snapping.Settings().angle - math.pi / 2) < 1e-9
+fresh(Ortho=True, OrthoAngle=math.radians(30.0))
+got, = draw((0, 0), M((6, 3.2), to=(6.0 * math.cos(math.radians(30)), 3.0)), "enter", "esc")
+assert abs(math.atan2(got[1][1], got[1][0]) - math.radians(30.0)) < 1e-4, got
+fresh(OrthoAngle=0.0)
+assert abs(snapping.Settings().angle - math.pi / 2) < 1e-9
+fresh(OrthoAngle=90.0)
+assert abs(snapping.Settings().angle - math.pi / 2) < 1e-9, "a Rhino that would give degrees"
 
 # points picked before: line up with the start, then close on it. 0.3' is 6 pixels here.
 fresh()
@@ -147,7 +158,6 @@ fresh()
 got, = draw((0, 0), M((6, 0.3), to=(11.985, 0.6), click=False), M((7, 0.3), to=(11.99, 0.5), click=False), M((8, 0.2), to=(11.996, 0.3)), "enter", "esc")
 L = ((got[1][0] - got[0][0]) ** 2 + (got[1][1] - got[0][1]) ** 2) ** 0.5
 assert abs(L - 12) < 0.01, got
-import math
 arc = lambda deg: (12 * math.cos(math.radians(deg)), 12 * math.sin(math.radians(deg)))
 for late in (False, True):
     fresh()
@@ -164,13 +174,61 @@ fresh()
 fd.wall(doc, engine, W, (-10, 0), (10, 0))
 got, = draw((3, 8), M((3.1, 5), click=False), M(None, to=(3.2, 0.7)), "enter", "esc")
 close(got, [(3, 8), (3.2, 0.7)])
+# wherever the mouse rests: straight on from the base (Rhino's own line), next to the typed place, a few pixels on, or with Ortho
+for shown in (False, True):
+    for keys in (True, False):              # without RhinoApp.KeyboardEvent the far ones still hold
+        for rest, moved, k in (((10, 1.94), None, {}), ((10, 1.94), (10, 2.1), {}), ((9.8, 1.9), (10, 2.1), {}), ((10.05, 12), None, {}),
+                               ((10, 1.94), (10, 2.2), dict(Ortho=True)), ((10.2, 1.9), None, dict(Ortho=True)),
+                               ((10.2, 13.1), None, {}), ((10.2, 13.1), (10.1, 13.2), {})):
+            if not keys and rest[1] > 10:
+                continue
+            fresh(**k)
+            fns, fi.KEYBOARD.fns = fi.KEYBOARD.fns, fi.KEYBOARD.fns if keys else []
+            got, = draw((-5, 0), M(None, to=(10, 0), shown=shown), M(rest, to=(10, rest[1]), click=False),
+                        M(None, to=(10, 13), shown=shown, rests=moved), "enter", "esc")
+            fi.KEYBOARD.fns = fns
+            close(got, [(-5, 0), (10, 0), (10, 13)])
+# a click after a typed point, or a typed length, snaps as ever
+fresh()
+got, = draw((-10, -8), M(None, to=(8, -8), shown=True), (8.2, 6), (-9.7, 5.8), "enter", "esc")
+close(got, [(-10, -8), (8, -8), (8, 6), (-10, 6)])
+assert len(fi.KEYBOARD.fns) == 1, "one listener, however many walls are drawn"
+
+
+
+class Enter(M):
+    """Enter ends a typed length, then this."""
+
+    def __init__(self, *a, **k):
+        self.pressed = False
+        M.__init__(self, *a, **k)
+
+    @property
+    def at(self):
+        if not self.pressed:
+            self.pressed = True
+            for f in fi.KEYBOARD.fns:
+                f(13)
+        return self.__dict__["_at"]
+
+    @at.setter
+    def at(self, v):
+        self.__dict__["_at"] = v
+
+
+fresh()
+got, = draw((0, 0), M((8, 0.2), to=(8, 0.2), click=False), M((11.9, 0.3), to=arc(1.4), click=False), Enter((11.9, 0.3), to=arc(1.4001)), "enter", "esc")
+close(got, [(0, 0), (12, 0)])
+fresh()
+got, = draw((0, 0), M((8, 3), click=False), Enter((11.9, 0.2)), "enter", "esc")
+close(got, [(0, 0), (11.9, 0)])
 
 # a direction held with Tab: it stays, and stops at the face
 fresh()
 fd.wall(doc, engine, W, (-10, 0), (10, 0))
 on = lambda t: (3 + t * 0.6, 8 - t * 0.8)
 t = (8 - hi) / 0.8
-got, = draw((3, 8), M((9, 7), to=on(3), click=False), M((9, 5), to=on(5), click=False), M(on(t - 0.2), to=on(t - 0.2)), "enter", "esc")
+got, = draw((3, 8), M((9, 7), to=on(4.4), click=False), M((9, 5), to=on(6), click=False), M(on(t - 0.2), to=on(t - 0.2)), "enter", "esc")
 close(got, [(3, 8), on(t)], 1e-3)
 
 # seen at a slope: the same places, and the top of a wall that Rhino finds counts for its plan
@@ -261,16 +319,46 @@ import runpy
 
 view = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test_snapping.py"))
 fresh()
-fi.VIEW.__init__(28.0, center=(10.5, 4.0))
-fi.VIEW.GetConstructionPlane = fi.VIEW.PushViewProjection = fi.VIEW.PopViewProjection = lambda: True
-fi.VIEW.SetConstructionPlane = fi.VIEW.ZoomBoundingBox = lambda *a: True
-fi.VIEW.SetProjection = lambda which, name, on: fi.VIEW.__init__(28.0, center=(10.5, 4.0), tilt=0.0 if which == "top" else 50.0)
+
+
+class View(object):
+    """Rhino's viewport as the script uses it: one view that is set to Top and to Perspective. Setting one gives the construction
+    plane of that view, which in a used Rhino isn't at zero, and Rhino renames the view when it is given a name."""
+    Id = "view"
+
+    def __init__(self):
+        self.Name, self.level, self.was = "Top", 0.0, []
+        self.cam = fi.Camera(28.0, center=(10.5, 4.0))
+
+    def SetProjection(self, which, name, plane):
+        self.cam = fi.Camera(28.0, center=(10.5, 4.0)) if which == "top" else fi.Eye((38.0, -32.0, 34.0), (10.5, 4.0, 0.0), 1500.0)
+        self.Name = name or self.Name
+        self.level = 40.0 if plane else self.level
+
+    def SetConstructionPlane(self, p):
+        self.level = p.OriginZ
+
+    def ConstructionPlane(self):
+        self.cam.plane_z = self.level
+        return self.cam.ConstructionPlane()
+
+    GetConstructionPlane = lambda self: types.SimpleNamespace(OriginZ=self.level)
+    PushViewProjection = lambda self: self.was.append(self.cam)
+    PopViewProjection = lambda self: setattr(self, "cam", self.was.pop())
+    ZoomBoundingBox = lambda self, box: True
+
+    def __getattr__(self, name):
+        return getattr(self.__dict__["cam"], name)
+
+
+seen = View()
+Rhino.Geometry.Plane.WorldXY = types.SimpleNamespace(OriginZ=0.0)
 paint = fi.Event()
 paint.__class__.__isub__ = lambda self, fn: (self.fns.remove(fn), self)[1]
 Rhino.Display.DisplayPipeline = types.SimpleNamespace(DrawForeground=paint)
 Rhino.Display.DefinedViewportProjection = types.SimpleNamespace(Top="top", Perspective="perspective")
-doc.Views.ActiveView = types.SimpleNamespace(ActiveViewport=fi.VIEW, CaptureToBitmap=lambda size: [
-    f(None, types.SimpleNamespace(Display=fi.Display(), Viewport=fi.VIEW)) for f in list(paint.fns)])
+doc.Views.ActiveView = types.SimpleNamespace(ActiveViewport=seen, CaptureToBitmap=lambda size: [
+    f(None, types.SimpleNamespace(Display=fi.Display(), Viewport=seen)) for f in list(paint.fns)])
 GP.GetConstructionPoints = lambda self: [c for c in calls if c[0] == "AddConstructionPoint"]
 GP.OsnapEventType = "None"
 import sys
@@ -286,6 +374,8 @@ Rhino.Geometry.BoundingBox = lambda *a: box(list(a)) if len(a) == 2 else box(*a)
 heard = []
 g["say"] = lambda m: heard.append(str(m))
 assert view["run"](doc), "\n".join(heard)
+assert seen.Name == "Top" and seen.level == 0.0 and seen.cam.IsParallelProjection, "the view is as it was"
+assert not fi.TRACK.SmartOrtho
 assert fi.AIDS.Osnap and fi.TRACK.UseSmartTrack and not fi.AIDS.Ortho and len(heard) > 25
 # Alt turns Osnap around while it is held
 sys.modules["Eto.Forms"].Keyboard.Modifiers = 4
