@@ -92,8 +92,9 @@ def on_idle():
 
 def regroup():
     """A model built by an older version: its windows and doors get a group of their own, so a click takes just that
-    one, and its walls' lines go into their walls' groups. No rebuild and no undo step."""
-    from . import grouping, live, pathlines
+    one, and its walls' lines go into their walls' groups. No undo step, and no rebuild but for walls that were copied
+    there and never built."""
+    from . import grouping, library, live, moved, pathlines, safe
     doc = Rhino.RhinoDoc.ActiveDoc
     if doc is None:
         return
@@ -101,9 +102,12 @@ def regroup():
     try:
         doc.UndoRecordingEnabled = False
         with live.quiet():
+            c = safe.guard("copies from an older version", moved.adopt, doc, library.get())
             grouping.upgrade(doc)
             grouping.tidy(doc)
         pathlines.refresh(doc)
+        for w in c.notes if c is not None else []:
+            Rhino.RhinoApp.WriteLine("Mind Canvas: " + w)
     finally:
         doc.UndoRecordingEnabled = was
 

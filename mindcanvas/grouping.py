@@ -86,8 +86,12 @@ def left_of(doc, i):
 
 def records(doc, host_id):
     """[[type, params], ...]: the windows and doors of a wall, as a copy of it needs them."""
+    return _note(core.hosted(doc, host_id))
+
+
+def _note(openings):
     out = []
-    for o in core.hosted(doc, host_id):
+    for o in openings:
         prm = meta.params(o)
         prm.pop("ro", None)                 # the size a mass gave it: the copy has no mass
         out.append([meta.get(o, meta.ASSEMBLY), prm])
@@ -105,7 +109,8 @@ def members(doc, d):
 
 def upgrade(doc):
     """What an older version built: its windows are in the wall's group, its walls' lines in none, and nothing knows its
-    own id. Returns how many objects changed."""
+    own id. A model may also have been here, gone back and changed there: what each wall notes is made right again.
+    Returns how many objects changed."""
     n, index = 0, {}
     for o in doc.Objects.FindByUserString(meta.KIND, meta.PART_KIND, True) or []:
         op = o.Attributes.GetUserString(OPENING_TEXT)
@@ -120,11 +125,15 @@ def upgrade(doc):
             continue
         if core.is_opening(line):
             n += join(doc, line, i)
-    for d in meta.all_drivers(doc):
-        if d.IsDeleted or meta.get(d, meta.SELF):
+    ds, hosted = meta.all_drivers(doc), {}
+    for d in ds:
+        if core.is_opening(d) and not d.IsDeleted:
+            hosted.setdefault(meta.get(d, core.HOST), []).append(d)
+    for d in ds:
+        if d.IsDeleted:
             continue
         kind = meta.get(d, meta.TYPE, "wall")
         unseen = kind in UNSEEN and kind != core.KIND
-        meta.write_built(doc, d, meta.joined_ids(d), records(doc, d.Id) if unseen else None, index_of(doc, kind, d.Id) if unseen else None)
-        n += 1
+        n += meta.write_built(doc, d, meta.joined_ids(d), _note(hosted.get(str(d.Id), ())) if unseen else None,
+                              index_of(doc, kind, d.Id) if unseen else None)
     return n

@@ -59,13 +59,44 @@ def _reach(ctx, out, end, by):
     out.curve = openline.curve(openline.reach(pts, end, by), s, raw.PointAtStart.Z)
     if end != 0:
         return
-    move = lambda v: round(units.parse_length(v) + by, 4)              # stations count from the start as drawn
-    p = out.params
-    if ctx.cw.get("verticals"):
-        p["verticals"] = [move(v) for v in ctx.cw["verticals"] if move(v) > 0]
-    if any(isinstance(t, dict) and t.get("at") for t in ctx.cw.get("transoms") or []):
-        p["transoms"] = [dict(t, at=[move(v) for v in t["at"]]) if isinstance(t, dict) and t.get("at") else t for t in ctx.cw["transoms"]]
-    out.doors += [(o.Id, move(meta.params(o).get("station", 0))) for o in _hosted(ctx)]
+    move = lambda v: v + by                                             # stations count from the start as drawn
+    out.params.update(carried(ctx.cw, move, out.curve.GetLength() / s, out.params.get("flip")))
+    out.doors += [(o.Id, round(move(units.parse_length(meta.params(o).get("station", 0))), 4)) for o in _hosted(ctx)]
+
+
+def carried(cw, where, length, flip=False):
+    """The settings that are places along a wall whose line changed: its own grid lines, the bays a transom crosses, the bays
+    with their own panel. cw: the merged settings; where(station) -> the same place on the new line; length: of the new line."""
+    move = lambda v: round(where(units.parse_length(v)), 4)
+    out, lines = {}, [move(v) for v in cw.get("verticals") or []]
+    if lines:
+        out["verticals"] = [v for v in lines if 0 < v < length]
+    if any(isinstance(t, dict) and t.get("at") for t in cw.get("transoms") or []):
+        out["transoms"] = [dict(t, at=[move(v) for v in t["at"]]) if isinstance(t, dict) and t.get("at") else t for t in cw["transoms"]]
+    gone = len([v for v in lines if v <= 0])
+    cells = (cw.get("infill") or {}).get("cells")
+    if gone and cells and not flip:       # bays count from the start (flipped: from the other end)
+        out["infill"] = dict(cw["infill"], cells=renumbered(cells, lambda b: b - gone))
+    return out
+
+
+def renumbered(cells, bay):
+    """infill cells {"bay,row": type} with every bay counted anew (bay(old) < 0: it is gone)."""
+    out = {}
+    for k, v in cells.items():
+        b, r = str(k).replace(" ", "").split(",")
+        if bay(int(b)) >= 0:
+            out["{},{}".format(bay(int(b)), r)] = v
+    return out
+
+
+def mirrored(ctx, params):
+    """A mirrored wall is flipped, so its bays count from the other end: its special panels go with them."""
+    infill = ctx.cw.get("infill") or {}
+    if not infill.get("cells"):
+        return params
+    n = len(ctx.grid.bays)
+    return dict(params, infill=dict(infill, cells=renumbered(infill["cells"], lambda b: n - 1 - b)))
 
 
 def _hosted(ctx):

@@ -170,7 +170,11 @@ How it was meant: `docs/DIRECT-WALLS.md`. The driver is still a curve with its u
   `wallnet.apply` writes it, like a typed dimension. `Move.carried` = moved whole, `Move.pivot` = the point that moved, so windows keep
   their distance to the other end. `viewport/press.py` turns the mouse into inches. `shapes.Dot` = a point that can be dragged.
 - **Groups are never deleted while working** (Undo must find them): `grouping.tidy` removes the empty ones when a model opens.
-- Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild.
+- Older models: `grouping.upgrade` on the first Idle after opening puts lines into their groups and stamps `mc.self`; no rebuild. It also
+  corrects `mc.openings`, which an older version doesn't keep up. `moved.adopt` first makes walls of what was copied in an older version (a
+  line with another wall's id, parts that name that wall).
+- A curtain wall keeps places along its line in its settings (`verticals`, a transom's `at`, `infill.cells`). Whatever changes the line
+  runs them through `curtainwall/edit.carried`: the arrow (`_reach`) and the dots (`wallnet._move_grid`) alike.
 - Tests: `tests/offline/livedoc.py` is a Rhino that raises the events of Move, Copy, Delete, Undo; `test_direct_walls.py`,
   `test_direct_drag.py`, `test_pushing.py` use it. In Rhino: `tests/test_direct.py`.
 
