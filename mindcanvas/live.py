@@ -419,8 +419,8 @@ class Follow(object):
             if self.find(i) is not None:
                 self.doc.Objects.ModifyAttributes(self.find(i), attrs, True)
         r = engine.build(self.doc, o.Id)
-        Rhino.RhinoApp.WriteLine("Mind Canvas: {} went back to where it was. {}.".format(
-            meta.get(o, meta.ASSEMBLY) or "It", str(why).rstrip(". ")))
+        from .viewport import overlay
+        overlay.say("{} went back to where it was. {}.".format(meta.get(o, meta.ASSEMBLY) or "It", str(why)[:1].upper() + str(why)[1:].rstrip(". ")), True)
         return r
 
 

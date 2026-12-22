@@ -2,6 +2,11 @@ Finding a command
 - The command list opens with six groups that fold, and a search box that takes plain words: stairs, stone base, cut a section. A typo is fine.
 - What fits your selection comes first, then the commands you keep on top and the last ones you used. Press + on a command to keep it.
 - Ctrl+K gives the same results in the same order.
+Walls on any curve
+- W has ten tools at the top of the panel: lines, arc, circle, ellipse, rectangle, polygon, smooth curve, control points, a curve you pick, and Rhino's other curve commands.
+- One click changes the tool, also in the middle of a wall. The wall shows under the mouse while you draw it.
+- Drag a curved wall, or bend it by its dots. Walls joined to it follow, and new walls snap to it all the way round.
+- A bend that is too tight for the wall turns black and says what the wall needs there.
 
 Fixes to walls and curtain walls
 - Dragging the end dot of a curtain wall leaves its grid lines, special panes and doors where they are.

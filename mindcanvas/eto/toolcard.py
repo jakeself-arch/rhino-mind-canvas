@@ -97,6 +97,11 @@ class Item(object):
         pass
 
 
+def use(name, v):
+    ask.use(name, v)
+    to_rhino()
+
+
 class CheckItem(Item):
     def __init__(self, o):
         super(CheckItem, self).__init__(o)
@@ -156,7 +161,7 @@ class BoxItem(Item):
         super(BoxItem, self).__init__(o)
         text = o.kind == "text" and o.check_text is None        # a text with a check holds sizes: it lines up like the numbers
         w = kit.FIELD + (30 if o.kind == "text" else 0)
-        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=w, align="left" if text else "right")
+        self.ctl = kit.Field(lambda: self.o.shown(), self.write, width=w, hint=o.hint, align="left" if text else "right")
         self.ctl.on_enter = to_rhino
         self.control = kit.stack(named(o.label, self.ctl.control, w), self.ctl.note, spacing=2)
 
@@ -226,6 +231,9 @@ def item(o, panel):
             return RowsItem(o)
         if o.look and o.look.startswith("style:"):
             return StyleItem(o, panel)
+        if o.look in ("tools", "names"):
+            from . import toolgrid
+            return (toolgrid.ToolsItem if o.look == "tools" else toolgrid.NamesItem)(o, lambda v: use(o.name, v))
         return SegmentsItem(o) if 1 < len(o.labels) <= 4 and sum(len(s) for s in o.labels) <= SEGMENT_CHARS else ChoiceItem(o)
     return BoxItem(o)
 

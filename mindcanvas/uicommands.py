@@ -33,7 +33,7 @@ ANY = ("wall", "curtain_wall", "floor", "roof", "stair", "opening")
 SELECT = Command("Select", "V", "!", "Stop the current tool and go back to selecting.", icon="select", words="cancel stop escape")
 TOOLBAR = [
     SELECT,
-    Command("Wall", "W", "MCDrawWall", "Draw walls with the active style. Stays on until Esc.", icon="wall", tool=True, words="draw partition"),
+    Command("Wall", "W", "MCDrawWall", "Draw walls with the active style. Stays on until Esc.", icon="wall", tool=True, words="draw partition curved round arc circle ellipse oval spline curve rectangle polygon"),
     Command("Curtain wall", "CW", "MCDrawCurtain", "Draw a curtain wall with a mullion grid. Stays on until Esc.",
             icon="curtain_wall", tool=True, words="glazing storefront mullion"),
     Command("Opening", "OP", "MCOpening", "Place windows and doors. Stays on until Esc.", icon="opening", tool=True, words="door window"),
@@ -44,7 +44,7 @@ TOOLBAR = [
 ]
 
 COMMANDS = TOOLBAR[1:] + [
-    Command("Walls from curves", "WA", "MCWall", "Turn selected curves into walls.", words="convert lines polyline"),
+    Command("Walls from curves", "WA", "MCWall", "Turn selected curves into walls.", words="convert lines polyline arc circle spline"),
     Command("Stair", "ST", "MCStair", "Draw a stair.", tool=True, words="steps riser tread"),
     Command("Join walls", "JN", "MCJoin", "Set how wall ends meet: joined, butted or left open.", kinds=WALLS, words="corner clean miter"),
     Command("Flip", "FP", "MCFlip", "Swap the finish side of the selected walls, or the way a door swings.",

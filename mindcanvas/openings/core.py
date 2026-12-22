@@ -23,6 +23,7 @@ Opening types live in library/openings/*.json and are merged over DEFAULTS[categ
 
 import copy
 import json
+import math
 
 import System
 import Rhino
@@ -251,6 +252,9 @@ def set_type(doc, op_obj, type_name):
 
 
 # -- placement in a host build ---------------------------------------------------
+BEND_CLEAN, BEND_MOST = 20.0, 30.0       # how far a wall may turn from the middle of a unit to its side (degrees)
+
+
 class Opening(object):
     """An opening resolved in a host's BuildContext (model units).
 
@@ -290,6 +294,8 @@ class Opening(object):
             raise ValueError("width and height must be positive")
         self.plane, self.s = place(ctx, u(p.get("station", 0.0)), self.rx + u(4))
         self.sag = self._sagitta(ctx)
+        if self.sag > ctx.tol:
+            self._bent(ctx)
         bands = [b for b in ctx.bands if b.thickness > ctx.tol]
         self.y_ext = max(b.d_ext for b in bands)
         self.y_int = min(b.d_int for b in bands)
@@ -328,6 +334,22 @@ class Opening(object):
             if ok:
                 out = max(out, abs(self.local(crv.PointAt(t))[1]))
         return out
+
+    def _bent(self, ctx):
+        """A unit is flat and its studs stand square to the wall: on a tight bend they lean into it."""
+        crv, L = ctx.curve, ctx.curve.GetLength()
+        turn = 0.0
+        for x in (-self.rx, self.rx):
+            ok, t = crv.LengthParameter(min(max(self.s + x, 0.0), L))
+            v = crv.TangentAt(t)
+            turn = max(turn, abs(math.atan2(v * self.plane.YAxis, v * self.plane.XAxis)))
+        if turn <= math.radians(BEND_CLEAN):
+            return
+        most = 2.0 * (self.rx * math.radians(BEND_CLEAN) / turn - self.shim) / ctx.s
+        fits = "up to about {} wide fits there".format(units.format_inches(max(1.0, math.floor(most))))
+        if turn > math.radians(BEND_MOST):
+            raise ValueError("The wall bends too much for it, {}".format(fits))
+        ctx.warn("The wall bends a lot at '{}', so its studs lean into the opening; {}.".format(self.name, fits))
 
     def _frame_position(self, ctx, bands):
         """y of the unit's exterior (y_fe) and interior (y_fi) frame faces."""
@@ -404,11 +426,13 @@ def resolve(ctx, host_obj, place):
     an opening overlapping an earlier one is skipped)."""
     out = []
     ctx.openings_skipped = skipped = []          # ids: they stay in the model but nothing shows of them
+    ctx.openings_why = why = {}                 # id: what a unit doesn't fit for, when it isn't room
     for o in sorted(hosted(ctx.doc, host_obj.Id), key=lambda o: meta.params(o).get("station", 0)):
         try:
             op = Opening(ctx, o, place)
         except Exception as ex:
             ctx.warn("Opening '{}' skipped: {}".format(meta.get(o, meta.ASSEMBLY), ex))
+            why[str(o.Id)] = str(ex)
             skipped.append(str(o.Id))
             continue
         clash = [q for q in out if abs(q.s - op.s) < q.rx + op.rx + ctx.u(3)

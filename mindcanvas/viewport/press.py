@@ -6,12 +6,12 @@
 
 Windows and doors slide along their wall (sliding.py says where they stop), walls go sideways with what is joined to them or,
 on their own, anywhere (pushing.py). While the mouse moves only an outline is drawn; overlay.apply rebuilds once, when the
-button is let go. Curved walls and walls a solid drives are left to Rhino's own drag.
+button is let go. A curved wall moves as it is and its dots bend it. Walls a solid drives are left to Rhino's own drag.
 """
 
 import Rhino
 
-from .. import meta, pushing, runs, sliding, units, wallnet
+from .. import bending, curves, meta, pushing, runs, sliding, units, wallnet
 from ..openings import core
 from . import shapes
 
@@ -161,10 +161,41 @@ def hit(wall, s, ray, eye):
     return best[1:] if best else None
 
 
+def _curved(w, pieces, s):
+    """The outline of a curved wall whose line has these rows (inches), at its foot and its top."""
+    out = []
+    z0, z1 = w.z0 * s, w.z1 * s
+    at = lambda r, d, z: G.Point3d(*(tuple(c * s for c in r.off(d)) + (z,)))
+    for z in (z0, z1):
+        out += [[at(r, d, z) for piece in pieces for r in piece] for d in (w.lo, w.hi)]
+    if not w.closed:
+        for r in (pieces[0][0], pieces[-1][-1]):
+            out.append([at(r, w.lo, z0), at(r, w.hi, z0), at(r, w.hi, z1), at(r, w.lo, z1), at(r, w.lo, z0)])
+    return out
+
+
+def _carried(w, move):
+    """The rows of a curved wall after a move, or None when it stays."""
+    if w.id in move.slid:
+        return curves.alike(w.rows, 1.0, 0.0, (0.0, 0.0), move.slid[w.id])
+    to = move.ends.get(w.id)
+    if to is None:
+        return None
+    a, b = w.pts[0], w.pts[-1]
+    a1, b1 = to.get(0, a), to.get(-1, b)
+    u, v = runs.sub(b, a), runs.sub(b1, a1)
+    L2 = runs.dot(u, u)
+    return curves.alike(w.rows, runs.dot(u, v) / L2, runs.cross(u, v) / L2, a, a1) if L2 > 1e-9 else None
+
+
 def _boxes(walls, move, s):
     """The outline of every wall a move changes, at its foot and its top."""
     out = []
     for w in walls:
+        if w.follows:
+            pieces = _carried(w, move)
+            out += _curved(w, pieces, s) if pieces else []
+            continue
         pts = move.pts.get(w.id)
         if pts is None:
             continue
@@ -184,12 +215,15 @@ class Shove(object):
         self.s = units.inch_scale(doc)
         self.walls = wallnet.net(doc, lib)
         self.wall = wallnet.find(self.walls, d.Id)
-        i, self.spot = hit(self.wall, self.s, ray, eye) or (None, None)
+        body = self.wall
+        if body.follows:
+            body = runs.Wall(d.Id, body.fine, body.lo, body.hi, body.z0, body.z1)
+        i, self.spot = hit(body, self.s, ray, eye) or (None, None)
         if i is None:
             raise ValueError("The mouse is not on the wall")
         self.way = pushing.grab(self.walls, self.wall, i, wallnet.pairs(wallnet.locks(doc)))
-        self.free = isinstance(self.way, pushing.Free)
-        self.n = G.Vector3d(*(self.wall.run(i).n + (0.0,)))
+        self.free = isinstance(self.way, (pushing.Free, pushing.Bow))
+        self.n = G.Vector3d(*(body.run(i).n + (0.0,)))
 
     def _pull(self, ray):
         """How far the mouse has gone (inches): (x, y) for a free wall, else to the left of the piece."""
@@ -216,6 +250,12 @@ def show(walls, wall, s, spot):
     if mv is None:
         mv = runs.Move()
         mv.pts[wall.id] = wall.pts
+        mv.slid[wall.id] = (0.0, 0.0)
+    for w in walls:                             # a curved wall that gets smaller with the others may bend too much
+        if w.id in mv.ends:
+            t = curves.tight(_carried(w, mv) or [], w.lo, w.hi, curves.LEFT_IN)
+            if t is not None:
+                return _blocked(curves.say_tight(t, 1.0), _boxes(walls, mv, s))
     d = shapes.Drag({"move": spot.move} if spot.move is not None else {}, _boxes(walls, mv, s), spot.text)
     d.blocked = bool(spot.blocked)
     return d
@@ -250,53 +290,82 @@ class Point(object):
         return show(self.walls, self.wall, self.s, self.way.at(at, 3.0 if reach is None else reach / self.s, fine))
 
 
-class Bend(object):
-    """An arc: its ends move and it keeps its bend; its middle makes it rounder or flatter."""
+class Reshape(object):
+    """A dot of a curved wall (bending.py says what each one does). Ends of other walls on a dragged end go with it."""
     label, name = "Bend", "Wall"
 
     def __init__(self, doc, lib, d, k, ray):
         self.doc, self.s, self.k = doc, units.inch_scale(doc), k
-        c = d.Geometry
-        self.p = [c.PointAtStart, c.PointAtNormalizedLength(0.5), c.PointAtEnd]
-        self.spot = self.p[k]
+        self.curve, self.tol = d.Geometry, doc.ModelAbsoluteTolerance
+        self.walls = list(wallnet.net(doc, lib))
+        self.wall = wallnet.find(self.walls, d.Id)
+        if self.wall is None:
+            self.wall = wallnet.curtain(doc, lib, d)
+            self.walls.append(self.wall)
+        dots = bending.dots(self.curve, self.tol)
+        self.spot = dots[k][1]
+        self.end = bending.ends(self.curve, k, len(dots))
         self.start = _plane_point(ray, self.spot)
         if self.start is None:
             raise ValueError("The view runs along the ground")
+        w = self.wall
+        self.along, self.points = [], []
+        if self.end is not None:
+            self.along = [(o, e) for o in self.walls if o.id != w.id and not o.closed and (o.follows or not o.fixed) and o.overlaps_z(w)
+                          for e in (0, -1) if runs.length(runs.sub(o.pts[e], w.pts[self.end])) <= runs.SNAP]
+            self.points = [q for q in pushing._targets(self.walls, w) if runs.length(runs.sub(q, w.pts[self.end])) > runs.SNAP]
 
     def move(self, ray, fine, reach=None):
         now = _plane_point(ray, self.spot)
         if now is None:
             return None
+        s, w = self.s, self.wall
+        step = (shapes.FINE_IN if fine else shapes.STEP_IN) * s
         q = now - self.start
-        step = (shapes.FINE_IN if fine else shapes.STEP_IN) * self.s
+        if max(abs(q.X), abs(q.Y)) < 0.5 * step:
+            return shapes.Drag({}, _curved(w, w.rows, s), "Where it was")
         r = lambda v: round(v / step) * step
-        a, m, b = [G.Point3d(p) for p in self.p]
-        v = G.Vector3d(r(q.X), r(q.Y), 0.0)
-        c0 = a + (b - a) * 0.5
-        if self.k == 1:
-            side = m - c0
-            side = side * (1.0 / side.Length)
-            m = m + side * r(q * side)
-        else:
-            if self.k == 0:
-                a = a + v
-            else:
-                b = b + v
-            c1, old, new = a + (b - a) * 0.5, self.p[2] - self.p[0], b - a
-            bulge = (m - c0) * (new.Length / old.Length)
-            left = G.Vector3d(-old.Y, old.X, 0.0)
-            side = 1.0 if bulge * left > 0 else -1.0
-            out = G.Vector3d(-new.Y, new.X, 0.0) * (side * bulge.Length / new.Length)
-            m = c1 + out
-        arc = G.Arc(a, m, b)
-        if not arc.IsValid:
-            d = shapes.Drag({}, [], "An arc needs a bend")
-            d.blocked = True
-            return d
-        curve = G.ArcCurve(arc)
-        same = max(abs(v.X), abs(v.Y)) < 1e-9 if self.k != 1 else m.DistanceTo(self.p[1]) < 1e-9
-        return shapes.Drag({} if same else {"curve": curve}, [shapes.pts(curve, n=24)], "Length {}  |  radius {}".format(
-            shapes.fmt(curve.GetLength() / self.s), shapes.fmt(arc.Radius / self.s)))
+        p, note = self.spot + G.Vector3d(r(q.X), r(q.Y), 0.0), ""
+        if self.end is None:
+            p = self.spot + G.Vector3d(q.X, q.Y, 0.0) if bending.kind(self.curve, self.tol) in ("ring", "box", "arc") else p
+        elif not fine:
+            at, what, _ = pushing._catch(self.walls, w, ((self.spot.X + q.X) / s, (self.spot.Y + q.Y) / s), self.points,
+                                         3.0 if reach is None else reach / s)
+            if at is not None:
+                p, note = G.Point3d(at[0] * s, at[1] * s, self.spot.Z), "  " + what
+        try:
+            new = bending.pulled(self.curve, self.tol, self.k, p, step)
+            pieces = curves.rows(new, self.tol)
+            why = curves.fault(pieces, w.lo * s, w.hi * s, new.IsClosed, self.tol, s)
+            if why is None and new.GetLength() < runs.MIN_RUN * s:
+                why = ("a wall needs to be at least {:.0f}\" long".format(runs.MIN_RUN),)
+            mv = runs.Move()
+            mv.curves[w.id] = new
+            for o, e in self.along:
+                pushing.with_end(mv, o, e, (p.X / s, p.Y / s))
+        except (ValueError, runs.Refused) as ex:
+            return _blocked(str(ex), _curved(w, w.rows, s))
+        ghost = _curved(w, [[curves.Row(q.x / s, q.y / s, q.u, q.v) for q in piece] for piece in pieces], s)
+        if why is not None:
+            return _blocked(why[0], ghost)
+        return shapes.Drag({"move": mv}, ghost + _boxes([o for o, _ in self.along], mv, s), self._size(new) + note)
+
+    def _size(self, c):
+        fmt = lambda v: shapes.fmt(v / self.s)
+        ok, e = c.TryGetCircle(self.tol) if c.IsClosed else (False, None)
+        if ok:
+            return "Radius {}  |  {} across".format(fmt(e.Radius), fmt(2 * e.Radius))
+        ok, e = c.TryGetEllipse(self.tol) if c.IsClosed else (False, None)
+        if ok:
+            return "{} by {}".format(fmt(2 * e.Radius1), fmt(2 * e.Radius2))
+        ok, e = (False, None) if c.IsClosed else c.TryGetArc(self.tol)
+        return "Length {}".format(fmt(c.GetLength())) + ("  |  radius {}".format(fmt(e.Radius)) if ok else "")
+
+
+def _blocked(why, ghost):
+    d = shapes.Drag({}, ghost, why[:1].upper() + why[1:].rstrip("."))
+    d.blocked = True
+    return d
 
 
 def takes(doc, lib, d):
@@ -306,7 +375,7 @@ def takes(doc, lib, d):
     if kind != "wall":
         return False
     w = wallnet.find(wallnet.net(doc, lib), d.Id)
-    return w is not None and not w.fixed
+    return w is not None and (w.follows or not w.fixed)
 
 
 def drag(doc, lib, d, ray, eye=None):
@@ -324,6 +393,6 @@ def dot(doc, lib, d, k, ray):
     """What dragging point k of a wall does."""
     try:
         ok, _ = d.Geometry.TryGetPolyline()
-        return Point(doc, lib, d, k, ray) if ok else Bend(doc, lib, d, k, ray)
+        return Point(doc, lib, d, k, ray) if ok else Reshape(doc, lib, d, k, ray)
     except Exception:
         return None

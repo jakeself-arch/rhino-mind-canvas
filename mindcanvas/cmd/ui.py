@@ -141,10 +141,10 @@ def style_option(getter, lib, kind):
     return name
 
 
-def add_option_text(getter, name, value, label=None, tip=None, check=None):
+def add_option_text(getter, name, value, label=None, tip=None, check=None, hint=""):
     """A box with a text. What was typed: option_text(getter). check(text) raises ValueError, with a sentence, when it
     can't be used."""
-    return _idx(getter.AddOptionText(name, value, label=label, tip=tip, check=check))
+    return _idx(getter.AddOptionText(name, value, label=label, tip=tip, check=check, hint=hint))
 
 
 def option_text(getter):

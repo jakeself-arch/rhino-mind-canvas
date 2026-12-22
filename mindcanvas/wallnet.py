@@ -19,7 +19,7 @@ import json
 import Rhino
 import System
 
-from . import docutil, engine, geo, library, live, meta, pushing, runs, safe, selection, timing, units
+from . import bending, curves, docutil, engine, geo, library, live, meta, pushing, runs, safe, selection, timing, units
 
 G = Rhino.Geometry
 LOCKS = "mc.locks"
@@ -40,10 +40,8 @@ def _read(doc, lib, d, s):
         pts = list(pl)
     else:
         fixed, curved = CURVED, True
-        ts = raw.DivideByCount(16, True) or []
-        pts = [raw.PointAt(t) for t in ts] or [raw.PointAtStart, raw.PointAtEnd]
-        if raw.IsClosed:
-            pts.append(pts[0])
+        pieces = curves.rows(raw, doc.ModelAbsoluteTolerance)
+        pts = [G.Point3d(q.x, q.y, 0) for q in _coarse(pieces)]
     if wallmasses.mass_of(doc, d) is not None:
         fixed = MASS
     # the faces are offsets from the oriented curve; the runs are as drawn
@@ -52,7 +50,37 @@ def _read(doc, lib, d, s):
     w = runs.Wall(d.Id, [(p.X / s, p.Y / s) for p in pts], sgn * info.y_ext / s, sgn * info.y_int / s,
                   info.base_z / s, (info.base_z + info.height) / s, fixed, meta.get(d, meta.ASSEMBLY) or "Wall", curved)
     w.core = _core(lib, d, sgn, w)
+    if curved and fixed is CURVED:
+        _bent(w, raw, pieces, doc.ModelAbsoluteTolerance, s)
     return w
+
+
+def _bent(w, raw, pieces, tol, s):
+    """What a curved wall is dragged and snapped to by (inches)."""
+    w.fine = [(q.x / s, q.y / s) for i, piece in enumerate(pieces) for q in piece[1 if i else 0:]]
+    w.rows = [[curves.Row(q.x / s, q.y / s, q.u, q.v) for q in piece] for piece in pieces]
+    w.center = _center(raw, tol, s)
+
+
+def _coarse(pieces, turn=0.175):
+    """Fewer points of a curve: rooms and floors go by them. One wherever it has turned about 10 degrees."""
+    out = []
+    for piece in pieces:
+        if not out:
+            out.append(piece[0])
+        t = 0.0
+        for a, b in zip(piece, piece[1:]):
+            t += abs(curves.bend(a, b)[0])
+            if t >= turn - 1e-6 and b is not piece[-1]:
+                out.append(b)
+                t = 0.0
+        out.append(piece[-1])
+    return out
+
+
+def _center(raw, tol, s):
+    ok, c = raw.TryGetCircle(tol) if raw.IsClosed else raw.TryGetArc(tol)
+    return (c.Center.X / s, c.Center.Y / s) if ok else None
 
 
 def _core(lib, d, sgn, w):
@@ -109,10 +137,12 @@ def _read_curtain(doc, lib, d, s):
 
 def curtain(doc, lib, d):
     """A curtain wall as a runs.Wall (inches), like the walls of net()."""
-    w = _read_curtain(doc, lib or library.get(), d, units.inch_scale(doc))
+    s = units.inch_scale(doc)
+    w = _read_curtain(doc, lib or library.get(), d, s)
     ok, _ = d.Geometry.TryGetPolyline()
     if not ok:
         w.fixed, w.curved = CURVED, True
+        _bent(w, d.Geometry, curves.rows(d.Geometry, doc.ModelAbsoluteTolerance), doc.ModelAbsoluteTolerance, s)
     return w
 
 
@@ -287,8 +317,9 @@ def apply(doc, lib, move, label="Move wall"):
     along with their own segment) and the locks' distances; then rebuild the walls that changed and what is
     joined to them. Returns BuildResults."""
     from .openings import core
-    lib = lib or library.get()
-    if not move.pts:
+    lib, s = lib or library.get(), units.inch_scale(doc)
+    curved = _curves(doc, move)
+    if not move.pts and not curved:
         return []
     walls = net(doc, lib)
     old = dict((w.id, w) for w in walls)
@@ -311,8 +342,14 @@ def apply(doc, lib, move, label="Move wall"):
             j, along, _ = runs.segment_at(move.pts[i], st)
             _fits(meta.get(op, meta.ASSEMBLY) or "A window", along if j == seg else 0.0, half_width(lib, op), L)
             todo.append((op, st))
-    ids = [_guid(i) for i in move.pts]
-    with safe.edit(doc, "Mind Canvas: " + label, ids + [op.Id for op, _ in todo], lib), \
+    whole = []                                  # windows on a curved wall that got longer or shorter
+    for i, crv in curved.items():
+        ops = core.hosted(doc, _guid(i))
+        whole += [op.Id for op in ops]
+        if crv.GetLength() / s < runs.MIN_RUN:
+            raise runs.Refused("A wall needs to be at least {:.0f}\" long.".format(runs.MIN_RUN))
+    ids = [_guid(i) for i in list(move.pts) + list(curved)]
+    with safe.edit(doc, "Mind Canvas: " + label, ids + [op.Id for op, _ in todo] + whole, lib), \
             timing.span("dimension edit", "{} walls".format(len(ids))):
         with live.quiet():
             for i, pts in move.pts.items():
@@ -324,6 +361,8 @@ def apply(doc, lib, move, label="Move wall"):
                     _move_grid(doc, lib, i, where)
                 elif i not in move.carried:
                     _move_zones(doc, i, lambda st, i=i: runs.restation(old[i].pts, move.pts[i], st)[0])
+            for i, crv in curved.items():
+                _stretch(doc, doc.Objects.FindId(_guid(i)), crv)
             for op, st in todo:
                 prm = meta.params(op)
                 if abs(st - float(prm.get("station", 0.0))) > 1e-4:
@@ -333,7 +372,34 @@ def apply(doc, lib, move, label="Move wall"):
                     core.update(doc, doc.Objects.FindId(op.Id), ch)
         selection.touch_model()
         out = engine.build_many(doc, [doc.Objects.FindId(i) for i in ids], lib)
+        if curved and any(r.lost for r in out):
+            raise ValueError("A window would no longer fit in it")
     return out
+
+
+def _curves(doc, move):
+    """{wall id: the new curve} of the curved walls in a move."""
+    out = dict(move.curves)
+    s = units.inch_scale(doc)
+    for i, v in move.slid.items():
+        out[i] = bending.slid(doc.Objects.FindId(_guid(i)).Geometry, G.Vector3d(v[0] * s, v[1] * s, 0.0))
+    for i, to in move.ends.items():
+        raw = out.get(i) or doc.Objects.FindId(_guid(i)).Geometry
+        at = [G.Point3d(to[e][0] * s, to[e][1] * s, p.Z) if e in to else p for e, p in ((0, raw.PointAtStart), (-1, raw.PointAtEnd))]
+        out[i] = bending.carried(raw, *at)
+    return out
+
+
+def _stretch(doc, d, curve):
+    """Another curve for a curved wall. Its windows, doors and wall types keep their place in proportion."""
+    from .openings import core
+    k = curve.GetLength() / d.Geometry.GetLength()
+    doc.Objects.Replace(d.Id, curve)
+    if abs(k - 1.0) < 1e-9:
+        return
+    for o in core.hosted(doc, d.Id):
+        core.update(doc, o, {"station": round(float(meta.params(o).get("station", 0.0)) * k, 4)})
+    _move_zones(doc, str(d.Id), lambda st: st * k)
 
 
 def recurve(doc, lib, d, curve, label="Bend wall"):
@@ -341,16 +407,12 @@ def recurve(doc, lib, d, curve, label="Bend wall"):
     from .openings import core
     lib = lib or library.get()
     s = units.inch_scale(doc)
-    L0, L1 = d.Geometry.GetLength(), curve.GetLength()
-    if L1 / s < runs.MIN_RUN:
+    if curve.GetLength() / s < runs.MIN_RUN:
         raise runs.Refused("A wall needs to be at least {:.0f}\" long.".format(runs.MIN_RUN))
     ops = core.hosted(doc, d.Id)
     with safe.edit(doc, "Mind Canvas: " + label, [d.Id] + [o.Id for o in ops], lib):
         with live.quiet():
-            doc.Objects.Replace(d.Id, curve)
-            for o in ops:
-                core.update(doc, o, {"station": round(float(meta.params(o).get("station", 0.0)) * L1 / L0, 4)})
-            _move_zones(doc, str(d.Id), lambda st: st * L1 / L0)
+            _stretch(doc, d, curve)
         selection.touch_model()
         r = engine.build(doc, d.Id, lib)
         if r.lost:

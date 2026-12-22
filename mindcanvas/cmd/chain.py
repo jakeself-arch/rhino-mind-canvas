@@ -162,13 +162,16 @@ class Loop(object):
             with engine._quiet():
                 engine.delete_parts(doc, oid)
                 doc.Objects.Delete(oid, True)
-            ui.say("This {} could not be built: {}. Nothing was added.".format(self.label, str(ex).rstrip(". ")))
+            self.failed("This {} could not be built: {}. Nothing was added.".format(self.label, str(ex).rstrip(". ")))
             doc.Views.Redraw()
             return None
         self.made.append(oid)
         ui.report(r, "{}:".format(self.label.capitalize()))
         doc.Views.Redraw()
         return r
+
+    def failed(self, why):
+        ui.say(why)
 
     def undo(self):
         while self.made:

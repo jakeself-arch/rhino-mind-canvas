@@ -8,8 +8,8 @@ measured from are still in the model, but they are not shown.
 - **Drag** it. It goes sideways and the walls joined to it follow, so corners stay closed. A light outline shows where it will be, with the clear
   distance to the next wall on both sides. The rebuild comes once, when you let go. `Ctrl+Z` once puts it back.
 - A wall that touches nothing goes anywhere you drag it. In a wall with corners, the piece you press on moves.
-- **Dots** are its ends and corners. Drag one to make the wall longer, turn it or change its shape. A corner of two walls moves in both. On an
-  arc the middle dot changes the bend.
+- **Dots** are its ends and corners. Drag one to make the wall longer, turn it or change its shape. A corner of two walls moves in both. On a
+  curved wall the dots bend it (CURVED-WALLS.md).
 - It stops at whole inches (hold **Shift** for 1/8" and nothing catches). It catches right angles, other walls' ends and lines, and faces that line up.
 - The arrows still change height, base, length and side. Typed distances and locks work as before.
 - **Rhino's own tools** work on it: Move, gumball, Rotate, Copy, Alt-drag, Array, Mirror, Scale (up changes its height), Cut, Paste, Delete. These
@@ -18,7 +18,7 @@ measured from are still in the model, but they are not shown.
 - Delete a wall and it is gone, windows and all. `Ctrl+Z` once brings it back.
 - `W` on a line you drew uses that line up: it becomes the wall.
 
-Curved walls, curtain walls and walls made from a solid have no drag of their own: click them, then drag them the Rhino way.
+A curved wall keeps its shape when you drag it, and the walls joined to it follow. Curtain walls and walls made from a solid have no drag of their own: click them, then drag them the Rhino way.
 Floors, roofs, stairs and cabinets keep the line they were drawn on. If you move one by clicking it, its line now comes along.
 
 ## Windows and doors

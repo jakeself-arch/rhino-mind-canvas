@@ -29,7 +29,7 @@ length or name to type, *button* a button.
 ## Draw
 | Command | Key | Settings in the panel |
 | --- | --- | --- |
-| MCDrawWall | W | Style styles, Height box, Location line list, [ ] Finish on the other side, *Arc next*, *Close the loop* |
+| MCDrawWall | W | Draw with Lines \| Arc \| Circle \| Ellipse \| Rectangle \| Polygon \| Smooth \| Control \| Pick \| Rhino, Drawn by choice, the boxes of the tool (Radius, Corner radius, Sides, Degree), Style styles, Height box, Location line list, [ ] Finish on the other side, *Arc next*, *Close the loop* (see CURVED-WALLS.md) |
 | MCDrawCurtain | CW | Style styles, Height box, Spacing box, [ ] Flip, *Arc next*, *Close the loop* |
 | MCOpening | OP | Type styles, Width, Height and Sill boxes, Swing In \| Out, Hinge Left \| Right, Head course None \| Soldier \| Sailor, [ ] Snap heads to the brick coursing |
 | MCDrawFloor | FL | Style styles, Area Room \| Building, *Pick corners*, *From curves* |
