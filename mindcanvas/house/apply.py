@@ -12,7 +12,7 @@ named construction planes and named views are put back by _on_undo.
 import System
 import Rhino
 
-from .. import docutil, engine, units
+from .. import docutil, engine, enums, units
 from . import LEDGER, LEVELS, SECTION, ledger, spec, views
 
 D = Rhino.DocObjects
@@ -239,7 +239,7 @@ def write_dimension(doc, want):
     d.ExtensionLineOffset = want["offset"] * s
     d.DimensionLengthDisplay = T.LengthDisplay.FeetAndInches
     d.LengthResolution = want["resolution"]
-    d.ZeroSuppress = getattr(T.ZeroSuppression, "None")
+    d.ZeroSuppress = enums.none(T.ZeroSuppression)
     d.DimTextLocation = T.TextLocation.AboveDimLine
     d.ClearAllFieldOverrides()              # else the style is written to the file as an override and lost there
     if have is None:
@@ -320,7 +320,7 @@ def _current_styles(doc, led, s):
 
 def scaling_off(doc):
     """True when this file's dimensions would come out tiny: the styles are at paper size."""
-    return not (doc.ModelSpaceAnnotationScalingEnabled and doc.LayoutSpaceAnnotationScalingEnabled)
+    return not doc.ModelSpaceAnnotationScalingEnabled       # the layout's may be off: a set of drawings needs it off
 
 
 # -- the Rhino template -----------------------------------------------------------------------------------------------------

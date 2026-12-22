@@ -133,6 +133,25 @@ def ensure_material_layer(doc, lib, material_name):
     return idx
 
 
+def in_model(doc, oid):
+    """The id of an object just added, which now is in the model. With a layout in front Rhino puts everything
+    new on that sheet, whatever its attributes say; a wall built then would be gone from the model."""
+    o = doc.Objects.FindId(oid) if oid != System.Guid.Empty else None
+    if o is not None and str(getattr(o.Attributes, "Space", "")) == "PageSpace":
+        a = o.Attributes.Duplicate()
+        a.Space, a.ViewportId = _DocObjects.ActiveSpace.ModelSpace, System.Guid.Empty
+        doc.Objects.ModifyAttributes(oid, a, True)
+    return oid
+
+
+def object_count(doc):
+    """Objects in the model, hidden and locked ones and lights too. doc.Objects.Count also counts deleted ones."""
+    s = _DocObjects.ObjectEnumeratorSettings()
+    s.HiddenObjects = s.LockedObjects = s.IncludeLights = True
+    s.DeletedObjects = False
+    return sum(1 for _ in doc.Objects.GetObjectList(s))
+
+
 # -- blocks ---------------------------------------------------------------
 def ensure_block(doc, name, geometries, layer_index, description="Rhino Mind Canvas"):
     """Find or create a block definition. `name` must encode the geometry

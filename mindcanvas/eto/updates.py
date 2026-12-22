@@ -9,7 +9,7 @@ installed without a click.
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
-from .. import theme, uicommands, updater
+from .. import enums, theme, uicommands, updater
 from . import kit
 from . import widgets as w
 
@@ -26,7 +26,7 @@ class Window(object):
         self.channel = kit.Segments([(c, updater.TITLES[c]) for c in ("main", "test")], s.channel, self.pick)
         self.headline, self.detail = kit.label("", "body_strong", wrap=INNER), kit.label("", "note", "color.text.secondary", wrap=INNER)
         self.list = forms.Scrollable()
-        self.list.Border = getattr(forms.BorderType, "None")
+        self.list.Border = enums.none(forms.BorderType)
         self.list.ExpandContentHeight = False
         self.list.BackgroundColor = kit.tok("color.surface.panel")
         self.main, self.back = kit.Button("", self.go, strong=True), kit.Button("", self.go_back)

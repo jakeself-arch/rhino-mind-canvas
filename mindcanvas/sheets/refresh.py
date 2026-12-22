@@ -55,16 +55,28 @@ class undo(object):
 
 
 class still(object):
-    """No redraw while a lot changes; afterwards once."""
+    """No redraw while a lot changes; afterwards once. A layout in front makes way for a view of the model until
+    then: everything new would land on it and have to be moved (docutil.in_model), which takes longer than drawing."""
 
     def __init__(self, doc):
-        self.doc = doc
+        self.doc, self.page = doc, None
 
     def __enter__(self):
-        self.old = self.doc.Views.RedrawEnabled
-        self.doc.Views.RedrawEnabled = False
+        views = self.doc.Views
+        self.old = views.RedrawEnabled
+        views.RedrawEnabled = False
+        front = views.ActiveView
+        if isinstance(front, Rhino.Display.RhinoPageView):
+            model = next(iter(views.GetStandardRhinoViews() or []), None)
+            if model is not None:
+                self.page = front.MainViewport.Id
+                views.ActiveView = model
 
     def __exit__(self, *exc):
+        if self.page is not None:
+            back = next((v for v in self.doc.Views.GetPageViews() or [] if v.MainViewport.Id == self.page), None)
+            if back is not None:
+                self.doc.Views.ActiveView = back
         self.doc.Views.RedrawEnabled = self.old
         self.doc.Views.Redraw()
         return False
@@ -248,6 +260,7 @@ def run(doc, only=None, force=False, say=None, restore=False, facts=None, progre
     say = say or (lambda m: None)
     with watch.quiet(), still(doc):
         rep.back = put_back(doc, rep.notes)
+        true_size(doc, rep.notes)
         book = store.read(doc)
         facts = facts or Facts(doc, say=rep.notes.append)
         txn = store.Txn(doc)
@@ -303,6 +316,19 @@ def run(doc, only=None, force=False, say=None, restore=False, facts=None, progre
         watch.tell(doc, book, stale | set(e.id for e, _ in rep.failed))
     rep.seconds = time.time() - t0
     return rep
+
+
+def true_size(doc, notes):
+    """Texts of a drawing are as large as they are drawn. Rhino's layout space scaling, on in a new file, would print
+    them by their number alone: a 3/32" cell of a model in feet at 1/128", the letter of a tag four times too large.
+    Dimensions then print at the scale of their style, which is the detail's for a style made for that scale."""
+    if not getattr(doc, "LayoutSpaceAnnotationScalingEnabled", False):
+        return
+    doc.LayoutSpaceAnnotationScalingEnabled = False
+    if any(not o.IsDeleted and not store.text(o, store.ID) and o.Attributes.Space == Rhino.DocObjects.ActiveSpace.ModelSpace
+           for o in doc.Objects.FindByObjectType(Rhino.DocObjects.ObjectType.Annotation) or []):
+        notes.append("Layout space scaling (Document Properties, Annotation) is off now, so that tags and schedules print at their "
+                     "size. Your own dimensions in details print at the scale of their style.")
 
 
 def put_back(doc, notes):

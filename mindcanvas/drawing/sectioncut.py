@@ -7,7 +7,7 @@ wall beyond the cut is drawn; it clips but makes no poche (user text mc.clip).
 import System
 import Rhino
 
-from .. import geo, library, meta, units
+from .. import docutil, geo, library, meta, units
 from . import displaymode, styles
 from .pipeline import CLIP_KEY
 
@@ -76,7 +76,7 @@ def make(doc, driver, point, view=None, name=None, depth_in=0.0, perspective=Fal
     a.SetUserString(NAME_KEY, name)
     a.SetUserString(CLIP_KEY, "cut")
     a.Name = name
-    cid = doc.Objects.AddClippingPlane(cut_plane, 2 * half_w, 2 * half_h, [vp.Id])
+    cid = docutil.in_model(doc, doc.Objects.AddClippingPlane(cut_plane, 2 * half_w, 2 * half_h, [vp.Id]))
     if cid != System.Guid.Empty:
         doc.Objects.ModifyAttributes(cid, a, True)
         ids.append(cid)
@@ -88,7 +88,7 @@ def make(doc, driver, point, view=None, name=None, depth_in=0.0, perspective=Fal
         b.SetUserString(NAME_KEY, name)
         b.SetUserString(CLIP_KEY, "depth")
         b.Name = name + " depth"
-        bid = doc.Objects.AddClippingPlane(back, 2 * half_w, 2 * half_h, [vp.Id])
+        bid = docutil.in_model(doc, doc.Objects.AddClippingPlane(back, 2 * half_w, 2 * half_h, [vp.Id]))
         if bid != System.Guid.Empty:
             doc.Objects.ModifyAttributes(bid, b, True)
             ids.append(bid)
@@ -146,7 +146,7 @@ def make_plan(doc, driver, point, view=None, name=None, cut_z=None, depth_in=24.
         a.SetUserString(NAME_KEY, name)
         a.SetUserString(CLIP_KEY, role)
         a.Name = name if role == "cut" else name + " depth"
-        cid = doc.Objects.AddClippingPlane(pl, 4 * half, 4 * half, [vp.Id])
+        cid = docutil.in_model(doc, doc.Objects.AddClippingPlane(pl, 4 * half, 4 * half, [vp.Id]))
         if cid != System.Guid.Empty:
             doc.Objects.ModifyAttributes(cid, a, True)
             ids.append(cid)

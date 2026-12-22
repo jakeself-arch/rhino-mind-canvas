@@ -287,7 +287,7 @@ def regions(scene, items, plane, others, tol, project, style, cancel=None):
             loops.sort(key=lambda lp: -abs(shoelace(lp)))
             spec = style.material(it.material)
             # one mesh can hold many solids (light brick): every one of them is a region of its own
-            for group in (islands(loops) if isinstance(it.geom, G.Mesh) else [loops]):
+            for group in (islands(loops)):
                 out.append(Region(group, it.material, spec, it.index, it.ground or spec.get("ground", False)))
         for pts in opened:
             for o in others:

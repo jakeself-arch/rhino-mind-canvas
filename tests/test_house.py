@@ -17,7 +17,7 @@ import time
 
 import Rhino
 
-from mindcanvas import engine, house, library, live, meta
+from mindcanvas import docutil, engine, house, library, live, meta
 from mindcanvas.house import apply, sheets, spec, views
 
 G = Rhino.Geometry
@@ -109,7 +109,7 @@ def full_sheets(doc, cfg):
 
 def run(doc, lib=None):
     del FAILS[:]
-    assert not doc.Path and not doc.Objects.Count, "test_house needs an empty, unsaved model"
+    assert not doc.Path and not docutil.object_count(doc), "test_house needs an empty, unsaved model"
     for b in list(doc.InstanceDefinitions):         # left by a test before this one (MCTest)
         if not b.IsDeleted:
             doc.InstanceDefinitions.Delete(b.Index, True, True)

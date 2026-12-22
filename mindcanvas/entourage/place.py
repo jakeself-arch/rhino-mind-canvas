@@ -119,7 +119,7 @@ def place(doc, lib, name, point, angle=0.0, mirror=False, seed=None, **ov):
     for k, v in ((meta.KIND, KIND), (NAME, name), (meta.PARAMS, json.dumps(prm, sort_keys=True)),
                  (meta.ROLE, KIND), (meta.MATERIAL, "Entourage"), ("mc.draw", "nocut,notone")):
         attrs.SetUserString(k, v)
-    oid = doc.Objects.AddInstanceObject(idx, xform(point, angle, mirror), attrs)
+    oid = docutil.in_model(doc, doc.Objects.AddInstanceObject(idx, xform(point, angle, mirror), attrs))
     return doc.Objects.FindId(oid)
 
 

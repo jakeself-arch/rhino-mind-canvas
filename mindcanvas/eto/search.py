@@ -7,7 +7,7 @@ import Eto.Drawing as drawing
 import Eto.Forms as forms
 import Rhino
 
-from .. import launch, library, theme, uicommands
+from .. import enums, launch, library, theme, uicommands
 from . import kit
 from . import widgets as w
 
@@ -84,7 +84,7 @@ class Search(object):
         foot.Padding = drawing.Padding(16, 4, 16, 10)
         foot.Content = kit.label("Enter runs the marked command. The letters on the right are its short name.", "note", "color.text.muted")
         self.form = forms.Form()
-        self.form.WindowStyle = getattr(forms.WindowStyle, "None")
+        self.form.WindowStyle = enums.none(forms.WindowStyle)
         self.form.ShowInTaskbar = self.form.Resizable = False
         self.form.BackgroundColor = kit.tok("color.surface.panel")
         frame = forms.Drawable()

@@ -21,10 +21,11 @@ AXES = {"x": lambda p, t: (t, p[0], p[1]), "y": lambda p, t: (p[0], t, p[1]), "z
 
 
 def key(solids):
-    """Hash of solids, to 1/1000 inch."""
+    """Hash of solids, to 1/1000 inch. The tiny push keeps a size that ends in half a thousandth (21.8625) from
+    rounding up in one run and down in the next, which would give the same cabinet two blocks."""
     def norm(v):
         if isinstance(v, (float, int)):
-            return "%.3f" % (round(v, 3) + 0.0)
+            return "%.3f" % (round(v + 1e-7, 3) + 0.0)
         if isinstance(v, (list, tuple)):
             return [norm(x) for x in v]
         return v

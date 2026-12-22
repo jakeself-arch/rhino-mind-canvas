@@ -18,7 +18,7 @@ import Eto.Forms as forms
 import Rhino
 import scriptcontext
 
-from .. import launch, library, meta, props, runs, safe, selection, styles, theme, timing, units, updater, wallnet
+from .. import enums, launch, library, meta, props, runs, safe, selection, styles, theme, timing, units, updater, wallnet
 from . import kit
 from . import widgets as w
 
@@ -671,7 +671,7 @@ class Panel(object):
         self.holder = forms.Panel()
         self.holder.Padding = drawing.Padding(16, 12)
         self.scroll = forms.Scrollable()
-        self.scroll.Border = getattr(forms.BorderType, "None")
+        self.scroll.Border = enums.none(forms.BorderType)
         self.scroll.ExpandContentHeight = False
         self.scroll.BackgroundColor = kit.tok("color.surface.panel")
         self.scroll.Content = self.holder
