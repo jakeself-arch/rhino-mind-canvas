@@ -1,4 +1,5 @@
 """Design tokens (mindcanvas/theme.py). Plain Python 3: python tests/offline/test_theme.py"""
+import ast
 import json
 import os
 import re
@@ -22,6 +23,15 @@ for path in (theme.FILE, theme.FALLBACK):
     for n in theme.get("icon.path"):
         assert all(0 <= v <= 24 for st in theme.icon(n) for p in st for v in p), n
     assert not theme.warnings, theme.warnings
+
+# every curve tool of W has an icon in both files
+grid = ast.parse(open(os.path.join(ROOT, "mindcanvas", "eto", "toolgrid.py"), encoding="utf-8").read())
+icons = next(ast.literal_eval(n.value) for n in grid.body if isinstance(n, ast.Assign) and n.targets[0].id == "ICONS")
+source = open(os.path.join(ROOT, "mindcanvas", "cmd", "curvetools.py"), encoding="utf-8").read()
+assert set(icons) == set(re.findall(r'^    Tool\("(\w+)"', source, re.M)), icons
+for path in (theme.FILE, theme.FALLBACK):
+    theme.reload(path)
+    assert all(len(theme.icon(n)) for n in icons.values()) and not theme.warnings, theme.warnings
 
 theme.reload(theme.FALLBACK)
 assert theme.rgb("color.state.selected") == (236, 0, 140) and theme.rgba("color.surface.scrim")[3] == 71
