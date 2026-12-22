@@ -22,7 +22,13 @@ class Doc(object):
 
 class Attrs(object):
     def __init__(self, d=None):
-        self.d, self.LayerIndex = dict(d or {}), 0
+        self.d, self.LayerIndex, self.groups = dict(d or {}), 0, []
+
+    def GetGroupList(self):
+        return list(self.groups) or None
+
+    def AddToGroup(self, i):
+        self.groups.append(i)
 
     def GetUserString(self, k):
         return self.d.get(k)
@@ -37,11 +43,11 @@ class Attrs(object):
         self.d.pop(k, None)
 
     def RemoveFromAllGroups(self):
-        pass
+        del self.groups[:]
 
     def Duplicate(self):
         a = Attrs(self.d)
-        a.LayerIndex = self.LayerIndex
+        a.LayerIndex, a.groups = self.LayerIndex, list(self.groups)
         return a
 
 
@@ -120,6 +126,25 @@ class Strings(object):
         self.d.pop((s, e), None)
 
 
+class Groups(object):
+    def __init__(self):
+        self.rows = []
+
+    def FindName(self, name):
+        for g in self.rows:
+            if g.Name == name and not g.IsDeleted:
+                return g
+        return None
+
+    def Add(self, name):
+        self.rows.append(types.SimpleNamespace(Name=name, Index=len(self.rows), IsDeleted=False))
+        return len(self.rows) - 1
+
+    def Delete(self, i):
+        self.rows[i].IsDeleted = True
+        return True
+
+
 class FakeDoc(object):
     RuntimeSerialNumber = 1
     ModelAbsoluteTolerance = 0.001 / 12
@@ -131,7 +156,7 @@ class FakeDoc(object):
         self.records, self.open, self.custom = [], None, []
 
         self.Layers = types.SimpleNamespace(Count=0)
-        self.Groups = types.SimpleNamespace(FindName=lambda n: None)
+        self.Groups = Groups()
         self.Views = types.SimpleNamespace(ActiveView=None, Redraw=lambda: None)
 
     def BeginUndoRecord(self, label):
@@ -164,7 +189,6 @@ def install():
     from mindcanvas import docutil, engine, kinds, library, meta
     from mindcanvas.kinds import wall
     for m in (docutil,):
-        m.ensure_group = lambda d, n: 0
         m.ensure_layer = lambda d, *a: 0
         m.ensure_driver_layer = lambda d: 0
 

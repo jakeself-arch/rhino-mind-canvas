@@ -29,9 +29,10 @@ import time
 import System
 import Rhino
 
-from . import docutil, kinds, library, meta, selection, timing, units
+from . import docutil, grouping, kinds, library, meta, selection, timing, units
 
 UNASSIGNED = "Unassigned"
+NO_ROOM = "It doesn't fit there, or it would overlap another window or door"
 SECONDS = {}        # driver id -> how long its last build took (the UI's estimate for a batch)
 BUILDS = {}         # driver id -> how many times its parts were replaced (safe.edit: what to put back)
 
@@ -60,6 +61,8 @@ class BuildResult(object):
         self.seconds = seconds
         self.partners = set(partners or ())   # ids joined now or at the previous build
         self.joined = []                      # BuildResults of the partners rebuilt with it
+        self.skipped = []                     # ids of its windows / doors that could not be placed
+        self.lost = []                        # the ones among them that were there before this build
 
     def __repr__(self):
         return "<BuildResult {} parts in {:.2f}s, {} warnings>".format(
@@ -70,8 +73,7 @@ def _guid(x):
     return x if isinstance(x, System.Guid) else System.Guid(str(x))
 
 
-def _group_name(kind, driver_id):
-    return "MC {} {}".format(kind, str(driver_id)[:8])
+_group_name = grouping.name
 
 
 def create(doc, curve_obj, assembly_name, params=None, lib=None):
@@ -107,7 +109,7 @@ def _bake(doc, ctx, part, driver_id, group_index):
     attrs.SetUserString(meta.MATERIAL, part.material or UNASSIGNED)
     for k, v in part.extra.items():
         attrs.SetUserString(meta.EXTRA_PREFIX + k, v if isinstance(v, str) else json.dumps(v))
-    attrs.AddToGroup(group_index)
+    attrs.AddToGroup(grouping.group_of(doc, part, driver_id, group_index))
     if part.block is not None:
         return docutil.in_model(doc, doc.Objects.AddInstanceObject(part.block, part.xform, attrs))
     if isinstance(part.geometry, Rhino.Geometry.LinearDimension):      # a cabinet run's dimensions
@@ -139,7 +141,8 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     parts = kmod.build(ctx)
 
     # the new parts go in before the old ones go out, so a failure half way leaves the old wall whole
-    old = [o.Id for o in meta.parts_of(doc, driver_id)]
+    was = meta.parts_of(doc, driver_id)
+    old = [o.Id for o in was]
     gidx = docutil.ensure_group(doc, _group_name(kind, driver_id))
     ids = []
     with _quiet():      # live mode has nothing to do for a rebuild's own parts
@@ -159,6 +162,8 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
     BUILDS[str(driver_id)] = BUILDS.get(str(driver_id), 0) + 1
     selection.touch_model()
     _place_opening_lines(doc, ctx)
+    with _quiet():
+        grouping.join_lines(doc, ctx)
     _follow_masses(doc, ctx)
     if kind == "wall":
         _follow_wall_mass(doc, ctx, driver_id)
@@ -172,6 +177,10 @@ def build(doc, driver_id, lib=None, sync=True, joined=True):
         warnings.insert(0, "Model tolerance is coarser than 1/256\"; thin layers may be "
                            "missing. Run MCSetup.")
     result = BuildResult(driver_id, ids, warnings, time.time() - t0, partners)
+    result.skipped = list(getattr(ctx, "openings_skipped", None) or [])
+    if result.skipped:
+        had = set(o.Attributes.GetUserString(grouping.OPENING_TEXT) for o in was)
+        result.lost = [i for i in result.skipped if i in had]
     SECONDS[str(driver_id)] = result.seconds
     timing.record("rebuild one " + kind, result.seconds, "{} parts".format(len(ids)))
     if joined:
@@ -293,6 +302,11 @@ def add_opening(doc, host_obj, type_name, params=None, point=None, lib=None):
     with _quiet():
         op = core.create(doc, host_obj, type_name, params, point, lib)
     r = build(doc, host_obj.Id, lib)
+    if r.lost or str(op.Id) in r.skipped:       # nothing would show of it, or another window would be gone
+        with _quiet():
+            doc.Objects.Delete(op, True)
+        build(doc, host_obj.Id, lib)
+        raise ValueError(NO_ROOM)
     return doc.Objects.FindId(op.Id), r
 
 
@@ -341,7 +355,10 @@ def update_opening(doc, op_obj, changes=None, type_name=None, lib=None):
             masses.set_type(doc, op_obj, type_name)
         if changes:
             core.update(doc, op_obj, changes)
-    return build(doc, op_obj.Id, lib, sync=False)
+    r = build(doc, op_obj.Id, lib, sync=False)
+    if r.lost:                                  # a window would be gone from the wall: safe.edit puts it back
+        raise ValueError(NO_ROOM)
+    return r
 
 
 def delete_openings(doc, host_id):
@@ -354,6 +371,7 @@ def delete_openings(doc, host_id):
         for o in core.hosted(doc, host_id):
             mid = meta.get(o, masses.MASS)
             if doc.Objects.Delete(o, True):
+                grouping.drop(doc, core.KIND, o.Id)
                 n += 1
                 if mid:
                     mass_ids.append(mid)
@@ -404,9 +422,9 @@ def release(doc, driver_id, lib=None):
     kind = meta.get(obj, meta.TYPE, "wall")
     partners = meta.joined_ids(obj)
     delete_openings(doc, obj.Id)
-    g = doc.Groups.FindName(_group_name(kind, obj.Id))
-    if g is not None and not g.IsDeleted:
-        doc.Groups.Delete(g.Index)
+    with _quiet():
+        delete_parts(doc, obj.Id)               # its windows' parts: a click on the wall doesn't take those
+    grouping.drop(doc, kind, obj.Id)
     out = []
     mass = wallmasses.mass_of(doc, obj)
     with _quiet():

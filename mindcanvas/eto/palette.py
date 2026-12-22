@@ -286,8 +286,8 @@ class Palette(object):
                 return
             finally:
                 self.busy = False
-            for i in [d.Id for d in ds]:
-                doc.Objects.Select(i, True)
+            from .. import selection
+            selection.select(doc, [d.Id for d in ds], add=True)
             doc.Views.Redraw()
             secs = sum(r.seconds for r in rs)
             warns = [m for r in rs for m in r.warnings]

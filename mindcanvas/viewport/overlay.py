@@ -10,6 +10,9 @@ it started changes nothing.
 Hover labels: rest the mouse on an assembly for a moment: it is outlined and a label shows its
 assembly and main sizes.
 
+Windows and doors: a click selects just that one, a drag slides it along its wall (viewport/press.py), whether it was
+selected or not. With Shift or Ctrl held, over the gumball, or with several things selected the mouse is Rhino's.
+
 Dimensions: one selected wall, window or door shows its distances to the walls around it
 (viewport/dims.py); click a number to type a new one, click a lock to hold it.
 
@@ -70,8 +73,9 @@ def state():
         st = {"handles": False, "labels": False, "snap": True, "hooks": None, "mouse": None,
               "dirty": True, "shapes": [], "hot": None, "drag": None,
               "hover": None, "hover_view": None, "mouse_xy": None, "mouse_view": None,
-              "moved_at": 0.0, "picked_xy": None, "pending": None}
+              "moved_at": 0.0, "picked_xy": None, "pending": None, "press": None}
         scriptcontext.sticky[STATE_KEY] = st
+    st.setdefault("press", None)
     if "dims" not in st:        # added by the new UI: a session started before a reload has none of it
         st.update(dims=[], dims_on=True, dims_mode="faces", dim_hot=None, edit=None, preview=[],
                   down=None, right=None, menu=True, message=None, colors=None, scale=1.0)
@@ -141,7 +145,7 @@ def disable():
 def clear():
     """Forget everything that belongs to a model (it closes, another one opens)."""
     st = state()
-    st.update(shapes=[], dims=[], hot=None, dim_hot=None, drag=None, hover=None, edit=None, preview=[], down=None,
+    st.update(shapes=[], dims=[], hot=None, dim_hot=None, drag=None, press=None, hover=None, edit=None, preview=[], down=None,
               right=None, message=None, mouse_xy=None, mouse_view=None, hover_view=None, picked_xy=None, colors=None,
               dirty=True)
 
@@ -256,7 +260,7 @@ def _idle():
     if st["message"] is not None and time.time() > st["message"][1]:
         st["message"] = None
         _redraw()
-    if st["drag"] is not None:
+    if st["drag"] is not None or st["press"] is not None:
         return
     if st["dirty"] and not _busy():
         refresh()
@@ -274,8 +278,19 @@ def _idle():
 
 def hover_pick(view, xy):
     """The Shape of the assembly under a screen point (nearest to the camera), or None."""
-    from .. import library, props
+    from .. import library
     from . import shapes
+    d = driver_at(view, xy)
+    if d is None:
+        return None
+    return shapes.shape_of(view.Document, library.get(), d) or _bare(view.Document, d)
+
+
+def driver_at(view, xy):
+    """The assembly under a screen point (nearest to the camera), or None. Seen from above, a wall gives way to the
+    window or door that stands there."""
+    from .. import library, meta, props
+    from . import press
     if view is None:
         return None
     doc = view.Document
@@ -310,7 +325,10 @@ def hover_pick(view, xy):
             best = (dist, d)
     if best is None:
         return None
-    return shapes.shape_of(doc, library.get(), best[1]) or _bare(doc, best[1])
+    d = best[1]
+    if meta.get(d, meta.TYPE) == "wall" and ok:
+        d = press.under(doc, library.get(), d, line) or d
+    return d
 
 
 def _bare(doc, d):
@@ -389,6 +407,9 @@ def _xy(e):
 def on_move(e):
     st = state()
     xy = _xy(e)
+    if st["press"] is not None:
+        _press_move(e, st, xy)
+        return
     dr = st["drag"]
     if dr is not None:
         ray = _ray(e.View, xy)
@@ -442,10 +463,11 @@ def on_down(e):
             _later(lambda: _mod().press(view, hit[0], hit[1]))
             return
     st["down"] = (e.View, xy)
-    if not st["handles"] or not st["shapes"]:
+    if not st["handles"]:
         return
-    hit = handle_at(e.View.ActiveViewport, st["shapes"], xy)
+    hit = handle_at(e.View.ActiveViewport, st["shapes"], xy) if st["shapes"] else None
     if hit is None:
+        _press_down(e, st, xy)
         return
     e.Cancel = True
     sh, h = hit
@@ -462,6 +484,9 @@ def on_up(e):
     if e.MouseButton == Rhino.UI.MouseButton.Right:
         _right_up(e)
         return
+    if st["press"] is not None:
+        _press_up(e, st)
+        return
     dr = st["drag"]
     if dr is None:
         return
@@ -477,6 +502,92 @@ def on_up(e):
     e.View.Redraw()
 
 
+# -- pressing on a thing itself ---------------------------------------------------------------------
+def _over_gumball(e):
+    try:
+        return bool(e.IsOverGumball())
+    except Exception:               # before Rhino 8.8
+        return False
+
+
+def _hovered(st, view, xy):
+    """What the hover pick already found here, so a click doesn't look twice."""
+    h, at = st["hover"], st["picked_xy"]
+    if h is None or at is None or st["hover_view"] is None or st["hover_view"].ActiveViewportID != view.ActiveViewportID \
+            or abs(at[0] - xy[0]) + abs(at[1] - xy[1]) > MOVE_PX:
+        return None
+    d = view.Document.Objects.FindId(h.driver.Id)
+    return None if d is None or d.IsDeleted else d
+
+
+def _press_down(e, st, xy):
+    """The button goes down on a window or door: this click is ours. Nothing happens until it moves or comes up."""
+    from .. import meta, props
+    from . import press
+    if e.ShiftKeyDown or e.CtrlKeyDown or _over_gumball(e):
+        return
+    doc = e.View.Document
+    d = _hovered(st, e.View, xy) or driver_at(e.View, xy)
+    if d is None or meta.get(d, meta.TYPE) not in press.KINDS:
+        return
+    some = props.selected(doc)
+    if len(some) > 1 and any(x.Id == d.Id for x in some):
+        return                      # several things move together: Rhino's own drag
+    e.Cancel = True
+    st["press"] = {"id": d.Id, "xy": xy, "at": xy, "view": e.View, "drag": None, "body": None, "tried": False}
+
+
+def _press_move(e, st, xy):
+    from .. import library
+    from . import press
+    p = st["press"]
+    if e.View.ActiveViewportID != p["view"].ActiveViewportID:
+        return
+    if p["body"] is None:
+        if p["tried"] or abs(p["xy"][0] - xy[0]) + abs(p["xy"][1] - xy[1]) <= MOVE_PX:
+            return
+        p["tried"] = True
+        doc = e.View.Document
+        d = doc.Objects.FindId(p["id"])
+        p["body"] = press.drag(doc, library.get(), d, _ray(e.View, p["xy"])) if d is not None else None
+        if p["body"] is None:
+            return
+        st["hover"] = None
+    ray = _ray(e.View, xy)
+    got = p["body"].move(ray, bool(e.ShiftKeyDown)) if ray is not None else None
+    if got is not None:
+        p["drag"] = got
+    p["at"] = xy
+    e.View.Redraw()
+
+
+def _press_up(e, st):
+    p, st["press"] = st["press"], None
+    e.Cancel = True
+    doc, i, got = e.View.Document, p["id"], p["drag"]
+    if got is not None and got.changes:
+        changes, label = dict(got.changes), "{} {}".format(p["body"].label, p["body"].name.lower())
+        _later(lambda: _mod().let_go(doc, i, changes, label))
+    elif got is not None and got.blocked:
+        say(got.text + ", so it stayed where it was.")
+    else:
+        _later(lambda: _mod().pick(doc, i))
+    e.View.Redraw()
+
+
+def let_go(doc, driver_id, changes, label):
+    apply_drag(doc, driver_id, changes, label)
+    pick(doc, driver_id)
+
+
+def pick(doc, driver_id):
+    """A click on it: it is selected and nothing else."""
+    from .. import selection
+    selection.select(doc, [driver_id])
+    state()["dirty"] = True
+    doc.Views.Redraw()
+
+
 def _right_up(e):
     """A right click (not a drag, which turns the view) on an assembly opens its actions."""
     st = state()
@@ -485,20 +596,19 @@ def _right_up(e):
     if r is None or _busy() or not st["menu"] or r[0] != str(e.View.ActiveViewportID) \
             or abs(r[1][0] - xy[0]) + abs(r[1][1] - xy[1]) > MOVE_PX or time.time() - r[2] > 0.6:
         return
-    from .. import props
+    from .. import props, selection
     doc = e.View.Document
-    hov = hover_pick(e.View, xy)
+    hov = driver_at(e.View, xy)
     if hov is None:
         return                      # empty space: Rhino's own right click
     e.Cancel = True
-    did = hov.driver.Id
+    did = hov.Id
     picked = any(d.Id == did for d in props.selected(doc))
 
     def show():
         from ..eto import menu
         if not picked:
-            doc.Objects.UnselectAll()
-            doc.Objects.Select(did, True)
+            selection.select(doc, [did])
             doc.Views.Redraw()
         menu.popup(doc)
     _later(show)
@@ -506,10 +616,9 @@ def _right_up(e):
 
 def keep(doc, driver_id):
     """The click on a number may have reached Rhino too and dropped the selection: take it back."""
-    from .. import props
+    from .. import props, selection
     if not any(d.Id == driver_id for d in props.selected(doc)):
-        doc.Objects.UnselectAll()
-        doc.Objects.Select(driver_id, True)
+        selection.select(doc, [driver_id])
 
 
 def press(view, label, what):
@@ -568,11 +677,11 @@ def apply_drag(doc, driver_id, changes, label):
 
 def _stretch(doc, lib, d, changes, label):
     """A wall dragged longer or shorter at one end."""
-    from .. import runs, wallnet
+    from .. import runs, selection, wallnet
     if abs(changes["by"]) < 1.0 / 128:
         return None
     rs = wallnet.apply(doc, lib, runs.stretch(wallnet.net(doc, lib), d.Id, changes["end"], changes["by"]), label)
-    doc.Objects.Select(d.Id, True)
+    selection.select(doc, [d.Id], add=True)
     state()["dirty"] = True
     doc.Views.Redraw()
     return rs[0] if rs else None
@@ -581,7 +690,7 @@ def _stretch(doc, lib, d, changes, label):
 def apply(doc, driver_id, changes, label="Drag", snap=None):
     """Apply a drag's changes to one driver (one undo step) and keep it selected. Returns the
     BuildResult, or None when nothing changed."""
-    from .. import engine, library, meta, props, safe, timing, units
+    from .. import engine, library, meta, props, safe, selection, timing, units
     from ..openings import core
     lib = library.get()
     d = doc.Objects.FindId(driver_id)
@@ -611,7 +720,7 @@ def apply(doc, driver_id, changes, label="Drag", snap=None):
             r = engine.update_opening(doc, d, todo, lib=lib)
         else:
             r = engine.update_params(doc, d, todo, lib)
-    doc.Objects.Select(driver_id, True)
+    selection.select(doc, [driver_id], add=True)
     st = state()
     st["dirty"] = True
     doc.Views.Redraw()
@@ -743,6 +852,13 @@ def _draw(e):
             _polys(disp, drag.ghost, c["selected"], theme.num("canvas.preview.width"))
             x, y = dr["xy"]
             _tag(disp, [drag.text], x + 18, y + 14, vp)
+        return
+    p = st["press"]
+    if p is not None and p["drag"] is not None:
+        if p["view"].ActiveViewportID == vp.Id:
+            got = p["drag"]
+            _polys(disp, got.ghost, c["structure"] if got.blocked else c["selected"], theme.num("canvas.preview.width"))
+            _tag(disp, [got.text], p["at"][0] + 18, p["at"][1] + 14, vp)
         return
     if _busy():
         return
