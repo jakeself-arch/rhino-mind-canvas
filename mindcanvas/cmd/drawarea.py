@@ -15,10 +15,11 @@ KEY = "mindcanvas.drawarea."
 
 
 class Area(object):
-    """The outline under the mouse."""
+    """The outline under the mouse. shown(points, z) -> (polylines, text): what a click makes, or None for just the
+    outline."""
 
-    def __init__(self, doc, lib, whole):
-        self.doc, self.whole, self.s = doc, whole, units.inch_scale(doc)
+    def __init__(self, doc, lib, whole, shown=None):
+        self.doc, self.whole, self.s, self.shown = doc, whole, units.inch_scale(doc), shown
         self.plans = wallnet.plans(doc, lib)
         self.region = self.xy = None
         self.shapes = {}
@@ -56,9 +57,48 @@ class Area(object):
             e.Display.DrawPolyline(pts, ghost._c(ghost._ink()), int(theme.num("canvas.preview.width")))
             from .. import rooms
             sf = abs(rooms.area([(p.X / self.s, p.Y / self.s) for p in pts[:-1]])) / 144.0
-            ghost._tag(e.Display, e.Viewport, ["{:,.0f} sq ft".format(sf)], self.xy)
+            text = ["{:,.0f} sq ft".format(sf)]
+            if self.shown is not None:
+                text = draw(e.Display, self.shown, pts, top * self.s) + text
+            ghost._tag(e.Display, e.Viewport, text, self.xy)
         except Exception as ex:
             print("Mind Canvas room preview: {}".format(ex))
+
+
+def draw(disp, shown, pts, z):
+    """Draws what shown() gives for a closed outline; returns its text (a list of lines)."""
+    from ..viewport import ghost
+    polys, text = shown(pts, z)
+    for p in polys:
+        disp.DrawPolyline(p, ghost._c(ghost._ink()), int(theme.num("canvas.preview.width")))
+    return [text] if text else []
+
+
+class Corners(chain.Line):
+    """The corners being picked: the outline closes through the mouse and shows what it makes from the third point on."""
+
+    def __init__(self, doc, shown):
+        chain.Line.__init__(self, doc)
+        self.shown = shown
+
+    def on_draw(self, sender, e):
+        chain.Line.on_draw(self, sender, e)
+        try:
+            if len(self.points) < 2:
+                return
+            from ..viewport import ghost, shapes
+            z = self.points[0].Z
+            here = G.Point3d(e.CurrentPoint.X, e.CurrentPoint.Y, z)
+            mids = dict(self.mids)
+            if self.through is not None:
+                mids[len(self.points) - 1] = self.through
+            pts = shapes.pts(ghost.path(self.points + [here], mids, True))
+            if self.shown is not None:
+                draw(e.Display, self.shown, pts, None)
+            else:
+                e.Display.DrawPolyline(pts[-2:], ghost._c(ghost._ink()), 1)
+        except Exception as ex:
+            print("Mind Canvas preview: {}".format(ex))
 
 
 def taken(doc, kind, pts, z, tol):
@@ -71,8 +111,9 @@ def taken(doc, kind, pts, z, tol):
     return False
 
 
-def run(kind, label, params, curves_command, rooms=True):
-    """params(base, top): the settings of one on walls from base to top (inches), or on picked corners (None)."""
+def run(kind, label, params, curves_command, rooms=True, shown=None):
+    """params(base, top): the settings of one on walls from base to top (inches), or on picked corners (None).
+    shown(doc, lib, style name, outline points, z or None) -> (polylines, text): what it will look like."""
     doc = ui.doc()
     if selected_curves(doc, closed=True):
         return curves_command()
@@ -83,7 +124,8 @@ def run(kind, label, params, curves_command, rooms=True):
         return ui.Result.Cancel
     doc.Objects.UnselectAll()
     whole = not rooms or scriptcontext.sticky.get(KEY + kind) == 1
-    area, loop = Area(doc, lib, whole), chain.Loop(doc, lib, label)
+    look = None if shown is None else lambda pts, z: shown(doc, lib, name, pts, z)       # name: the style picked last
+    area, loop = Area(doc, lib, whole, look), chain.Loop(doc, lib, label)
     while True:
         launch.drawing_with(name)
         gp = launch.stoppable(RI.Custom.GetPoint())
@@ -127,7 +169,7 @@ def run(kind, label, params, curves_command, rooms=True):
             first = gp.Point()
         else:
             return loop.result()
-        band, closed, how = chain.points(doc, chain.Line(doc), label, first=first, need=3, ring=True)
+        band, closed, how = chain.points(doc, Corners(doc, look), label, first=first, need=3, ring=True)
         if len(band.points) >= 3 and how in (chain.DONE, chain.STOP):
             loop.add(band.curve(True), name, params(None, None))
         if how in (chain.STOP, "exit"):
