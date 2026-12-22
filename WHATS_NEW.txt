@@ -1,3 +1,8 @@
+Windows and doors on their own
+- Click a window or door and only that one is selected. Drag it along its wall.
+- An outline and the distances on both sides follow while you drag. It stops at walls and other openings. One undo puts it back.
+- Move, the gumball and Delete work on it too. Models you already have get this when you open them.
+
 Wall types by height
 - WZ puts several wall types in one wall by height, like a stone base under siding. Click the height or type it.
 - The line between them can step. Drag it, or a step in it, when the wall is selected.

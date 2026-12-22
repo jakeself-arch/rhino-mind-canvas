@@ -45,6 +45,12 @@
       "commit": "1adb0c8f18"
     },
     {
+      "title": "Windows and doors on their own",
+      "branch": "claude/direct-edit",
+      "pull": null,
+      "commit": "9d9a5411ef"
+    },
+    {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,
