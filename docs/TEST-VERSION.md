@@ -31,7 +31,8 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
     run `_TestMaxSpeed` again in the same view. The brick should look the same. Ctrl+Z once brings the old bricks back, Ctrl+Y the light ones.
     Move a window in that wall: the brick follows.
 13. **Sheets:** in the model from step 5, type `SH`, Enter. The empty plans and elevations fill in on the same sheets, and new sheets come for
-    the sections and the schedules. Move a window, go back to the plan sheet, which now says **Out of date**, and type `RS`: only some
+    the sections and the schedules. On the plan sheet, the section and exterior elevation tags are short solid black triangles with the number
+    and sheet beside them. Move a window, go back to the plan sheet, which now says **Out of date**, and type `RS`: only some
     drawings are drawn again. Type `PC` to see what it finds before printing.
 14. **Updates:** `GU` opens the window. It should show the version you run and say that it is the newest.
 15. **Your own work:** in the copy from step 12, change one wall.
