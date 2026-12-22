@@ -5,7 +5,7 @@ import scriptcontext
 import Rhino
 
 from .. import ask, launch, library, meta, theme, units, wallnet
-from . import chain, ui
+from . import chain, snapping, ui
 from .drawwall import selected_curves
 
 RI = ask
@@ -94,7 +94,9 @@ def run(kind, label, params, curves_command, rooms=True):
         i_area = ui.add_option_list(gp, "Area", AREAS, int(whole)) if rooms else -1
         i_corners = gp.AddOption("Corners", label="Pick corners")
         i_curves = gp.AddOption("SelectCurves", label="From curves")
+        snap = snapping.Snapper(doc, lib, when=lambda: area.region is None)        # a first corner snaps, a click in a room doesn't
         gp.MouseMove += area.on_mouse_move
+        snap.attach(gp, None)
         gp.DynamicDraw += area.on_draw
         res = gp.Get()
         first = None
@@ -124,7 +126,7 @@ def run(kind, label, params, curves_command, rooms=True):
                     continue
                 loop.add(G.PolylineCurve(pts), name, params(base, top))
                 continue
-            first = gp.Point()
+            first = snap.point(gp)
         else:
             return loop.result()
         band, closed, how = chain.points(doc, chain.Line(doc), label, first=first, need=3, ring=True)

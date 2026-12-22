@@ -198,7 +198,6 @@ assert lines(a) == [[[0.0, 24.0], [114.0, 48.0], [224.0, 24.0]]] and meta.params
 wallnet.apply(doc, lib, runs.stretch(wallnet.net(doc, lib), a, 0, -24), "shorter")
 assert lines(a) == [[[0.0, 24.0], [90.0, 48.0], [200.0, 24.0]]]
 fd.Attrs.DeleteUserString = lambda self, k: self.d.pop(k, None)
-fd.Attrs.RemoveFromAllGroups = lambda self: None
 _, c = wallnet.split(doc, lib, obj(a), 170)
 assert lines(a) == [[[0.0, 24.0], [90.0, 48.0]]] and lines(c) == [[[0.0, 48.0], [30.0, 24.0]]]
 # match copies the parts, not the places of the steps

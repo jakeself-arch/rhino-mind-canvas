@@ -128,6 +128,22 @@ code, out = tool("--push", "--add", "cab", "Cabinets", "--news", "Better boxes",
 assert code == 0 and "Cabinets\n- Better boxes\n- Doors\n\n" in show("WHATS_NEW.txt") and "- Boxes" not in show("WHATS_NEW.txt"), show("WHATS_NEW.txt")
 assert "- One click" in show("WHATS_NEW.txt") and "- Steps" in show("WHATS_NEW.txt")
 
+# a branch that goes on: only what is ready comes along, also in the next versions, until it is added again
+branch("deck", {"deck.txt": "ready\n"})
+ready = git("rev-parse", "HEAD")
+put("deck.txt", "half done\n")
+git("commit", "-q", "-a", "-m", "half done")
+git("push", "-q", "origin", "deck")
+code, out = tool("--add", "deck", "Decks", "--at", git("rev-parse", "origin/cab"))
+assert code and "is not a commit of deck" in out, out
+code, out = tool("--push", "--add", "deck", "Decks", "--at", ready[:8])
+assert code == 0 and show("deck.txt") == "ready", out
+assert [p["commit"] for p in json.loads(show("version.json"))["parts"] if p["branch"] == "deck"] == [ready[:10]]
+code, out = tool("--push")
+assert code == 0 and "already has everything" in out and show("deck.txt") == "ready", out
+code, out = tool("--push", "--add", "deck", "Decks")
+assert code == 0 and show("deck.txt") == "half done", out
+
 # a failing test keeps it here; a branch that is gone doesn't stop it
 git("switch", "-q", "trim")
 put("tests/offline/fails", "")
@@ -135,7 +151,7 @@ git("add", "-A")
 git("commit", "-q", "-m", "breaks")
 git("push", "-q", "origin", "trim")
 code, out = tool("--push")
-assert code and "Not pushed" in out and json.loads(show("version.json"))["version"] == "0.3.0-test.2", out
+assert code and "Not pushed" in out and json.loads(show("version.json"))["version"] == "0.3.0-test.4", out
 git("push", "-q", "origin", "--delete", "trim")
 git("fetch", "-q", "--prune", "origin")
 assert "is gone" in tool()[1]

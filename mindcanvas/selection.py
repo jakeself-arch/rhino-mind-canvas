@@ -5,6 +5,7 @@ only raise a flag; the first reader after them walks the selection once, and eve
 answer until something changes.
 
     drivers(doc)      the selected assemblies, in the order they were picked (props.selected)
+    select(doc, ids)  select assemblies the way a click does: everything that goes with them
     serial()          grows with every change: compare it to know whether to look again
     touch()           something changed in a way Rhino doesn't tell about
     model_serial()    grows when the model may have changed (a command ended, an assembly was rebuilt): the
@@ -129,3 +130,17 @@ def drivers(doc):
         if d is not None and not d.IsDeleted:
             out.append(d)
     return out
+
+
+def select(doc, ids, add=False):
+    """Select assemblies by id with everything a click on them takes. add: keep what is selected."""
+    from . import grouping, meta
+    if not add:
+        doc.Objects.UnselectAll()
+    for i in ids:
+        d = doc.Objects.FindId(i)
+        if d is None or d.IsDeleted:
+            continue
+        for m in grouping.members(doc, d) if meta.is_driver(d) else [i]:
+            doc.Objects.Select(m, True)
+    touch()

@@ -831,8 +831,7 @@ class Panel(object):
     def done(self, ids, results, what):
         """After an edit: keep the selection, show the new values, say what happened."""
         doc = _doc()
-        for i in ids:
-            doc.Objects.Select(i, True)
+        selection.select(doc, ids, add=True)
         doc.Views.Redraw()
         warns = [m for r in results or [] for m in r.warnings]
         secs = sum(r.seconds for r in results or [])

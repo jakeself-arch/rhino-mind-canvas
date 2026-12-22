@@ -122,6 +122,13 @@ Its parts belong to the **host** (`mc.driver` = host id) and carry `mc.x.opening
 `engine.build(opening)` re-reads the opening's line (`sync_from_geometry`) and builds the host;
 after every host build `engine` moves each opening line to where the host put it.
 
+- **Groups** (`grouping.py`): an opening's parts and its line are a Rhino group of their own (`MC opening <id>`), everything else of the
+  wall is the wall's group. So a click takes one thing, and Move, Delete and the gumball carry the opening's line. `engine._bake` picks the
+  group from the part's `opening` extra. `meta.parts_of(host)` still returns both, `grouping.own_parts(host)` leaves the openings out.
+- **Selecting** an assembly from code: `selection.select(doc, ids)`, never `doc.Objects.Select(driver)`: it takes what a click takes.
+- **Dragging** (`viewport/press.py`, `sliding.py`): `overlay` owns a click on an opening; `press.drag` returns a body with `move(ray, fine)` ->
+  `shapes.Drag`, `sliding.Track` (plain Python) says where it stops. A blocked drag has no changes.
+- An opening that can't be placed is in `BuildResult.skipped`, and in `lost` when it showed before: edits raise, live mode puts it back.
 - **Hosts** resolve openings while making their context: `ctx.openings = openings.resolve(ctx,
   driver_obj, place)` where `place(ctx, station, half_width) -> (plane, s)` is host specific
   (`kinds/wall.place_opening` keeps openings inside their run: right up to a free end, and at a
@@ -141,7 +148,8 @@ after every host build `engine` moves each opening line to where the host put it
   `Veneer.spans / _apply_openings / _mo_parts`) read the records directly.
 - Opening types are data (`library/openings/*.json`); add keys to `core.DEFAULTS` with a
   default so existing types keep working.
-- Live mode: moving / deleting an opening rebuilds its host; deleting a host deletes its
+- Live mode (`live.Follow`): one user command is followed in one undo record; an edit that can't be built is put back from the
+  Replace event's old object. Moving / deleting an opening rebuilds its host; deleting a host deletes its
   openings. Wrap engine-side edits of driver objects in `live.quiet()`.
 
 ## Curtain walls

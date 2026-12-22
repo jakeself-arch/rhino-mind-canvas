@@ -20,7 +20,7 @@ from ..cabinets import edit
 from ..cabinets import layout
 from ..kinds import cabinet as cabkind
 from ..viewport import cabinets as view
-from . import ui
+from . import snapping, ui
 
 RI = ask
 G = Rhino.Geometry
@@ -123,7 +123,7 @@ class Settings(object):
 
 def draw(doc, lib, s, walls):
     """Pick the corners of one run with its cabinets showing. Returns (points, side), "select", or None."""
-    points = []
+    points, snap = [], snapping.Snapper(doc, lib)
     while True:
         ghost = view.RunGhost(doc, s.style, s.params(), walls)
         ghost.points, ghost.flip = points, s.flip
@@ -137,9 +137,7 @@ def draw(doc, lib, s, walls):
         i_sel = gp.AddOption("Select", label="From lines") if n == 0 else -1
         if n:
             gp.SetBasePoint(points[-1], True)
-            gp.Constrain(G.Plane(points[0], G.Vector3d.ZAxis), False)
-        gp.MouseMove += ghost.on_mouse_move
-        gp.DynamicDraw += ghost.on_draw
+        snap.attach(gp, ghost, points)
         res = gp.Get()
         if res == RI.GetResult.Option:
             oi = gp.OptionIndex()
@@ -151,11 +149,9 @@ def draw(doc, lib, s, walls):
                 read(oi)
             continue
         if res == RI.GetResult.Point:
-            p = gp.Point()
-            if points:
-                p = G.Point3d(p.X, p.Y, points[0].Z)
-                if p.DistanceTo(points[-1]) <= doc.ModelAbsoluteTolerance * 10:
-                    continue
+            p = snap.point(gp)
+            if points and p.DistanceTo(points[-1]) <= doc.ModelAbsoluteTolerance * 10:
+                continue
             points.append(p)
             continue
         if res == RI.GetResult.Nothing and n >= 2:
