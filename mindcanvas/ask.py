@@ -88,7 +88,7 @@ class Option(object):
 
     kind    action | toggle | list | number | integer | length | text
     look    how a list shows: None (by its length), "rows" (every value in view), "style:wall" (styles with
-            their layers)"""
+            their layers), "tools" (pictures side by side, eto/toolgrid.py), "names" (two names beside each other)"""
 
     def __init__(self, name, kind, value=None, values=(), labels=None, number=None, label=None, tip=None, look=None, check=None):
         self.name, self.kind, self.value, self.values = name, kind, value, list(values)
@@ -572,6 +572,13 @@ def _show(card):
         import traceback
         print("Mind Canvas: the settings can't show in the panel: {}\n{}".format(ex, traceback.format_exc()))
         return False
+
+
+def during(title, prompt, note=None):
+    """What the panel shows while one of Rhino's own commands runs inside ours. Its steps are in the command line."""
+    card = Card(title, prompt, [], False, False)
+    card.note = note
+    _show(card)
 
 
 def tell(msg):

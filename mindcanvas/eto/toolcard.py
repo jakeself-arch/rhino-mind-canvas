@@ -97,6 +97,11 @@ class Item(object):
         pass
 
 
+def use(name, v):
+    ask.use(name, v)
+    to_rhino()
+
+
 class CheckItem(Item):
     def __init__(self, o):
         super(CheckItem, self).__init__(o)
@@ -226,6 +231,9 @@ def item(o, panel):
             return RowsItem(o)
         if o.look and o.look.startswith("style:"):
             return StyleItem(o, panel)
+        if o.look in ("tools", "names"):
+            from . import toolgrid
+            return (toolgrid.ToolsItem if o.look == "tools" else toolgrid.NamesItem)(o, lambda v: use(o.name, v))
         return SegmentsItem(o) if 1 < len(o.labels) <= 4 and sum(len(s) for s in o.labels) <= SEGMENT_CHARS else ChoiceItem(o)
     return BoxItem(o)
 

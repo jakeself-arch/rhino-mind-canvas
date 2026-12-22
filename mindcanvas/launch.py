@@ -78,8 +78,20 @@ def begin(name, ours=False):
     _tell()
 
 
+class inside(object):
+    """While one of Rhino's commands runs inside our tool: that one ending doesn't end the tool."""
+
+    def __enter__(self):
+        _state()["inside"] = True
+
+    def __exit__(self, *a):
+        _state()["inside"] = False
+
+
 def ended():
     st = _state()
+    if st.get("inside"):
+        return
     if st["tool"] is not None:
         st["tool"], st["ours"], st["detail"] = None, False, None
         _tell()
