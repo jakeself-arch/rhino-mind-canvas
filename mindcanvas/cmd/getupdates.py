@@ -1,9 +1,17 @@
-"""MCGetUpdates: the window that shows the version, gets a newer one and goes back."""
+"""MCGetUpdates: the window that shows the version, gets a newer one and goes back. When it can't open, the same in the
+command line."""
 
-from . import ui
+import traceback
+
+import Rhino
 
 
 def run():
-    from ..eto import updates
-    updates.open_window()
-    return ui.Result.Success
+    try:
+        from ..eto import updates
+        updates.open_window()
+    except Exception as ex:
+        print(traceback.format_exc())
+        from .. import updates_typed
+        updates_typed.run(str(ex))
+    return Rhino.Commands.Result.Success

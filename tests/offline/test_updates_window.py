@@ -69,12 +69,21 @@ class Module(types.ModuleType):
         return getattr(self, n)
 
 
+class EnumType(Thing):
+    """As Rhino's Python has it: the member called None is not there by name."""
+
+    def __getattr__(self, n):
+        if n == "None":
+            raise AttributeError("type object 'BorderType' has no attribute 'None'")
+        return super(EnumType, self).__getattr__(n)
+
+
 eto, forms, drawing = Module("Eto"), Module("Eto.Forms"), Module("Eto.Drawing")
 forms.Form, forms.UITimer = Form, Timer
 for n in ("WindowStyle", "BorderType", "WrapMode", "VerticalAlignment", "TextAlignment"):
-    setattr(forms, n, Thing())
+    setattr(forms, n, EnumType())
 for n in ("Color", "SystemFont", "FontStyle"):
-    setattr(drawing, n, Thing())
+    setattr(drawing, n, EnumType())
 eto.Forms, eto.Drawing = forms, drawing
 sys.modules.update({"Eto": eto, "Eto.Forms": forms, "Eto.Drawing": drawing})
 
@@ -163,5 +172,77 @@ win = updates.Window(u.Session(Hub()))
 win.set_auto(False)
 assert u.options()["auto"] is False and win.auto.value is False
 u.due, u.look = due, look
+
+# a window that can't open: nothing half open stays, and MCGetUpdates goes on in the command line
+import Rhino                                    # noqa: E402
+from mindcanvas import updates_typed            # noqa: E402
+from mindcanvas.cmd import getupdates           # noqa: E402
+said, answer, asked = [], [None], []
+
+
+class GetOption(object):
+    def __init__(self): self.names = []
+    def SetCommandPrompt(self, s): pass
+    def AcceptNothing(self, on): pass
+    def OptionIndex(self): return self.names.index(answer[0]) + 1 if answer[0] in self.names else 0
+
+    def AddOption(self, s):
+        self.names.append(s)
+        return len(self.names)
+
+    def Get(self):
+        asked.append(list(self.names))
+        return "option" if answer[0] in self.names else "nothing"
+
+
+Rhino.RhinoApp = types.SimpleNamespace(WriteLine=said.append)
+Rhino.Input = types.SimpleNamespace(Custom=types.SimpleNamespace(GetOption=GetOption), GetResult=types.SimpleNamespace(Option="option"))
+updates_typed.RI = Rhino.Input
+real, show = updates.Window, updates.Window.show
+
+
+def broken(self):
+    raise AttributeError("type object 'BorderType' has no attribute 'None'")
+
+
+updates.Window.show = broken
+updates._open["window"] = None
+calls = []
+fallback, updates_typed.run = updates_typed.run, calls.append
+getupdates.run()
+assert calls == ["type object 'BorderType' has no attribute 'None'"] and updates.current() is None
+updates.Window.show, updates_typed.run = show, fallback
+getupdates.run()
+assert updates.current() is not None and len(calls) == 1
+updates.current().form.Close()
+
+
+class Typed(Hub):
+    def archive(self, s, to, tell=None):
+        tell("Downloading, 0.5 MB so far")
+        tell("Downloading, 1.0 MB so far")
+        raise u.Offline("The connection to GitHub broke off. Try again.")
+
+
+def typed(hub, pick):
+    del said[:], asked[:]
+    answer[0] = pick
+    return updates_typed.run("no window", u.Session(hub, updates_typed.Now))
+
+
+u._save_state({"current": {"root": ROOT, "sha": "a" * 40, "channel": "test", "label": "0.2.0", "version": "0.2.0"}, "previous": None})
+assert typed(Typed(), None) is None and asked == [["Install"]] and "could not open (no window)" in said[0]
+assert any("Version 0.3.0 is ready" in x for x in said) and "    - New" in said, said
+assert typed(Typed(), "Install") == "Install" and "broke off" in said[-1] and "still have" in said[-1]
+assert len([x for x in said if "Downloading" in x]) == 1
+sha["sha"] = "a" * 40
+assert typed(Typed(), "Install") is None and not asked and "newest" in said[-1], said
+
+
+class Off(Hub):
+    def branches(self): raise u.Offline("GitHub can't be reached.")
+
+
+assert typed(Off(), None) is None and "can't be reached" in said[-1]
 shutil.rmtree(HOME, ignore_errors=True)
 print("test_updates_window: OK")

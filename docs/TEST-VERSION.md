@@ -1,9 +1,11 @@
 # Trying the test version
 
-One version with the new toolbar and panel, cabinets, siding and trim, lighter brick, the house starter, drawing sets, and one-click updates. None of it has run in Rhino yet.
+One version with the new toolbar and panel, cabinets, siding and trim, lighter brick, the house starter, drawing sets, and one-click updates.
+Its first run in Rhino on Dec 21 found faults, and they are fixed from 0.2.0-test.10 on. Steps that need a hand on the mouse are still untried.
 If a step goes wrong, copy what Rhino's command line says, paste it into the chat and go on with the next step.
 
 ## Install
+If you have 0.2.0-test.1 to 9, do these steps too: `GU` can't open there. From 0.2.0-test.10 on, `GU` does it with a click.
 1. Open [install_rhino_mind.py](https://github.com/jakeself-arch/rhino-mind-canvas/blob/test-version/tools/install_rhino_mind.py) and press the download
    button at the top right of the file. Your project folder stays as it is.
 2. Open Rhino 8. Run `_RunPythonScript` and pick the file in Downloads. It ends with "is installed".
@@ -38,7 +40,8 @@ If a step goes wrong, copy what Rhino's command line says, paste it into the cha
 15. **Your own work:** in the copy from step 12, change one wall.
 
 ## Going back
-`GU`, **Go back**, restart Rhino. That returns to your project folder as it was.
+`GU`, **Go back**, restart Rhino. That returns to the version you had before. After the first install that is your project folder, as it was.
+There `GU` offers to switch to the newer version again.
 
 ## The longer lists
 [Toolbar and panel](TESTING-UI.md) from step 6, [cabinets](CABINETS.md#first-test-in-rhino) from step 4,

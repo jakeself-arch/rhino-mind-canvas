@@ -17,7 +17,7 @@ newer one, says what changed and goes back when you don't like it.
 2. Open Rhino 8, run `_RunPythonScript` and pick that file in Downloads.
 3. Type `MCSetup`. The first line says which version is running.
 
-Running that file again repairs an installation.
+Running that file again repairs an installation. It is also the way out of 0.2.0-test.1 to 9, whose update window can't open in Rhino.
 
 ## Working from the project folder
 `tools/install.py` in the project folder points the commands at that folder, for trying changes that aren't on GitHub yet. It says
@@ -28,6 +28,7 @@ which branch Rhino runs from then on. **Install** in `MCGetUpdates` points them 
 | --- | --- |
 | `mindcanvas/updater.py` | Looks on GitHub, downloads, checks, switches, goes back. Plain Python without the rest of the package |
 | `mindcanvas/eto/updates.py` | The window and the look once a day |
+| `mindcanvas/updates_typed.py` | The same in the command line. `MCGetUpdates` uses it when the window can't open |
 | `tools/mindcanvas_launcher.py` | Copied to the plugin's own folder. Every `MC...` name runs through it: it starts the command from the version that is on |
 | `tools/install_rhino_mind.py` | The one file for the first install |
 
@@ -37,6 +38,7 @@ which branch Rhino runs from then on. **Install** in `MCGetUpdates` points them 
   library file has to be readable. When anything fails, the version in use hasn't been changed.
 - The first start of a version is a trial. When its main parts can't load, the launcher switches back to the one before and says why. A
   single command that can't load is only reported.
+- Go back never leads to an installed version that `MCGetUpdates` can't leave again.
 - Newer means another commit than the one installed, so an update shows up even when nobody raised the number.
 - It downloads from GitHub without an account because the project is public. If it is made private, it uses the git on the computer
   and the GitHub sign-in git already has. It never asks for a password or stores one.
