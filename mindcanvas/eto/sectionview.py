@@ -16,13 +16,13 @@ import math
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
-from .. import asmfields, units
+from .. import asmfields, theme, units
 
 WHITE = (255, 255, 255)
 INK = (25, 25, 25)
 GRAY = (120, 120, 120)
-SEL = (0, 120, 215)
-REF = (200, 40, 40)
+SEL = theme.rgb("color.state.selected")
+REF = theme.rgb("color.state.focus")
 FRAMING = ("framing", "joists", "rafters")
 
 

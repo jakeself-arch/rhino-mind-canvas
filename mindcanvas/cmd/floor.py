@@ -12,8 +12,8 @@ import Rhino
 
 from .. import engine, library, meta, units
 from ..kinds import floor as floorkind
-from . import ui
-from .wall import LOD_OPTIONS, _draw_polyline
+from . import chain, ui
+from .wall import LOD_OPTIONS
 
 RI = Rhino.Input
 SPAN_OPTIONS = ["Short", "Long", "Edge"]
@@ -109,7 +109,7 @@ def run():
             elif oi == i_lod:
                 lod_i = go.Option().CurrentListOptionIndex
             elif oi == i_draw:
-                curves = [c for c in _draw_polyline(doc) if c.Geometry.IsClosed]
+                curves = [c for c in [chain.draw_curve(doc, "floor", closed=True)] if c is not None]
                 break
             continue
         if res == RI.GetResult.Object:

@@ -481,6 +481,8 @@ class AssemblyModel(object):
         name = (name or "").strip()
         if not name:
             raise EditError("Give the assembly a name.")
+        if self.lib.is_model_entry(name):
+            return self._save_in_model(name)
         if name in self.lib.data["assemblies"] and not self.lib.is_user_entry("assemblies", name):
             raise EditError("'{}' is a library assembly; choose another name.".format(name))
         bad = [p for p in self.problems() if "not in the library" not in p]
@@ -493,6 +495,19 @@ class AssemblyModel(object):
         self.source = name
         self.dirty = False
         return path
+
+    def _save_in_model(self, name):
+        """A style this model has its own version of is saved there (styles.py), not in the library."""
+        import Rhino
+        from . import styles
+        new = copy.deepcopy(self.data)
+
+        def change(m):
+            m.data = new
+            m.dirty = True
+        styles.edit(Rhino.RhinoDoc.ActiveDoc, self.lib, name, change)
+        self.source, self.dirty = name, False
+        return "this model"
 
     def apply(self, doc, drivers):
         """Give drivers of this kind the (saved) assembly (a per-wall stack is dropped); returns

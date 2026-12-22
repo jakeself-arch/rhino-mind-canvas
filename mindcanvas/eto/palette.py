@@ -18,7 +18,7 @@ import Eto.Forms as forms
 import Rhino
 import scriptcontext
 
-from .. import library, meta, props
+from .. import library, meta, props, theme
 from . import sectionview as sv
 from . import tiles
 from . import widgets as w
@@ -29,8 +29,8 @@ TABS = [("wall", "Walls"), ("curtain_wall", "Curtain walls"), ("floor", "Floors"
         ("stair", "Stairs"), ("opening", "Windows & doors")]
 TILE_W, TILE_H = 168, 92
 COLS = 3
-NEXT = (0, 120, 215)
-SEL = (255, 120, 0)
+NEXT = theme.rgb("color.state.focus")
+SEL = theme.rgb("color.state.selected")
 HOVER = (150, 150, 150)
 
 

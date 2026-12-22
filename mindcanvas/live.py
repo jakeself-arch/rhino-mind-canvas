@@ -156,6 +156,14 @@ def enable():
                             seen.add((sn, j.driver_id))
                         for w in r.warnings:
                             print("Mind Canvas: " + w)
+                        if obj.Attributes.GetUserString("mc.locks"):    # walls locked to this one follow
+                            wallnet = __import__("mindcanvas.wallnet", fromlist=["x"])
+                            moved = [o for s2, o in items if s2 == sn]
+                            held, notes = wallnet.hold(doc, None, moved)
+                            for r in held:
+                                seen.add((sn, r.driver_id))
+                            for w in notes:
+                                Rhino.RhinoApp.WriteLine("Mind Canvas: " + w)
                 except Exception as ex:
                     print("Mind Canvas live update failed: {}".format(ex))
                 finally:

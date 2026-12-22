@@ -22,7 +22,7 @@ import Eto.Forms as forms
 import Rhino
 import System
 
-from .. import units
+from .. import theme, units
 from ..curtainwall import gridedit as ge
 from ..curtainwall import gridio
 from . import cwgridview
@@ -36,8 +36,8 @@ SNAPS = [("1/16\"", 0.0625), ("1/8\"", 0.125), ("1/4\"", 0.25), ("1/2\"", 0.5), 
 AUTO_DELAY_MS = 350
 PREVIEW_EVERY_S = 0.12
 _OPEN = []
-ORANGE = System.Drawing.Color.FromArgb(240, 128, 0)
-BLUE = System.Drawing.Color.FromArgb(0, 122, 230)
+GRID = System.Drawing.Color.FromArgb(*theme.rgb("color.state.focus"))
+PICKED = System.Drawing.Color.FromArgb(*theme.rgb("color.state.selected"))
 
 
 class CurtainGridEditor(object):
@@ -408,7 +408,7 @@ class CurtainGridEditor(object):
                 if e.RhinoDoc.RuntimeSerialNumber != self.doc.RuntimeSerialNumber:
                     return
                 for a, b, sel in preview_lines(self.session, self.ctl):
-                    e.Display.DrawLine(a, b, BLUE if sel else ORANGE, 4 if sel else 2)
+                    e.Display.DrawLine(a, b, PICKED if sel else GRID, 4 if sel else 2)
             except Exception:
                 pass
         self._handler = draw

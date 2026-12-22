@@ -125,9 +125,16 @@ docs/                  findings, user guide
 | 13 | Profile editor: named fields for parametric profiles (stud, track, mullion) with a live drawing; custom profiles on a "profile board" in Rhino, re-captured automatically when edited | |
 | CW | Visual curtain-grid editor (user request 2026-10-18, ArchiCAD-style): the elevation in a window, drag / add / delete grid lines and transoms (transoms in some bays only), paint panels, doors (single + pair) in bays with a draggable head, 3D preview, auto apply | Done (`MCCurtainGrid`; `curtainwall/gridedit.py`, `gridio.py`, `eto/cwgrid*.py`; branch `cw-grid-editor`, built on `phase10-wall-masses`) |
 | UI | Viewport editing + picking by sight (user request 2026-10-20, from a brainstorm): drag handles on the selected assemblies, hover labels, ghost previews in MCOpening / MCWall Draw; the assembly palette (drawn tiles, built on Phase 12); layer = assembly; dress massing solids (one solid = one story, floors where they stack, no roofs) | Done (`MCHandles`, `MCPalette`, `MCPaintAssembly`, `MCAssemblyLayers`, `MCDress`; `mindcanvas/viewport/`, `eto/palette.py`, `eto/tiles.py`, `laylink.py`, `dress.py`; branch `claude/ui-smoothness-visual-design-4af79f`, includes Phase 12) |
+| UI 2 | Modern UI after Rayon (user request 2026-12-21, approved mockup and design guide): bottom toolbar with keys, Properties panel, wall styles, temporary dimensions with locks, Ctrl+K search, right-click actions, tools that stay on | Written, **not run in Rhino yet** (branch `claude/rayon-ui`; `docs/UI.md`, test steps in `docs/TESTING-UI.md`) |
 
 ## Resume here
 _Updated at every milestone. A new session should read this section, `docs/DEVELOPING.md`, then continue._
+
+**2026-12-21: the new UI** on branch `claude/rayon-ui` (from main 1661122), written in the cloud without Rhino. Offline tests pass;
+next is the user's pass through `docs/TESTING-UI.md` on their laptop. Speed comes first: the timing log (`MCTiming`) from a real
+model decides what moves to C#. Nothing is ported yet. Rule from the user: this is not a copy of Revit (direct, light, few dialogs,
+no type hierarchy). Cabinets (`claude/cabinet-suite`, PR 16) and trim / siding (`claude/trim-siding`) are separate branches that
+plug in as `docs/UI.md` describes.
 
 **2026-10-20: viewport editing + picking by sight** on branch `claude/ui-smoothness-visual-design-4af79f`
 (from main 797b2ed, with Phase 12 / PR jakeself-arch/rhino-mind-canvas#8 merged in because the
