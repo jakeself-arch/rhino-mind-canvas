@@ -42,7 +42,7 @@ says = {}
 for n, s in f.WORDS.items():
     assert ";" in s and re.match(r"^[a-z0-9 ;-]+$", s), n
     for p in s.split(";")[1:]:
-        k = frozenset(f.stem(t) for t in f.tokens(p) if t not in f.SKIP)
+        k = f.phrase(p)
         assert k, (n, p)
         assert says.setdefault(k, n) == n, "{!r} is said for both {} and {}".format(p.strip(), says[k], n)
 
