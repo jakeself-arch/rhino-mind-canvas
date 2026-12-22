@@ -17,7 +17,6 @@ G = Rhino.Geometry
 D = Rhino.DocObjects
 TITLED = "mc.dwg.titled"
 TOP = Rhino.Display.DefinedViewportProjection.Top
-INCHES = Rhino.UnitSystem.Inches
 
 
 # -- pages ------------------------------------------------------------------------------------------------------------
@@ -141,7 +140,9 @@ def _camera(doc, o, d):
 
 
 def _scale(doc, o, d):
-    o.DetailGeometry.SetScale(d.scale, INCHES, 1.0, INCHES)
+    """In the units of the model and the page: while redraw is off Rhino takes the two lengths as they are, and a scale
+    given in inches comes out 12 times off in a model in feet."""
+    o.DetailGeometry.SetScale(d.scale * units.inch_scale(doc), doc.ModelUnitSystem, store.page_inch(doc), doc.PageUnitSystem)
     o.CommitChanges()
 
 

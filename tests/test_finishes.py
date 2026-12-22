@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mindcanvas import engine, library, meta, units
+from mindcanvas import docutil, engine, library, meta, units
 from mindcanvas.finishes import build, edit, styles
 from mindcanvas.openings import core
 
@@ -97,7 +97,7 @@ def run(doc, log=None):
     global LOG
     LOG = log or LOG
     del problems[:]
-    if doc.Objects.Count:
+    if docutil.object_count(doc):
         Rhino.RhinoApp.WriteLine("This test needs a new, empty file. Nothing was changed.")
         return False
     if os.path.exists(LOG):

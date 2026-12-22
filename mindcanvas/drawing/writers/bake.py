@@ -92,11 +92,11 @@ def bake(doc, dwg, origin=None, key=None, max_dots=40000):
         if close and q[0].DistanceTo(q[-1]) > 1e-9:
             q.append(q[0])
         c = G.LineCurve(q[0], q[-1]) if len(q) == 2 else G.PolylineCurve(q)
-        doc.Objects.AddCurve(c, a)
+        docutil.in_model(doc, doc.Objects.AddCurve(c, a))
         count[0] += 1
 
     def dot(x, y, a):
-        doc.Objects.AddCurve(G.LineCurve(P(x, y), P(x + 0.02, y)), a)
+        docutil.in_model(doc, doc.Objects.AddCurve(G.LineCurve(P(x, y), P(x + 0.02, y)), a))
         count[0] += 1
 
     for pts, cls, dn in dwg.lines:
@@ -114,7 +114,7 @@ def bake(doc, dwg, origin=None, key=None, max_dots=40000):
                 v = int(255 * (1.0 - float(r.spec.get("grey", 0.5))))
                 a.ObjectColor = a.PlotColor = System.Drawing.Color.FromArgb(v, v, v)
             for h in G.Hatch.Create(crvs, solid, 0.0, 1.0, tol) or []:
-                doc.Objects.AddHatch(h, a)
+                docutil.in_model(doc, doc.Objects.AddHatch(h, a))
                 count[0] += 1
         for pl in r.hatch:
             curve(pl, attrs("cut_hatch", st.width("cut_hatch")))

@@ -87,7 +87,7 @@ Check them for the house and the place. The truss maker sizes the trusses, so th
 - Run `HS` as often as you like. It adds what is missing and leaves alone whatever you made, changed or deleted. Restore
   brings back starter items you deleted.
 - In a file that already has geometry, the units and the way dimensions scale stay as they are.
-- One Ctrl+Z takes a run back, sheets included. Rhino can't redo layouts: after Ctrl+Y undo again and run `HS` for new ones.
+- One Ctrl+Z takes a run back, sheets included. Rhino can't redo layouts: after Ctrl+Y type `RS` and the sheets return.
 
 ## Plans and sections
 

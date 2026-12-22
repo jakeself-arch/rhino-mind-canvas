@@ -25,7 +25,7 @@ masses = the unbuilt Phase 11); put an MCRoof on top.
 
 import Rhino
 
-from . import engine, geo, library, meta, units, wallmasses
+from . import docutil, engine, geo, library, meta, units, wallmasses
 
 G = Rhino.Geometry
 DRESS = "dress"
@@ -207,7 +207,7 @@ def sync(doc, lib=None):
                 prm["lod"] = lod
             f = existing.pop(key, None)
             if f is None:
-                obj = doc.Objects.FindId(doc.Objects.AddCurve(crv))
+                obj = doc.Objects.FindId(docutil.in_model(doc, doc.Objects.AddCurve(crv)))
                 _tag(doc, obj, key)
                 out.results.append(engine.create(doc, doc.Objects.FindId(obj.Id), up.floor, prm, lib))
                 out.created += 1

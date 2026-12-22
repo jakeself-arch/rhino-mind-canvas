@@ -17,7 +17,7 @@ import time
 
 import Rhino
 
-from mindcanvas import engine, house, library, live, meta
+from mindcanvas import docutil, engine, house, library, live, meta
 from mindcanvas.house import apply, sheets, spec, views
 
 G = Rhino.Geometry
@@ -107,9 +107,24 @@ def full_sheets(doc, cfg):
     check(len(set(numbers)) == len(numbers), "no sheet is there twice ({})".format(", ".join(numbers)))
 
 
+def undone(doc, before):
+    """What Undo does: Rhino takes the document text back first, then calls the starter's own undo."""
+    import types
+    before["after"] = dict((k, doc.Strings.GetValue(apply.SECTION, k)) for k in apply.TEXTS)
+    apply._record(doc, before)
+    import scriptcontext
+    held = scriptcontext.sticky[apply.UNDO_KEY]
+    tag = next(k for k, v in held.items() if v is before and k == str(len(held)))
+    for k in apply.TEXTS:
+        apply._put_text(doc, k, before["texts"][k])
+    apply._on_undo(None, types.SimpleNamespace(Document=doc, Tag=tag))
+    left = [v.Name for v in doc.NamedViews] + [c.Name for c in doc.NamedConstructionPlanes]
+    check(not left, "Undo takes the views and construction planes along {}".format(left or ""))
+
+
 def run(doc, lib=None):
     del FAILS[:]
-    assert not doc.Path and not doc.Objects.Count, "test_house needs an empty, unsaved model"
+    assert not doc.Path and not docutil.object_count(doc), "test_house needs an empty, unsaved model"
     for b in list(doc.InstanceDefinitions):         # left by a test before this one (MCTest)
         if not b.IsDeleted:
             doc.InstanceDefinitions.Delete(b.Index, True, True)
@@ -117,7 +132,8 @@ def run(doc, lib=None):
     engine.setup_document(doc)
 
     t = time.time()
-    rep = apply.run(doc, lib, cfg)
+    before = apply.snapshot(doc)
+    rep = apply.run(doc, lib, cfg, before=before)
     say("set up in {:.2f} s".format(time.time() - t))
     for p in rep.problems:
         check(False, p)
@@ -188,5 +204,6 @@ def run(doc, lib=None):
           "a higher ceiling on Level 1 lifts Level 2 and its plan")
     if has_sheets:
         full_sheets(doc, cfg)
+    undone(doc, before)
     say("{} checks failed".format(len(FAILS)))
     return not FAILS

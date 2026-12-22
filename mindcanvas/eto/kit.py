@@ -17,7 +17,7 @@ Every callback runs inside `run`, so an error becomes a sentence in the panel in
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
-from .. import theme
+from .. import enums, theme
 
 _fonts, _colors = {}, {}
 FIELD = 118              # width of a text box in the panel
@@ -48,7 +48,7 @@ def font(style):
                         if str(face.Name).lower().replace(" ", "") == f.face.lower().replace(" ", ""):
                             made = drawing.Font(face, f.pt)
                             break
-                made = made or drawing.Font(family, f.pt, drawing.FontStyle.Bold if f.strong else getattr(drawing.FontStyle, "None"))
+                made = made or drawing.Font(family, f.pt, drawing.FontStyle.Bold if f.strong else enums.none(drawing.FontStyle))
                 break
             except Exception:
                 continue

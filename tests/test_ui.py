@@ -17,7 +17,7 @@ import traceback
 
 import Rhino
 
-from mindcanvas import engine, library, live, meta, remove, safe, selection, styles, timing, units, wallnet
+from mindcanvas import docutil, engine, library, live, meta, remove, safe, selection, styles, timing, units, wallnet
 
 G = Rhino.Geometry
 WOOD, PART = "Ext - 2x6 Wood, Fiber Cement", "Int - 2x4 Wood Partition"
@@ -39,7 +39,8 @@ def undone(doc, label, test):
     if Rhino.Commands.Command.InCommand():
         say("skip " + label + " (run this test outside a command to check it)")
         return False
-    check(doc.Undo() and test(), label)
+    Rhino.RhinoApp.RunScript("_Undo", False)        # what Ctrl+Z runs; doc.Undo() leaves a record open behind it
+    check(test(), label)
     return True
 
 
@@ -159,7 +160,7 @@ def windows(doc, lib):
 
 def run(doc):
     del FAILS[:]
-    if doc.Path or doc.Objects.Count:
+    if doc.Path or docutil.object_count(doc):
         say("This test clears the model. Open a new, empty one first (nothing was touched).")
         return False
     t0 = time.time()

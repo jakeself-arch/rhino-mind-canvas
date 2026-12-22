@@ -134,7 +134,7 @@ def report(doc, rep):
     for name in rep.spec.missing:
         ui.say("The style {} isn't in the library, so it was not set.".format(name))
     if not rep.fresh and apply.scaling_off(doc):
-        ui.say("Dimensions in this file don't follow the drawing scale. Turn on model space and layout space scaling in "
+        ui.say("Dimensions in this file don't follow the drawing scale. Turn on model space scaling in "
                "Document Properties > Annotation Styles to use the new dimension styles.")
     for p in rep.problems:
         ui.say("  " + p)

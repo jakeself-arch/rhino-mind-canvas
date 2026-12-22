@@ -12,7 +12,7 @@ named construction planes and named views are put back by _on_undo.
 import System
 import Rhino
 
-from .. import docutil, engine, units
+from .. import docutil, engine, enums, units
 from . import LEDGER, LEVELS, SECTION, ledger, spec, views
 
 D = Rhino.DocObjects
@@ -83,14 +83,18 @@ def _on_undo(sender, e):
     try:
         import scriptcontext
         doc, old = e.Document, scriptcontext.sticky[UNDO_KEY][str(e.Tag)]
-        _record(doc, snapshot(doc))
-        put_back(doc, old)
+        now = snapshot(doc)
+        # Rhino has undone the document text already: what it said comes from the state itself
+        now["texts"], now["after"] = old.get("after") or now["texts"], old["texts"]
+        _record(doc, now)
+        put_back(doc, old, now["texts"][LEDGER])
     except Exception as ex:
         print("Mind Canvas house starter (undo): {}".format(ex))
 
 
-def put_back(doc, old):
-    now = get_ledger(doc)
+def put_back(doc, old, made=None):
+    """made: the ledger as it was until now."""
+    now = ledger.Ledger(made) if made else get_ledger(doc)
     before = ledger.Ledger(old["texts"][LEDGER])
     drop = [n for n in views.in_ledger(now) if "view:" + n not in before.made and now.ours("view:" + n, views.read(doc, n))]
     if doc.ModelUnitSystem != old["units"]:
@@ -239,7 +243,7 @@ def write_dimension(doc, want):
     d.ExtensionLineOffset = want["offset"] * s
     d.DimensionLengthDisplay = T.LengthDisplay.FeetAndInches
     d.LengthResolution = want["resolution"]
-    d.ZeroSuppress = getattr(T.ZeroSuppression, "None")
+    d.ZeroSuppress = enums.none(T.ZeroSuppression)
     d.DimTextLocation = T.TextLocation.AboveDimLine
     d.ClearAllFieldOverrides()              # else the style is written to the file as an override and lost there
     if have is None:
@@ -276,7 +280,8 @@ def run(doc, lib, cfg, choices=None, restore=False, before=None):
     led, rep = get_ledger(doc), Report()
     choices = dict(led.choices if choices is None else choices)
     s = spec.make(cfg, lib, choices)            # raises before anything is touched
-    _record(doc, before or snapshot(doc))
+    before = before or snapshot(doc)
+    _record(doc, before)
     fresh = led.new and is_empty(doc)
     if fresh:
         _new_file(doc, s, rep)
@@ -303,6 +308,7 @@ def run(doc, lib, cfg, choices=None, restore=False, before=None):
         if d is not None:
             doc.DimStyles.SetCurrent(d.Index, True)
     _put_text(doc, LEDGER, led.text())
+    before["after"] = dict((k, doc.Strings.GetValue(SECTION, k)) for k in TEXTS)
     rep.spec, rep.fresh = s, fresh
     return rep
 
@@ -320,7 +326,7 @@ def _current_styles(doc, led, s):
 
 def scaling_off(doc):
     """True when this file's dimensions would come out tiny: the styles are at paper size."""
-    return not (doc.ModelSpaceAnnotationScalingEnabled and doc.LayoutSpaceAnnotationScalingEnabled)
+    return not doc.ModelSpaceAnnotationScalingEnabled       # the layout's may be off: a set of drawings needs it off
 
 
 # -- the Rhino template -----------------------------------------------------------------------------------------------------

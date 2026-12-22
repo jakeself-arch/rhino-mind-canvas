@@ -4,6 +4,7 @@ and the style tiles of the palette and the style window."""
 import Eto.Drawing as drawing
 import Eto.Forms as forms
 
+from .. import enums
 from ..cabinets import elevation, look
 
 
@@ -17,7 +18,7 @@ def _font(token, bold):
     if f is not None:
         for family in f[0]:
             try:
-                return drawing.Font(family, float(f[1]), drawing.FontStyle.Bold if f[2] else getattr(drawing.FontStyle, "None"))
+                return drawing.Font(family, float(f[1]), drawing.FontStyle.Bold if f[2] else enums.none(drawing.FontStyle))
             except Exception:
                 continue
     return drawing.Font(drawing.SystemFont.Bold if bold else drawing.SystemFont.Default, 8)

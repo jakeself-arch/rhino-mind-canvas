@@ -187,7 +187,7 @@ def create(doc, host_obj, type_name, params=None, point=None, lib=None):
     prm.setdefault("station", 0.0)
     z = host_obj.Geometry.PointAtStart.Z
     p0 = G.Point3d(0, 0, z)
-    oid = doc.Objects.AddCurve(G.LineCurve(p0, G.Point3d(units.to_model(doc, prm["width"]), 0, z)))
+    oid = docutil.in_model(doc, doc.Objects.AddCurve(G.LineCurve(p0, G.Point3d(units.to_model(doc, prm["width"]), 0, z))))
     obj = doc.Objects.FindId(oid)
     write(doc, obj, type_name, prm, host_obj.Id)
     return doc.Objects.FindId(oid)

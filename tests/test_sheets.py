@@ -15,14 +15,16 @@ import sys
 import tempfile
 import time
 
+import clr
 import Rhino
+import System
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mindcanvas import engine, library, units
+from mindcanvas import docutil, engine, library, units
 from mindcanvas.openings import core
 from mindcanvas.sheets import board, check, edit, refresh, setup, snapshot, store, watch
 
@@ -50,14 +52,16 @@ def house(doc, lib):
     def wall(style, pts, z, h):
         crv = G.PolylineCurve([G.Point3d(x * f, y * f, z * f) for x, y in pts])
         return engine.create(doc, doc.Objects.FindId(doc.Objects.AddCurve(crv)), style, {"height": h * 12.0, "lod": "schematic"}, lib).driver_id
-    ring = ((0, 0), (0, 24), (36, 24), (36, 0), (0, 0))
+    ring = ((0, 0), (0, 24), (36, 24), (36, 0), (0, 0))         # west, north, east, south: a wall each, as MCDrawWall makes them
     out = []
-    for z, h, holes in ((0, 9.0, ((WINDOW, 6), (WINDOW, 34), (WINDOW, 50), (WINDOW, 72), (DOOR, 100))), (10.0, 8.0, ((WINDOW, 12), (WINDOW, 40), (WINDOW, 90)))):
-        w = wall(WALL, ring, z, h)
-        for t, at in holes:
-            core.create(doc, doc.Objects.FindId(w), t, {"station": at * 12.0}, None, lib)
-        engine.build(doc, w, lib)
-        out.append(w)
+    for z, h, holes in ((0, 9.0, (((WINDOW, 6),), ((WINDOW, 10), (WINDOW, 26)), ((WINDOW, 12),), ((DOOR, 16),))),
+                        (10.0, 8.0, (((WINDOW, 12),), ((WINDOW, 16),), (), ((WINDOW, 6),)))):
+        for i, side in enumerate(holes):
+            w = wall(WALL, ring[i:i + 2], z, h)
+            for t, at in side:
+                core.create(doc, doc.Objects.FindId(w), t, {"station": at * 12.0}, None, lib)
+            engine.build(doc, w, lib)
+            out.append(w)
     p = wall(INSIDE, ((16, 0.6), (16, 23.4)), 0, 9.0)
     core.create(doc, doc.Objects.FindId(p), INNER, {"station": 6 * 12.0}, None, lib)
     engine.build(doc, p, lib)
@@ -67,12 +71,19 @@ def house(doc, lib):
     return out
 
 
+def _bitmap(settings):
+    """ViewCapture.CaptureToBitmap(ViewCaptureSettings). Called by name Python picks the other one, for a view."""
+    for m in clr.GetClrType(Rhino.Display.ViewCapture).GetMethods():
+        if m.Name == "CaptureToBitmap" and m.IsStatic:
+            return m.Invoke(None, System.Array[System.Object]([settings]))
+
+
 def pictures(doc, folder):
     pdf = Rhino.FileIO.FilePdf.Create()
     for p in store.read(doc).pages:
         s = Rhino.Display.ViewCaptureSettings(p.view, 150)
         s.OutputColor = Rhino.Display.ViewCaptureSettings.ColorMode.PrintColor
-        bmp = Rhino.Display.ViewCapture.CaptureToBitmap(s)
+        bmp = _bitmap(s)
         if bmp is not None:
             bmp.Save(os.path.join(folder, p.sheet.number + ".png"))
             bmp.Dispose()
@@ -89,6 +100,18 @@ def look(doc, book):
         ok(n > 0, "{}: {} {}".format(e.d.title, n, "cells" if e.d.table else "lines"))
         if e.d.kind in ("plan", "elevation", "section"):
             ok(len(set(weight(doc, o) for o in e.lines)) > 1, "{}: more than one line weight".format(e.d.title))
+    ok(not doc.LayoutSpaceAnnotationScalingEnabled, "texts in the details print at their own size")
+    lost = [e.d.title for e in book.entries.values() for o in list(e.lines) + list(e.symbols) + list(e.cells.values())
+            if o.Attributes.Space != Rhino.DocObjects.ActiveSpace.ModelSpace]
+    ok(not lost, "the drawings lie in the model, where their details look {}".format(sorted(set(lost)) or ""))
+    away = []
+    for e in book.entries.values():
+        c, m = e.d.board_crop(), 0.01 * units.inch_scale(doc) * e.d.scale
+        for o in e.lines:
+            b = o.Geometry.GetBoundingBox(True)
+            if b.Min.X < c[0] - m or b.Min.Y < c[1] - m or b.Max.X > c[2] + m or b.Max.Y > c[3] + m:
+                away.append(e.d.title)
+    ok(not away, "every line and fill lies on its own drawing {}".format(sorted(set(away)) or ""))
     for p in book.pages:
         for pl in p.sheet.placed:
             o, e = p.details[pl.detail], book.entries.get(pl.drawing)
@@ -116,7 +139,7 @@ def weight(doc, o):
 
 def run(doc):
     del FAILS[:]
-    if doc.Objects.Count:
+    if docutil.object_count(doc):
         say("This test needs a new, empty file. Nothing was changed.")
         return False
     engine.setup_document(doc)
@@ -149,8 +172,9 @@ def run(doc):
     if ok(tag is not None, "windows have tags"):
         doc.Objects.Transform(tag.Id, G.Transform.Translation(f, f, 0), True)
         at = doc.Objects.FindId(tag.Id).Geometry.GetBoundingBox(True).Center
-    core.create(doc, doc.Objects.FindId(outer[0]), WINDOW, {"station": 28 * 12.0}, None, lib)
-    engine.build(doc, outer[0], lib)
+    south = outer[3]                    # the section that looks north cuts it away
+    core.create(doc, doc.Objects.FindId(south), WINDOW, {"station": 28 * 12.0}, None, lib)
+    engine.build(doc, south, lib)
     old = refresh.state_of(doc)
     say("  out of date: {} of {}".format(len([k for k in old.values() if k]), len(old)))
     t = time.time()

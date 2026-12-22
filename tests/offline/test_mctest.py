@@ -65,12 +65,12 @@ notes = Table(["mindcanvas\\levels", "MindCanvas\\current.wall", "client", "mind
 doc = types.SimpleNamespace(Path="", Objects=Objects([1]), Strings=notes, NamedViews=Table(["Plan", "Section"]), NamedConstructionPlanes=Table(["L1"]),
                             Views=types.SimpleNamespace(GetPageViews=lambda: [types.SimpleNamespace(Close=lambda: closed.append(1))]))
 ui.doc = lambda: doc
+Rhino.DocObjects = types.SimpleNamespace(ObjectEnumeratorSettings=types.SimpleNamespace)
 assert test.run() == "cancel" and doc.Objects == [1] and "Nothing was touched" in said[-1]
 doc.Objects.pop()
 doc.Path = "house.3dm"
 assert test.run() == "cancel"
 doc.Path = ""
-Rhino.DocObjects = types.SimpleNamespace(ObjectEnumeratorSettings=types.SimpleNamespace)
 assert test.run() == "ok"
 assert closed and notes == ["client"] and not doc.NamedViews and not doc.NamedConstructionPlanes     # each script starts clean
 out = open(os.path.join(TMP, "test-report.txt")).read()

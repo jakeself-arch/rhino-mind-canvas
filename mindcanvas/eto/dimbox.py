@@ -6,7 +6,7 @@ import Eto.Drawing as drawing
 import Eto.Forms as forms
 import Rhino
 
-from .. import launch, library, theme
+from .. import enums, launch, library, theme
 from . import kit
 from . import widgets as w
 
@@ -23,7 +23,7 @@ class DimBox(object):
         self.field = kit.Field(lambda: label.text, self.write, width=150, height=30, align="left", on_text=self.typed)
         self.note = kit.label(HINT, "note", "color.text.muted", wrap=190)
         self.form = forms.Form()
-        self.form.WindowStyle = getattr(forms.WindowStyle, "None")
+        self.form.WindowStyle = enums.none(forms.WindowStyle)
         self.form.ShowInTaskbar = False
         self.form.Minimizable = self.form.Maximizable = self.form.Resizable = False
         self.form.Topmost = False

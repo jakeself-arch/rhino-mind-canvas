@@ -612,7 +612,7 @@ def from_opening(doc, op_obj, lib=None, snap=False):
     box = op.box(x0, x1, op.y_int - op.sag - m, op.y_ext + op.sag + m, z0, z1)
     prm = mass_params(dict(meta.params(op_obj), snap=bool(snap)))
     with _quiet():
-        mid = doc.Objects.AddBrep(box)
+        mid = docutil.in_model(doc, doc.Objects.AddBrep(box))
     mass = write(doc, doc.Objects.FindId(mid), meta.get(op_obj, meta.ASSEMBLY), prm)
     link(doc, doc.Objects.FindId(op_obj.Id), mass.Id)
     o = doc.Objects.FindId(op_obj.Id)

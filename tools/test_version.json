@@ -66,9 +66,22 @@
       "test": "tests/test_sheets.py",
       "news": [
         "SH makes a set of sheets from the model: cover, plans, elevations, sections and schedules, on ordinary Rhino layouts.",
+        "Section and exterior elevation tags are short solid black triangles. Interior elevation tags are the same triangle in black outline.",
         "RS draws again only what changed and keeps what you moved or added by hand. It also puts sheets back after an undo and redo.",
         "Callouts and sheet numbers follow each other. Doors and windows get tags and schedules.",
         "PC lists what is wrong before you print. There are no automatic dimensions."
+      ]
+    },
+    {
+      "title": "Fixes from the first run in Rhino",
+      "branch": "claude/test-version-fixes",
+      "pull": 23,
+      "news": [
+        "The toolbar, the panel and the updates window open.",
+        "Sheets show their drawings at the right scale, with tags, texts and fills in the right place.",
+        "What you draw goes into the model, also with a sheet in front.",
+        "A window or door only clears the insulation in its own wall. Drawing the same kitchen again reuses its blocks.",
+        "One undo of HS also takes its views and levels away. AD, Section explains itself when the line has no length in plan."
       ]
     }
   ]

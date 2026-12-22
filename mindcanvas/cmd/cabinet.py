@@ -14,7 +14,7 @@ handles, MCCabinetPiece, MCCabinets, MCCabinetStyle."""
 import Rhino
 import scriptcontext
 
-from .. import engine, library, meta, units
+from .. import docutil, engine, library, meta, units
 from ..cabinets import catalog as cat
 from ..cabinets import edit
 from ..cabinets import layout
@@ -235,7 +235,7 @@ def run():
         else:
             pts, side = got
             crv = G.LineCurve(pts[0], pts[1]) if len(pts) == 2 else G.PolylineCurve(pts)
-            oid = doc.Objects.AddCurve(crv)
+            oid = docutil.in_model(doc, doc.Objects.AddCurve(crv))
             try:
                 build(doc, lib, s, doc.Objects.FindId(oid), side)
                 made += 1

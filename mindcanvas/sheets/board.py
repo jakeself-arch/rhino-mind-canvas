@@ -35,10 +35,14 @@ def geometry(doc, d, item):
     T = lambda q: [G.Point3d(b[0] + x * k, b[1] + y * k, b[2]) for x, y in q]
     if item.kind != diff.FILL:
         return [curve(T(item.pts))]
-    loops = [G.PolylineCurve(T(lp)) for lp in item.loops]
-    plane = G.Plane(G.Point3d(b[0], b[1], b[2]), G.Vector3d.ZAxis)
-    h = G.Hatch.Create(plane, loops[0], loops[1:], patterns.index(doc, "Solid"), 0.0, 1.0)
-    return [h] if h is not None else []
+    # flat on the world plane, then moved: Rhino reads the curves as measured from the plane's origin, so a plane on
+    # the board would lay the fill twice as far out
+    loops = [G.PolylineCurve([G.Point3d(x * k, y * k, 0.0) for x, y in lp]) for lp in item.loops]
+    h = G.Hatch.Create(G.Plane.WorldXY, loops[0], loops[1:], patterns.index(doc, "Solid"), 0.0, 1.0)
+    if h is None:
+        return []
+    h.Transform(G.Transform.Translation(b[0], b[1], b[2]))
+    return [h]
 
 
 def _points(crv):
@@ -198,6 +202,8 @@ VA = D.TextVerticalAlignment
 
 def make_text(doc, text, p, h, align="left", bold=False, valign=None):
     """A text whose capitals are h high (model units), anchored at the middle of its first line."""
+    if valign is None:                       # Rhino puts the foot of the first line on the point, not its middle
+        p = (p[0], p[1] - 0.5 * h) + tuple(p[2:])
     plane = G.Plane(G.Point3d(p[0], p[1], p[2] if len(p) > 2 else 0.0), G.Vector3d.XAxis, G.Vector3d.YAxis)
     t = G.TextEntity.Create(text or " ", plane, dimstyle(doc), False, 0.0, 0.0)
     t.TextHeight = h
