@@ -120,6 +120,16 @@
       ]
     },
     {
+      "title": "Fixes to walls and curtain walls",
+      "branch": "claude/direct-edit-fixes",
+      "at": "352983ead6337c36cf40a695876d1ae0cd0f0962",
+      "pull": 30,
+      "news": [
+        "Dragging the end dot of a curtain wall leaves its grid lines, special panes and doors where they are.",
+        "A wall that you copied in an older version becomes a real wall when the model opens here. Copies have every window."
+      ]
+    },
+    {
       "title": "Drawing sets",
       "branch": "claude/drawing-set",
       "pull": 22,
