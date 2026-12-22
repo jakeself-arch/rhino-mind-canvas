@@ -1,15 +1,18 @@
-"""The Rhino Mind panel: one window at the right of the view with two tabs.
+"""The Rhino Mind panel: one window at the right of the view with three tabs.
 
 Properties    what you can change on what is selected: its style, its own settings, and for a window or door
               the distances to the walls beside it. Nothing selected: what each tool draws next.
 Styles        the styles of a kind (styles.style_kinds): the active one, how many assemblies use each, and an
               editor for their layers. One edit updates everything that uses the style.
+Commands      every command with its key and what it does; a click starts it (commandlist.py).
+
+While a command runs, Properties shows its settings (toolcard.py).
 
 Built for speed: the controls of a kind are made once and only get new values when the selection changes; the
 panel looks at the selection on Idle, when selection.serial() moved; nothing is rebuilt before a value is
 entered. An error is a sentence at the bottom of the panel, never a dialog, and the model stays as it was.
 
-    open_panel("properties" | "styles")     current()     close()     follow()  (from shell's Idle)
+    open_panel("properties" | "styles" | "commands")     current()     close()     follow()  (from shell's Idle)
     act("edit_style" | "detach" | "change_type")          the right-click menu's actions
 """
 
@@ -381,7 +384,7 @@ class Nothing(object):
             parts.append(kit.row((kit.label(ks.title), True), c.control))
             self.rows.append((ks, c))
         parts.append(kit.row((kit.Button("Styles", lambda: panel.show("styles")).control, True),
-                             (kit.Button("Search", lambda: launch.command("MCSearch"), tip="Ctrl K").control, True)))
+                             (kit.Button("Commands", lambda: panel.show("commands"), tip="Every command and its key").control, True)))
         parts.append(kit.divider())
         self.version = kit.label("", "note", "color.text.muted")
         parts.append(kit.row((self.version, True), kit.Button("Updates", lambda: launch.command("MCGetUpdates"), 96, "Get a newer version or go back").control))
@@ -664,8 +667,12 @@ class Panel(object):
         self.dims = Dims(self)
         self.nothing = Nothing(self)
         self.styles = StylesTab(self)
+        from . import commandlist, toolcard
+        self.commands, self.toolcard = commandlist.CommandsTab(self), toolcard.ToolCard(self)
+        self.tool = self.before = None          # the card of the running command; the tab to go back to after it
+        self.for_tool = False                   # opened by a command: it closes with it
         self.tab = "properties"
-        self.tabs = kit.Tabs([("properties", "Properties"), ("styles", "Styles")], self.tab, self.show)
+        self.tabs = kit.Tabs([("properties", "Properties"), ("styles", "Styles"), ("commands", "Commands")], self.tab, self.show)
         self.title, self.sub = kit.label("", "title", wrap=INNER - 40), kit.label("", "note", "color.text.muted", wrap=INNER - 40)
         from . import menu
         self.more = kit.Icon("more", lambda: menu.popup(_doc(), self.more.control), "Actions")
@@ -731,6 +738,10 @@ class Panel(object):
             self._pending()
             if self.tab == "styles":
                 self.styles.refresh()
+            elif self.tab == "commands":
+                self.commands.refresh()
+            elif self.tool is not None:
+                self._tool()
             else:
                 self._properties(doc)
         timing.done("click to panel")
@@ -759,6 +770,39 @@ class Panel(object):
         show = not groups or groups[0][0] in ("wall", "opening")
         if self.dims.control.Visible != show:
             self.dims.control.Visible = show
+
+    # -- the running command
+    def show_tool(self, card):
+        """A command waits: its settings are what the panel shows (ask.py)."""
+        first, self.tool = self.tool is None, card
+        if first:
+            self.before = self.tab
+            self.lib = library.get()
+        if self.toolcard.load(card) and self.tab != "properties":
+            self.show("properties")
+        else:
+            self._tool()
+
+    def _tool(self):
+        self.title.Text, self.sub.Text = self.tool.title, self.tool.prompt
+        self._put(self.toolcard.control, "tool")
+        for c in (self.more.control, self.dims.control):
+            if c.Visible:
+                c.Visible = False
+
+    def tool_changed(self):
+        """A command started or ended (launch.py)."""
+        if self.tool is None:
+            return
+        self.tool = None
+        if launch.tool() is not None:
+            return                              # the next one brings its own card
+        if self.for_tool:
+            launch.later(self.form.Close)
+            return
+        if self.before not in (None, self.tab) and self.tab == "properties":
+            self.show(self.before)
+        self.seen = None
 
     def _put(self, control, key):
         if key != self.shown:
@@ -821,7 +865,9 @@ class Panel(object):
     def show(self, tab):
         self.tab = tab
         self.tabs.set(tab)
-        self.holder.Content = self.props if tab == "properties" else self.styles.control
+        self.holder.Content = {"properties": self.props, "styles": self.styles.control, "commands": self.commands.control}[tab]
+        if self.tool is None:
+            self.for_tool = False               # looked at for its own sake: it stays
         self.refresh()
 
     def show_styles(self, kind, name=None):
@@ -880,6 +926,7 @@ class Panel(object):
         scriptcontext.sticky[PLACE] = (b.X, b.Y, b.Width, b.Height)
         if _open["panel"] is self:
             _open["panel"] = None
+            launch.on_change("panel", None)
 
 
 def current():
@@ -892,6 +939,7 @@ def open_panel(tab=None):
         from .. import shell
         shell.follow()
         p = _open["panel"] = Panel()
+        launch.on_change("panel", p.tool_changed)
         p.show(tab or "properties")
         p.open()
     else:
@@ -899,6 +947,13 @@ def open_panel(tab=None):
         if tab and tab != p.tab:
             p.show(tab)
         p.seen = None
+    return p
+
+
+def open_for_tool():
+    """The panel for a command that has settings to show, when you had it closed. It closes with the command."""
+    p = open_panel("properties")
+    p.for_tool = True
     return p
 
 

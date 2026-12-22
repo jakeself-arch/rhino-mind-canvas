@@ -4,12 +4,11 @@ Option SingleProfile: sweep one profile (base, chair rail, crown, water table, c
 the interior or exterior face of selected walls, or remove it."""
 
 import scriptcontext
-import Rhino
 
-from .. import library, trims
+from .. import ask, library, trims
 from . import finish, ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.trim.settings"
 FACES = ["Interior", "Exterior"]
 HEIGHTS = ["Base", "Top", "Custom"]
@@ -44,13 +43,14 @@ def run_single():
         go.SetCommandPrompt("{} trim '{}' on {} wall(s) (Enter to apply)".format(
             ACTIONS[act_i], names[prof_i], len(walls)))
         go.ClearCommandOptions()
-        i_act = ui.add_option_list(go, "Action", ACTIONS, act_i)
-        i_prof = ui._idx(go.AddOption("Profile"))
+        go.EnterText("{} it".format(ACTIONS[act_i]))
+        i_act = ui.add_option_list(go, "Action", ACTIONS, act_i, label="Do what")
+        i_prof = ui.add_option_list(go, "Profile", names, prof_i, labels=[n.replace("Trim - ", "") for n in names])
         i_face = ui.add_option_list(go, "Face", FACES, face_i)
         i_z = ui.add_option_list(go, "Height", HEIGHTS, z_i)
         if HEIGHTS[z_i] == "Custom":
-            ui.add_option_double(go, "HeightInches", o_z)
-        ui.add_option_double(go, "OffsetInches", o_off)
+            ui.add_option_double(go, "HeightInches", o_z, label="At this height")
+        ui.add_option_double(go, "OffsetInches", o_off, label="Out from the wall")
         res = go.Get()
         if res == RI.GetResult.Option:
             idx = go.OptionIndex()
@@ -61,9 +61,7 @@ def run_single():
             elif idx == i_z:
                 z_i = go.Option().CurrentListOptionIndex
             elif idx == i_prof:
-                pick = ui.pick_from_list("Mind Canvas - Trim", "Profile", names, names[prof_i])
-                if pick:
-                    prof_i = names.index(pick)
+                prof_i = go.Option().CurrentListOptionIndex
             continue
         if res == RI.GetResult.Nothing:
             break

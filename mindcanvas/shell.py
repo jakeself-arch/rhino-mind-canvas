@@ -89,8 +89,9 @@ def on_idle():
 
 
 def on_ended():
-    from . import launch
-    launch.ended()
+    from . import ask, launch
+    if not ask.waiting():               # a zoom or another view in the middle of a command also ends a command
+        launch.ended()
 
 
 def on_model():

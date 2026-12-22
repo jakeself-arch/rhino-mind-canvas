@@ -9,11 +9,11 @@ import scriptcontext
 import System
 import Rhino
 
-from .. import library
+from .. import ask, library
 from ..drawing import pipeline, styles
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.drawing.settings"
 OUTPUTS = ["SVG", "Bake", "Both"]
 
@@ -70,13 +70,14 @@ def run():
         go.SetCommandPrompt("Drawing of '{}'{} (Enter to draw)".format(
             view.ActiveViewport.Name, ", cropped to window" if window else ""))
         go.ClearCommandOptions()
-        i_scale = ui.add_option_list(go, "Scale", options, scale_i)
+        i_scale = ui.add_option_list(go, "Scale", options, scale_i, labels=names)
         i_out = ui.add_option_list(go, "Output", OUTPUTS, out_i)
-        ui.add_option_toggle(go, "Tone", o_tone)
-        ui.add_option_toggle(go, "Stipple", o_stip)
-        ui.add_option_toggle(go, "SetLOD", o_lod)
-        i_folder = ui._idx(go.AddOption("Folder"))
-        i_win = ui._idx(go.AddOption("Window"))
+        ui.add_option_toggle(go, "Tone", o_tone, label="Tone on surfaces")
+        ui.add_option_toggle(go, "Stipple", o_stip, label="Dots on the ground")
+        ui.add_option_toggle(go, "SetLOD", o_lod, label="Simplify walls for this scale")
+        i_folder = ui.add_option_text(go, "Folder", folder, label="Save in")
+        go.EnterText("Draw it")
+        i_win = go.AddOption("Window", label="Draw only a window")
         res = go.Get()
         if res == RI.GetResult.Option:
             idx = go.OptionIndex()
@@ -89,9 +90,7 @@ def run():
                 if window:
                     view = doc.Views.ActiveView
             elif idx == i_folder:
-                rc, txt = RI.RhinoGet.GetString("Output folder", True, folder)
-                if rc == Rhino.Commands.Result.Success and txt:
-                    folder = txt.strip().strip('"')
+                folder = ui.option_text(go).strip('"') or default_folder(doc)
             continue
         if res == RI.GetResult.Nothing:
             break

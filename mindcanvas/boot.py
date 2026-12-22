@@ -12,13 +12,19 @@ import traceback
 import Rhino
 
 
-def _tool(name):
-    """The toolbar's name for a tool command ("drawwall" -> "MCDrawWall"), else None."""
+# modules whose command has another name
+NAMES = {"refreshdrawings": "MCRefresh", "assembly": "MCSetAssembly", "uitoggle": "MCUI"}
+
+
+def command_name(name):
+    """The command a module belongs to ("drawwall" -> "MCDrawWall")."""
     from mindcanvas import uicommands
+    if name in NAMES:
+        return NAMES[name]
     for c in uicommands.TOOLBAR + uicommands.COMMANDS:
-        if c.tool and c.command.lower() == "mc" + name:
+        if c.command.lower() == "mc" + name:
             return c.command
-    return None
+    return "MC" + name.capitalize()
 
 
 def run(name):
@@ -27,10 +33,9 @@ def run(name):
     tool = None
     try:
         from mindcanvas import launch, timing
-        tool = _tool(name)
-        if tool:
-            timing.mark("tool start", again=False)
-            launch.begin(tool)
+        tool = command_name(name)
+        timing.mark("tool start", again=False)
+        launch.begin(tool)
         mod = importlib.import_module("mindcanvas.cmd." + name)
         return mod.run()
     except Exception as ex:

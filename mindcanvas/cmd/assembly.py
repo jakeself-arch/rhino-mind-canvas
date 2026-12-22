@@ -1,19 +1,14 @@
-"""MCSetAssembly: swap the assembly type of existing walls."""
+"""MCSetAssembly: give the selected walls, floors or roofs another style. Each one clicked in the panel shows at once."""
 
-from .. import engine, library, meta
-from . import ui
+from .. import meta, props
+from . import liveedit, ui
 
 
 def run():
-    doc = ui.doc()
-    drivers = ui.select_drivers("Select walls to retype")
+    drivers = ui.select_drivers("Select walls, floors or roofs to give another style")
     if not drivers:
         return ui.Result.Cancel
-    kind = meta.get(drivers[0], meta.TYPE)
-    name = ui.pick_assembly(library.get(), kind, "Mind Canvas - Set Assembly")
-    if not name:
-        return ui.Result.Cancel
-    for d in drivers:
-        ui.report(engine.set_assembly(doc, d, name), "Retyped:")
-    doc.Views.Redraw()
-    return ui.Result.Success
+    kind, same = props.by_kind(drivers)[0]
+    if len(same) < len(drivers):
+        ui.say("Changing the {}: one kind at a time.".format(props.kind_name(kind, 2)))
+    return liveedit.run(same, [f for f in props.fields(meta.get(same[0], meta.TYPE)) if f.type == "assembly"], title="Style")

@@ -1,76 +1,48 @@
-"""MCLayers: edit the layer stack of selected walls.
-
-Replace / Insert / Remove / Thickness / ToExterior / ToInterior / Mirror /
-Reset / SaveAs. Every edit rebuilds the walls immediately; Esc restores the
-walls as they were. SaveAs turns the edited stack into a new named assembly
-in library/assemblies/zz_user_assemblies.json.
+"""MCLayers: the layer stack of selected walls. Click a layer in the panel, then change it: its thickness and material,
+another layer in its place, a new one in front of it, its place in the wall. Each change rebuilds the walls at once; Undo
+takes the last one back. Save as makes the stack a style of its own (library/assemblies/zz_user_assemblies.json).
 """
 
 import copy
 
-import Rhino
-
-from .. import engine, library, meta, stack, units
+from .. import ask, engine, library, meta, stack, units
 from ..kinds import wall as wallkind
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 CUSTOM_SOLID = "Custom solid... (any material, any thickness)"
 CUSTOM_VOID = "Air space... (any thickness)"
 
 
-def _get_index(prompt, count, default=1):
-    gi = RI.Custom.GetInteger()
-    gi.SetCommandPrompt(prompt)
-    gi.SetLowerLimit(1, False)
-    gi.SetUpperLimit(count, False)
-    gi.SetDefaultInteger(default)
-    if gi.Get() != RI.GetResult.Number:
-        return None
-    return gi.Number() - 1
-
-
-def _get_text(prompt, default=""):
-    gs = RI.Custom.GetString()
-    gs.SetCommandPrompt(prompt)
-    if default:
-        gs.SetDefaultString(default)
-    gs.AcceptNothing(True)
-    res = gs.Get()
-    if res == RI.GetResult.String:
-        return gs.StringResult().strip()
-    if res == RI.GetResult.Nothing and default:
-        return default
-    return None
+def _thickness(t):
+    try:
+        v = units.parse_length(t)
+    except (ValueError, ZeroDivisionError):
+        raise ValueError("Try a thickness like 5/8, 3-5/8 or 1'-0 (inches).")
+    if v <= 0:
+        raise ValueError("A layer needs a thickness above zero.")
+    return units.format_inches(v, 64)
 
 
 def _choose_layer(lib):
+    """A new layer from the list, or one of any material and thickness. None: Esc."""
     entries = stack.catalog(lib)
-    labels = [CUSTOM_SOLID, CUSTOM_VOID] + [label for label, _ in entries]
-    choice = ui.pick_from_list("Mind Canvas - Layer", "Choose the new layer", labels)
+    choice = ui.pick_from_list("Mind Canvas - Layer", "Choose the new layer", [CUSTOM_SOLID, CUSTOM_VOID] + [label for label, _ in entries])
     if choice is None:
         return None
-    if choice in (CUSTOM_SOLID, CUSTOM_VOID):
-        spec = {"component": "void", "name": "Air Space"}
-        if choice == CUSTOM_SOLID:
-            mat = ui.pick_from_list("Mind Canvas - Material", "Material", sorted(lib.data["materials"]))
-            if not mat:
-                return None
-            spec = {"component": "solid", "name": mat, "material": mat}
-        t = _get_text('Thickness (inches, e.g. 5/8, 3-5/8, 1\'-0")', "1")
-        if not t:
+    if choice not in (CUSTOM_SOLID, CUSTOM_VOID):
+        return dict(entries)[choice]
+    spec = {"component": "void", "name": "Air Space"}
+    if choice == CUSTOM_SOLID:
+        mat = ui.pick_from_list("Mind Canvas - Material", "Choose its material", sorted(lib.data["materials"]))
+        if not mat:
             return None
-        spec["thickness"] = units.format_inches(units.parse_length(t), 64)
-        return spec
-    return dict(entries)[choice] if choice in dict(entries) else None
-
-
-def _show(lib, layers, title):
-    ui.say("{} (exterior -> interior):".format(title))
-    for i, spec in enumerate(layers):
-        ui.say("  " + stack.describe(lib.resolve_layer(spec), i))
-    full = [lib.resolve_layer(s) for s in layers]
-    ui.say("  total {}".format(units.format_inches(wallkind.total_thickness(full), 64)))
+        spec = {"component": "solid", "name": mat, "material": mat}
+    t = ask.text("Its thickness in inches (5/8, 3-5/8, 1'-0)", "1", _thickness)
+    if t is None:
+        return None
+    spec["thickness"] = t
+    return spec
 
 
 def run():
@@ -79,91 +51,109 @@ def run():
     drivers = ui.select_drivers("Select walls to edit layers", kind="wall")
     if not drivers:
         return ui.Result.Cancel
+    ids = [d.Id for d in drivers]
     asm_name = meta.get(drivers[0], meta.ASSEMBLY)
-    layers = stack.current(lib, drivers[0])
-    originals = [(d.Id, meta.params(d).get("layers"), meta.get(d, meta.ASSEMBLY)) for d in drivers]
+    at, undo, changed = 0, [], False
+    materials = sorted(lib.data["materials"])
 
-    def apply(new_layers):
-        for d in drivers:
-            r = engine.set_layers(doc, doc.Objects.FindId(d.Id), new_layers, lib)
+    def apply(new_layers, name=None):
+        for i in ids:
+            d = doc.Objects.FindId(i)
+            if name is not None and meta.get(d, meta.ASSEMBLY) != name:
+                engine.set_assembly(doc, d, name, lib)
+                d = doc.Objects.FindId(i)
+            r = engine.set_layers(doc, d, new_layers, lib)
             for w in r.warnings:
                 ui.say("  warning: " + w)
         doc.Views.Redraw()
 
-    go = RI.Custom.GetOption()
-    go.AcceptNothing(True)
     while True:
-        _show(lib, layers, asm_name)
-        go.SetCommandPrompt("Edit layers (Enter = done)")
-        go.ClearCommandOptions()
-        ops = ["Replace", "Insert", "Remove", "Thickness", "ToExterior", "ToInterior", "Mirror", "Reset", "SaveAs"]
-        idx = dict((go.AddOption(op), op) for op in ops)
+        layers = stack.current(lib, doc.Objects.FindId(ids[0]))
+        full = [lib.resolve_layer(s) for s in layers]
+        at = min(at, len(layers) - 1)
+        now = full[at]
+        go = RI.Custom.GetOption()
+        go.AcceptNothing(True)
+        go.AcceptUndo(bool(undo))
+        go.SetCommandPrompt("Layers of {}: exterior side first (Enter when done)".format(asm_name))
+        go.Note("{} in all. Click a layer to change it.".format(units.format_inches(wallkind.total_thickness(full), 64)))
+        i_layer = ui.add_option_list(go, "Layer", [stack.describe(s, i) for i, s in enumerate(full)], at, look="rows",
+                                     labels=["{}   {}".format(wallkind.layer_name(s, i), units.format_inches(units.parse_length(s.get("thickness", 0)), 64))
+                                             for i, s in enumerate(full)])
+        i_t = ui.add_option_text(go, "Thickness", units.format_inches(units.parse_length(now.get("thickness", 0)), 64), check=_thickness)
+        i_m = -1
+        if now.get("material"):
+            shown = materials if now["material"] in materials else materials + [now["material"]]
+            i_m = ui.add_option_list(go, "Material", shown, shown.index(now["material"]), labels=shown)
+        i_as = ui.add_option_text(go, "SaveAs", "", label="Save as a new style")
+        acts = dict((go.AddOption(k, label=s), k) for k, s in (
+            ("Replace", "Another layer here"), ("Insert", "New layer before it"), ("Append", "New layer inside"), ("Remove", "Remove it"),
+            ("ToExterior", "Move it out"), ("ToInterior", "Move it in"), ("Mirror", "Turn the stack"), ("Reset", "Back to the style")))
         res = go.Get()
-        if res == RI.GetResult.Nothing:
-            break
-        if res != RI.GetResult.Option:
-            # Esc: put every wall back the way it was
-            for did, old_layers, old_asm in originals:
-                d = doc.Objects.FindId(did)
-                if meta.get(d, meta.ASSEMBLY) != old_asm:
-                    engine.set_assembly(doc, d, old_asm, lib)
-                engine.set_layers(doc, doc.Objects.FindId(did), old_layers, lib)
-            doc.Views.Redraw()
-            return ui.Result.Cancel
-        op = idx.get(go.OptionIndex())
-        n = len(layers)
-        try:
-            if op == "Replace":
-                i = _get_index("Layer number to replace", n, n)
-                spec = _choose_layer(lib) if i is not None else None
-                if spec:
-                    layers = stack.replace(layers, i, spec)
-            elif op == "Insert":
-                i = _get_index("Insert before layer number ({} = interior side)".format(n + 1), n + 1, n + 1)
-                spec = _choose_layer(lib) if i is not None else None
-                if spec:
-                    layers = stack.insert(layers, i, spec)
-            elif op == "Remove":
-                i = _get_index("Layer number to remove", n, n)
-                if i is not None:
-                    layers = stack.remove(layers, i)
-            elif op == "Thickness":
-                i = _get_index("Layer number", n, 1)
-                if i is not None:
-                    cur = units.format_inches(units.parse_length(lib.resolve_layer(layers[i]).get("thickness", 0)))
-                    t = _get_text("New thickness", cur.strip('"'))
-                    if t:
-                        layers = stack.set_thickness(layers, i, t)
-            elif op in ("ToExterior", "ToInterior"):
-                i = _get_index("Layer number to move", n, 1)
-                if i is not None:
-                    layers = stack.move(layers, i, -1 if op == "ToExterior" else 1)
-            elif op == "Mirror":
-                layers = stack.mirror(layers)
-            elif op == "Reset":
-                layers = copy.deepcopy(lib.assembly(asm_name)["layers"])
-                apply(None)
-                continue
-            elif op == "SaveAs":
-                name = _get_text("Name for the new assembly", asm_name + " (custom)")
-                if not name:
-                    continue
-                if name in lib.data["assemblies"] and lib.data["assemblies"][name].get("based_on") is None:
-                    ui.say("'{}' is a library assembly; choose another name.".format(name))
-                    continue
-                path = lib.save_assembly(name, stack.as_assembly(lib, asm_name, layers))
-                for d in drivers:
-                    ui.report(engine.set_assembly(doc, doc.Objects.FindId(d.Id), name, lib), "Retyped:")
-                ui.say("Saved assembly '{}' to {}".format(name, path))
-                asm_name = name
-                layers = stack.current(lib, doc.Objects.FindId(drivers[0].Id))
-                originals = [(d.Id, None, name) for d in drivers]
-                doc.Views.Redraw()
-                continue
-            else:
-                continue
-        except Exception as ex:
-            ui.say("Could not apply {}: {}".format(op, ex))
+        if res == RI.GetResult.Undo:
+            apply(*undo.pop())
+            asm_name = meta.get(doc.Objects.FindId(ids[0]), meta.ASSEMBLY)
             continue
-        apply(layers)
-    return ui.Result.Success
+        if res != RI.GetResult.Option:
+            break
+        i = go.OptionIndex()
+        if i == i_layer:
+            at = go.Option().CurrentListOptionIndex
+            continue
+        before = (copy.deepcopy(meta.params(doc.Objects.FindId(ids[0])).get("layers")), asm_name)
+        op, new = acts.get(i), None
+        try:
+            if i == i_t:
+                new = stack.set_thickness(layers, at, _thickness(ui.option_text(go)))
+            elif i == i_m:
+                mat = shown[go.Option().CurrentListOptionIndex]
+                spec = dict(now, material=mat)
+                if spec.get("name") in (None, now["material"]):
+                    spec["name"] = mat
+                new = stack.replace(layers, at, spec)
+            elif i == i_as:
+                new = _save_as(doc, lib, ids, asm_name, layers, ui.option_text(go))
+                if new is None:
+                    continue
+                asm_name = new
+                undo, changed = [], True        # the library holds it now
+                continue
+            elif op in ("Replace", "Insert", "Append"):
+                spec = _choose_layer(lib)
+                if spec is None:
+                    continue
+                if op == "Replace":
+                    new = stack.replace(layers, at, spec)
+                else:
+                    at = at if op == "Insert" else len(layers)
+                    new = stack.insert(layers, at, spec)
+            elif op == "Remove":
+                new = stack.remove(layers, at)
+            elif op in ("ToExterior", "ToInterior"):
+                step = -1 if op == "ToExterior" else 1
+                new = stack.move(layers, at, step)
+                at = min(len(layers) - 1, max(0, at + step))
+            elif op == "Mirror":
+                new = stack.mirror(layers)
+            apply(new)                          # None (Reset): the style's own layers
+        except Exception as ex:
+            ui.say("That can't be done: {}".format(ex))
+            continue
+        undo.append(before)
+        changed = True
+    return ui.Result.Success if changed else ui.Result.Nothing
+
+
+def _save_as(doc, lib, ids, asm_name, layers, name):
+    """The stack as a style of its own, on these walls too. Its name, or None."""
+    if not name:
+        return None
+    if name in lib.data["assemblies"] and lib.data["assemblies"][name].get("based_on") is None:
+        ui.say("'{}' is a library style; choose another name.".format(name))
+        return None
+    path = lib.save_assembly(name, stack.as_assembly(lib, asm_name, layers))
+    for i in ids:
+        ui.report(engine.set_assembly(doc, doc.Objects.FindId(i), name, lib), "Retyped:")
+    ui.say("Saved the style '{}' to {}".format(name, path))
+    doc.Views.Redraw()
+    return name

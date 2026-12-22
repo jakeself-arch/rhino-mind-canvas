@@ -1,10 +1,10 @@
 """MCHouse (HS): make a file ready for a house: levels, layers, dimension styles, named views, starting styles.
 
 HS, Enter is all it takes. It works in a new file and in one you already work in, it runs MCSetup first, and one Undo
-takes it back. Run it again any time: what you made or changed yourself stays as it is. Options:
+takes it back. Run it again any time: what you made or changed yourself stays as it is. In the panel:
     Stories         1 to 3
-    Ceilings        10' or 12' on every level, or Other to type a height; OneCeiling sets a single level
-    FloorTruss      depth of the open web floor trusses, or Other for another floor style
+    Ceilings        a height for every level (buttons for the usual ones), and one for each level
+    Floor           the floor between the stories: open web trusses first, then the others
     Grade           the ground, from the first floor
                     Wall heights, levels and plans follow all four.
     Sheets          a cover, plans and elevations on layouts, made by the drawing set tools (MCSheets). On in a new file;
@@ -16,61 +16,32 @@ Every starting value is in library/house.json. Guide: docs/HOUSE.md."""
 
 import Rhino
 
-from .. import library
+from .. import ask, library
 from ..house import apply, ledger, sheets, spec, views
 from . import setup, ui
 
-RI = Rhino.Input
+RI = ask
 WORDS = {"linetype": "linetypes", "layer": "layers", "cplane": "levels", "dimension": "dimension styles", "view": "views"}
 
 
-def _ask(prompt, default, read):
-    """A typed value ("" keeps the default), asked again until it can be read. None: Esc."""
-    while True:
-        gs = RI.Custom.GetString()
-        gs.SetCommandPrompt(prompt)
-        gs.SetDefaultString(default)
-        gs.AcceptNothing(True)
-        if gs.GetLiteralString() not in (RI.GetResult.String, RI.GetResult.Nothing):
-            return None
-        text = (gs.StringResult() or "").strip() or default
-        try:
-            return read(text)
-        except spec.SpecError as ex:
-            ui.say(str(ex))
+def _height(text):
+    """A typed height, for the box in the panel: it shows why one can't be used."""
+    try:
+        return spec.typed(text)
+    except spec.SpecError as ex:
+        raise ValueError(str(ex))
 
 
 def _heights(s):
-    ui.say("Heights: " + ", ".join("{} {}{}".format(
+    return ", ".join("{} {}{}".format(
         l["name"], spec.show(l["z"]), " (ceiling {}, walls {})".format(spec.show(l["ceiling"]), spec.show(l["wall"])) if l["wall"] else "")
-        for l in s.levels))
-
-
-def _one_ceiling(cfg, lib, choices, s):
-    floors = [l for l in s.levels if l["wall"]]
-    n = 1
-    if len(floors) > 1:
-        gi = RI.Custom.GetOption()
-        gi.SetCommandPrompt("Ceiling height of which level")
-        idx = [gi.AddOption("Level{}".format(i + 1)) for i in range(len(floors))]
-        if gi.Get() != RI.GetResult.Option:
-            return
-        n = idx.index(gi.OptionIndex()) + 1
-    v = _ask("Ceiling height of level {}".format(n), spec.show(floors[n - 1]["ceiling"]), spec.typed)
-    if v is not None:
-        _try(cfg, lib, choices, ceilings=dict(choices.get("ceilings") or {}, **{str(n): v}))
+        for l in s.levels)
 
 
 def _all_ceilings(cfg, lib, choices, v):
     """One height for every level; levels set on their own follow too."""
     if v is not None:
         _try(cfg, lib, choices, ceiling=v, ceilings={})
-
-
-def _feet(v):
-    """120 -> "10ft", 126 -> "10ft6in": what Rhino takes as the value of an option."""
-    ft, rest = divmod(round(v, 4), 12)
-    return "{:g}ft".format(ft) + ("{:g}in".format(rest).replace(".", "p") if rest else "")
 
 
 def _try(cfg, lib, choices, **change):
@@ -138,7 +109,7 @@ def report(doc, rep):
                "Document Properties > Annotation Styles to use the new dimension styles.")
     for p in rep.problems:
         ui.say("  " + p)
-    _heights(rep.spec)
+    ui.say("Heights: {}.".format(_heights(rep.spec)))
     ui.say("VW opens a plan, an elevation or a section.")
 
 
@@ -152,11 +123,7 @@ def _save_template(doc):
         return
     import os
     if os.path.exists(path):
-        gi = RI.Custom.GetOption()
-        gi.SetCommandPrompt("Replace the template Rhino Mind House you saved before")
-        yes = gi.AddOption("Yes")
-        gi.AddOption("No")
-        if gi.Get() != RI.GetResult.Option or gi.OptionIndex() != yes:
+        if ask.pick("Replace the template Rhino Mind House you saved before", ["Replace it", "Keep it"]) != 0:
             return
     if apply.save_template(doc, path):
         ui.say("Saved. File > New lists it as Rhino Mind House.")
@@ -217,21 +184,29 @@ def run():
         usual_sheets = apply.get_ledger(doc).new and apply.is_empty(doc) or bool(sheets.drawings(doc))
     while True:
         s = spec.make(cfg, lib, choices)
-        _heights(s)
         go = RI.Custom.GetOption()
-        go.SetCommandPrompt("House starter (Enter to set up this file)")
+        go.SetCommandPrompt("House starter: set it up here, then Enter")
         go.AcceptNothing(True)
-        i_stories = ui.add_option_list(go, "Stories", counts, len([l for l in s.levels if l["wall"]]) - 1)
+        go.EnterText("Set up this file")
+        go.Note(_heights(s))
         floors, floor = [l for l in s.levels if l["wall"]], choices.get("floor") or cfg["current_styles"]["floor"]
-        now = set(round(l["ceiling"], 4) for l in floors)
-        i_ceil = ui.add_option_list(go, "Ceilings", [_feet(v) for v in usual] + ["Other"],
-                                    next((i for i, v in enumerate(usual) if now == {round(v, 4)}), len(usual)))
-        i_one = go.AddOption("OneCeiling") if len(floors) > 1 else -1
-        i_floor = ui.add_option_list(go, "FloorTruss", ["{:g}in".format(d).replace(".", "p") for d, _ in trusses] + ["Other"],
-                                     next((i for i, t in enumerate(trusses) if t[1] == floor), len(trusses)))
-        i_grade = go.AddOption("Grade")
-        i_sheets = ui.add_option_list(go, "Sheets", ["No", "Yes"], int(choices.get("sheets", usual_sheets))) if has_sheets else -1
-        i_keep, i_restore, i_template = go.AddOption("KeepHeights"), go.AddOption("Restore"), go.AddOption("SaveTemplate")
+        i_stories = ui.add_option_list(go, "Stories", counts, len(floors) - 1)
+        now = [round(l["ceiling"], 4) for l in floors]
+        i_ceil = ui.add_option_text(go, "Ceilings", spec.show(now[0]) if len(set(now)) == 1 else "", check=_height,
+                                    label="Ceiling height" if len(floors) == 1 else "Every ceiling")
+        go.Varies(i_ceil, len(set(now)) > 1)
+        i_quick = [go.AddOption("Ceiling{}".format(k + 1), label=spec.show(v) + " ceilings") for k, v in enumerate(usual)]
+        i_one = [ui.add_option_text(go, "CeilingLevel{}".format(k + 1), spec.show(l["ceiling"]), check=_height, label="Ceiling, level {}".format(k + 1))
+                 for k, l in enumerate(floors)] if len(floors) > 1 else []
+        styles = [t[1] for t in trusses] + [n for n in spec.framed_floors(lib) if n not in [t[1] for t in trusses]]
+        if floor not in styles:
+            styles.append(floor)
+        i_floor = ui.add_option_style(go, lib, "floor", floor, "FloorTruss", label="Floor between the stories", names=styles)
+        i_grade = ui.add_option_text(go, "Grade", spec.show(s.levels[0]["z"] - s.levels[1]["z"]), check=_height, label="Ground, from the first floor")
+        i_sheets = ui.add_option_toggle(go, "Sheets", RI.Custom.OptionToggle(bool(choices.get("sheets", usual_sheets)), "No", "Yes"),
+                                        label="Make the sheets too") if has_sheets else -1
+        i_keep = go.AddOption("KeepHeights", label="Use these from now on")
+        i_restore, i_template = go.AddOption("Restore", label="Bring back deleted"), go.AddOption("SaveTemplate", label="Save as template")
         res = go.Get()
         if res == RI.GetResult.Nothing:
             _apply(doc, lib, cfg, choices)
@@ -242,23 +217,18 @@ def run():
         if i == i_stories:
             _try(cfg, lib, choices, stories=go.Option().CurrentListOptionIndex + 1)
         elif i == i_ceil:
-            k = go.Option().CurrentListOptionIndex
-            _all_ceilings(cfg, lib, choices, usual[k] if k < len(usual) else
-                          _ask("Ceiling height of every level", spec.show(floors[0]["ceiling"]), spec.typed))
-        elif i == i_one:
-            _one_ceiling(cfg, lib, choices, s)
+            _all_ceilings(cfg, lib, choices, spec.typed(ui.option_text(go)))
+        elif i in i_quick:
+            _all_ceilings(cfg, lib, choices, usual[i_quick.index(i)])
+        elif i in i_one:
+            v = spec.typed(ui.option_text(go))
+            _try(cfg, lib, choices, ceilings=dict(choices.get("ceilings") or {}, **{str(i_one.index(i) + 1): v}))
         elif i == i_grade:
-            v = _ask("Grade, from the first floor (below is minus)", spec.show(s.levels[0]["z"] - s.levels[1]["z"]), spec.typed)
-            if v is not None:
-                _try(cfg, lib, choices, grade=v)
+            _try(cfg, lib, choices, grade=spec.typed(ui.option_text(go)))
         elif i == i_floor:
-            k = go.Option().CurrentListOptionIndex
-            pick = trusses[k][1] if k < len(trusses) else ui.pick_from_list(
-                "House starter", "The floor between the stories (it sets the height of the next level)", spec.framed_floors(lib), floor)
-            if pick:
-                _try(cfg, lib, choices, floor=pick)
+            _try(cfg, lib, choices, floor=styles[go.Option().CurrentListOptionIndex])
         elif i == i_sheets:
-            choices["sheets"] = go.Option().CurrentListOptionIndex == 1
+            choices["sheets"] = bool(go.Value())
         elif i == i_keep:
             _keep(cfg, choices)
         elif i == i_restore:

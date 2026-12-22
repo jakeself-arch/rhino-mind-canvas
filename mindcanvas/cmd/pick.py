@@ -1,11 +1,9 @@
 """What a command acts on: the selected assemblies when there are some, else the ones you click."""
 
-import Rhino
-
-from .. import props
+from .. import ask, props
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def getter(doc, prompt, kinds=None):

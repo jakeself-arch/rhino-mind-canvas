@@ -4,12 +4,10 @@ roof layer becomes a floor / roof; a closed solid on a wall layer becomes a wall
 existing wall / floor / ... onto another layer of its kind and it takes that assembly (see
 mindcanvas/laylink.py). Option Watch: Off stops turning things on these layers into assemblies."""
 
-import Rhino
-
-from .. import laylink, library
+from .. import ask, laylink, library
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():
@@ -19,9 +17,10 @@ def run():
     go = RI.Custom.GetOption()
     go.SetCommandPrompt("Create / refresh the assembly layers (Enter)")
     go.AcceptNothing(True)
+    go.EnterText("Make the layers")
     while True:
         go.ClearCommandOptions()
-        ui.add_option_toggle(go, "Watch", opt)
+        ui.add_option_toggle(go, "Watch", opt, label="Turn what I draw on them into walls and floors")
         res = go.Get()
         if res == RI.GetResult.Option:
             continue

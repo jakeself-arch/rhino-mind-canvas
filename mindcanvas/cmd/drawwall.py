@@ -7,12 +7,12 @@ walls instead (MCWall)."""
 import scriptcontext
 import Rhino
 
-from .. import library, meta, units
+from .. import ask, library, meta, units
 from ..kinds import wall as wallkind
 from . import chain, ui
 from .wall import REF_OPTIONS, STICKY
 
-RI = Rhino.Input
+RI = ask
 
 
 class WallSettings(object):
@@ -42,17 +42,17 @@ class WallSettings(object):
         return changed
 
     def options(self, gp):
-        self.i_style = gp.AddOption("Style")
+        self.i_style = ui.add_option_style(gp, self.lib, "wall", self.name)
         ui.add_option_double(gp, "Height", self.height)
-        self.i_ref = ui.add_option_list(gp, "Location", REF_OPTIONS, wallkind.REFERENCES.index(self.reference))
+        self.i_ref = ui.add_option_list(gp, "Location", REF_OPTIONS, wallkind.REFERENCES.index(self.reference), label="Location line")
         self.opt_flip = RI.Custom.OptionToggle(self.flip, "No", "Yes")
-        ui.add_option_toggle(gp, "Flip", self.opt_flip)
+        ui.add_option_toggle(gp, "Flip", self.opt_flip, label="Finish on the other side")
 
     def picked(self, gp):
         i = gp.OptionIndex()
         if i == self.i_style:
-            if ui.pick_assembly(self.lib, "wall", "Wall style"):
-                self.style_changed()
+            ui.style_option(gp, self.lib, "wall")
+            self.style_changed()
         elif i == self.i_ref:
             self.reference = wallkind.REFERENCES[gp.Option().CurrentListOptionIndex]
         self.flip = bool(self.opt_flip.CurrentValue)

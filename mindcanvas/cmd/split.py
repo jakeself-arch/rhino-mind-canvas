@@ -3,10 +3,10 @@ doors."""
 
 import Rhino
 
-from .. import launch, library, runs, safe, units, wallnet
+from .. import ask, launch, library, runs, safe, units, wallnet
 from . import pick, ui
 
-RI = Rhino.Input
+RI = ask
 
 
 def run():

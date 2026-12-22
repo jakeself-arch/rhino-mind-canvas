@@ -4,11 +4,11 @@ pick corners. The outline under the mouse shows what a click makes; it stays on 
 import scriptcontext
 import Rhino
 
-from .. import launch, library, meta, theme, units, wallnet
+from .. import ask, launch, library, meta, theme, units, wallnet
 from . import chain, ui
 from .drawwall import selected_curves
 
-RI = Rhino.Input
+RI = ask
 G = Rhino.Geometry
 AREAS = ["Room", "Building"]
 KEY = "mindcanvas.drawarea."
@@ -90,10 +90,10 @@ def run(kind, label, params, curves_command, rooms=True):
         gp.SetCommandPrompt("Click inside {}, or outside for the first corner".format("the walls" if whole else "a room"))
         gp.AcceptNothing(True)
         gp.AcceptUndo(True)
-        i_style = gp.AddOption("Style")
+        i_style = ui.add_option_style(gp, lib, kind, name)
         i_area = ui.add_option_list(gp, "Area", AREAS, int(whole)) if rooms else -1
-        i_corners = gp.AddOption("Corners")
-        i_curves = gp.AddOption("SelectCurves")
+        i_corners = gp.AddOption("Corners", label="Pick corners")
+        i_curves = gp.AddOption("SelectCurves", label="From curves")
         gp.MouseMove += area.on_mouse_move
         gp.DynamicDraw += area.on_draw
         res = gp.Get()
@@ -107,7 +107,7 @@ def run(kind, label, params, curves_command, rooms=True):
         if res == RI.GetResult.Option:
             i = gp.OptionIndex()
             if i == i_style:
-                name = ui.pick_assembly(lib, kind, "{} style".format(label.capitalize())) or name
+                name = ui.style_option(gp, lib, kind)
             elif i == i_area:
                 whole = area.whole = gp.Option().CurrentListOptionIndex == 1
                 scriptcontext.sticky[KEY + kind] = int(whole)

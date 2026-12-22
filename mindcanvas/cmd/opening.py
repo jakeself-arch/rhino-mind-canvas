@@ -3,23 +3,17 @@ bay clicked and gets a head transom). A ghost of the opening follows the mouse a
 it (viewport/ghost.py); click where its center goes (in plan or 3D); repeat, Enter to finish."""
 
 import scriptcontext
-import Rhino
 
-from .. import engine, launch, library, meta, remove, units
+from .. import ask, engine, launch, library, meta, remove, units
 from ..openings import core
 from ..viewport import ghost
 from . import ui
 
-RI = Rhino.Input
+RI = ask
 STICKY = "mindcanvas.opening.settings"
 SWING = ["In", "Out"]
 HINGE = ["Left", "Right"]
 HEADS = ["None", "Soldier", "Sailor"]
-
-
-def pick_type(lib, current=None):
-    names = core.type_names(lib)
-    return ui.pick_from_list("Mind Canvas - Opening", "Choose a window or door type", names, current)
 
 
 def wall_filter(doc):
@@ -30,7 +24,7 @@ def wall_filter(doc):
 
 
 class Settings(object):
-    """Command-line options shared by MCOpening and MCEditOpening."""
+    """The settings shared by MCOpening and MCEditOpening."""
 
     def __init__(self, doc, lib, type_name, params=None, snap=True):
         self.doc, self.lib = doc, lib
@@ -55,7 +49,7 @@ class Settings(object):
     def add_options(self, g):
         """Adds the options; returns {index: handler} for list options and Type."""
         h = {}
-        h[g.AddOption("Type")] = "type"
+        h[ui.add_option_style(g, self.lib, "opening", self.type_name, "Type", names=core.type_names(self.lib))] = "type"
         ui.add_option_double(g, "Width", self.width)
         ui.add_option_double(g, "Height", self.height)
         ui.add_option_double(g, "Sill", self.sill)
@@ -69,9 +63,7 @@ class Settings(object):
     def handle(self, g, handlers):
         what = handlers.get(g.OptionIndex())
         if what == "type":
-            picked = pick_type(self.lib, self.type_name)
-            if picked:
-                self.set_type(picked)
+            self.set_type(core.type_names(self.lib)[g.Option().CurrentListOptionIndex])
         elif what in ("swing", "hinge", "head"):
             setattr(self, what, g.Option().CurrentListOptionIndex)
 
@@ -103,9 +95,7 @@ def run():
         ui.say("No opening types in library/openings.")
         return ui.Result.Cancel
     st = scriptcontext.sticky.get(STICKY, {})
-    tname = st.get("type") if st.get("type") in names else pick_type(lib)
-    if not tname:
-        return ui.Result.Cancel
+    tname = st.get("type") if st.get("type") in names else names[0]
     s = Settings(doc, lib, tname, st.get("params"), st.get("snap", True))
     preview = ghost.OpeningPreview(doc, lib, s)     # the opening follows the mouse along the wall
     placed, made = 0, []
