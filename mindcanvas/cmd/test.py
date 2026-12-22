@@ -94,17 +94,23 @@ def run():
     now = updater.running() or {}
     lines = ["Rhino Mind Canvas {} {}, Rhino {}".format(now.get("label"), (now.get("sha") or "")[:7], Rhino.RhinoApp.Version)]
     bad = []
+    path = os.path.join(updater.home() if updater.is_managed(library.ROOT) else library.ROOT, "test-report.txt")
+
+    def save(*end):
+        """After every script: what was found so far stays when Rhino closes halfway."""
+        text = "\n".join(lines + list(end)) + "\n"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return text
     for name in scripts():
+        save("Stopped in {}.".format(name))
         ui.say("Checking {} ...".format(name))
         _clear(doc)
         if not one(doc, name, lines):
             bad.append(name)
     end = "Everything passed." if not bad else "Needs a look: {}.".format(", ".join(bad))
     lines.append(end)
-    path = os.path.join(updater.home() if updater.is_managed(library.ROOT) else library.ROOT, "test-report.txt")
-    text = "\n".join(lines) + "\n"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(text)
+    text = save()
     copied = ""
     try:
         import Eto.Forms as forms
