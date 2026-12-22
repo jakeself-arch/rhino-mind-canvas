@@ -18,7 +18,7 @@ import math
 
 import Rhino
 
-from .. import units
+from .. import hgeo, units
 from ..pieces import Kit
 from . import sections as secs
 from .settings import INFILLS
@@ -64,6 +64,32 @@ def prism(loops3, vector, tol):
     path = G.LineCurve(G.Point3d(0, 0, 0), G.Point3d(vector.X, vector.Y, vector.Z))
     out = breps[0].Faces[0].CreateExtrusion(path, True)
     return _solid(out, tol)
+
+
+def mitered(loops, endL, endR, tol):
+    """A section (local y, z; first loop outline, others holes) between two slanted ends, made at its true shape from
+    planar faces; when they don't close, too long and cut at both ends. None when neither works."""
+    at = lambda end, lp: [G.Point3d(end.u(y), y, z) for y, z in lp]
+    faces = [[_closed(at(end, lp)) for lp in loops] for end in (endL, endR)]
+    for lp in loops:
+        a, b = at(endL, lp), at(endR, lp)
+        n = len(lp)
+        faces += [[_closed([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]])] for i in range(n)]
+    flat = [r for f in faces for r in (G.Brep.CreatePlanarBreps(f, tol) or [])]
+    joined = G.Brep.JoinBreps(flat, tol) if len(flat) == len(faces) else None
+    if joined and len(joined) == 1 and joined[0].IsSolid:
+        return _solid(joined[0], tol)
+    ys = [y for lp in loops for y, z in lp]
+    u0, u1 = min(endL.u(y) for y in ys) - 1.0, max(endR.u(y) for y in ys) + 1.0
+    b = prism([[G.Point3d(u0, y, z) for y, z in lp] for lp in loops], G.Vector3d(u1 - u0, 0, 0), tol)
+    for end, sgn in ((endL, -1.0), (endR, 1.0)):
+        if b is None:
+            return None
+        n = G.Vector3d(sgn, -sgn * end.k, 0)
+        n.Unitize()
+        kept = hgeo.keep_below(b, G.Point3d(end.pu, end.py, 0), n, tol)
+        b = _solid(kept[0], tol) if kept else None
+    return b
 
 
 class EndLine(object):
@@ -194,20 +220,7 @@ class Builder(object):
                 u0, u1 = uL[0], uR[0]
                 loops3 = [[G.Point3d(u0, y, z) for y, z in lp] for lp in loops_yz]
                 return prism(loops3, G.Vector3d(u1 - u0, 0, 0), tol)
-            u0, u1 = min(uL) - 1.0, max(uR) + 1.0
-            loops3 = [[G.Point3d(u0, y, z) for y, z in lp] for lp in loops_yz]
-            b = prism(loops3, G.Vector3d(u1 - u0, 0, 0), tol)
-            if b is None:
-                return None
-            for end, sgn in ((endL, -1.0), (endR, 1.0)):
-                n = G.Vector3d(sgn * 1.0, -sgn * end.k, 0)
-                n.Unitize()
-                pl = G.Plane(G.Point3d(end.pu, end.py, 0), n)
-                res = b.Trim(pl, tol)
-                if not res:
-                    return None
-                b = _solid(res[0], tol)
-            return b
+            return mitered(loops_yz, endL, endR, tol)
         ex = dict(extra or {})
         if role in ("transom", "sill", "head", "stack_male", "stack_female", "starter_sill",
                     "head_receptor", "cap", "pressure_plate"):

@@ -346,8 +346,11 @@ def joined(regions):
     out = []
     for f in faces:
         i, j = f.axes
-        tri = sd._convex([(p[i], p[j]) for p in f.loops[0]])[0]
-        a = [sum(p[k] for p in tri) / len(tri) for k in (0, 1)]
+        flat = [[(p[i], p[j]) for p in lp] for lp in f.loops]
+        mids = [[sum(p[k] for p in t) / len(t) for k in (0, 1)] for c in sd._convex(flat[0])
+                for t in [c] + [[c[0], c[m], c[m + 1]] for m in range(1, len(c) - 1)] + [[c[m - 1], c[m], [x + (y - x) * 0.01
+                          for x, y in zip(c[m - 1], c[(m + 1) % len(c)])]] for m in range(len(c))]]
+        a = next(m for m in mids if not any(sd.inside2(h, m[0], m[1]) for h in flat[1:]))      # a point that isn't in a hole
         k = [m for m in range(3) if m not in f.axes][0]
         p = [0.0, 0.0, 0.0]
         p[i], p[j] = a
@@ -625,6 +628,8 @@ class Brep(object):
         curves = curves if isinstance(curves, (list, tuple)) else [curves]
         size = lambda lp: math.sqrt(_dot(*[newell([_t(p) for p in lp])] * 2))
         loops = sorted((sd._points(c) for c in curves), key=lambda lp: -size(lp))
+        n = [newell([_t(p) for p in lp]) for lp in loops]
+        loops = [lp if i == 0 or _dot(n[0], n[i]) < 0 else lp[::-1] for i, lp in enumerate(loops)]      # holes run the other way
         return [Region(loops)] if loops and size(loops[0]) > 1e-12 else None
 
     @staticmethod
