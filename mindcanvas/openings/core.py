@@ -421,6 +421,10 @@ class Opening(object):
         return G.LineCurve(self.pt(-0.5 * self.W, 0, self.z0), self.pt(0.5 * self.W, 0, self.z0))
 
 
+APART = 3.0             # inches of wall between two rough openings, at least
+SLACK = 1.0 / 64        # what rounding may take off it: a window dragged up to another one stands at exactly APART
+
+
 def resolve(ctx, host_obj, place):
     """Opening records for every opening hosted by host_obj (bad ones are skipped with a warning;
     an opening overlapping an earlier one is skipped)."""
@@ -435,7 +439,7 @@ def resolve(ctx, host_obj, place):
             why[str(o.Id)] = str(ex)
             skipped.append(str(o.Id))
             continue
-        clash = [q for q in out if abs(q.s - op.s) < q.rx + op.rx + ctx.u(3)
+        clash = [q for q in out if abs(q.s - op.s) < q.rx + op.rx + ctx.u(APART - SLACK)
                  and q.rz0 < op.rz1 and q.rz1 > op.rz0]
         if clash:
             ctx.warn("Opening '{}' overlaps another opening; skipped.".format(op.name))

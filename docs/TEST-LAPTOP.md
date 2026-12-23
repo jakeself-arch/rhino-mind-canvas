@@ -57,9 +57,9 @@ For C to H open one new model in feet and run `MCSetup`. Osnap and SmartTrack on
 | # | Do | Expect |
 | --- | --- | --- |
 | D1 | Look at the room. `OP`, two windows and a door in the outside walls, Esc. Click one window in Perspective | No orange or blue lines anywhere. Only that window is selected, with its frame, glass and trim |
-| D2 | Drag the window along the wall, let go. Then the door. Ctrl+Z twice | An outline follows with the distances on both sides, and one rebuild comes when you let go. It stops beside the other window. Each Ctrl+Z puts one back |
+| D2 | Drag the window along the wall, let go. Then the door. Ctrl+Z twice | An outline follows with the distances on both sides, and one rebuild comes when you let go. It stops beside the other window and is built there. Each Ctrl+Z puts one back |
 | D3 | Click the wall across, away from windows | All of it is selected, with arrows and a dot at each end |
-| D4 | Drag it sideways. Ctrl+Z, Ctrl+Y | An outline follows without delay. The wall moves and stays selected. One undo, one redo |
+| D4 | Drag it sideways while it is selected. Ctrl+Z, Ctrl+Y. Then `Move` it 2' with Rhino's own command, Ctrl+Z | An outline follows without delay. The wall moves and stays selected. One undo and one redo, and one undo for `Move` |
 | D5 | Drag an outside wall outward, then the dot at a corner. Ctrl+Z once each | The walls joined to it follow and the corners stay closed. Its windows stay in it |
 | D6 | `Copy` an outside wall with a window 30' away. `Mirror` the copy | The copy has its window. After the mirror its outside is mirrored too |
 | D7 | Click the copy, press Delete, Ctrl+Z | Wall and window go together, no line stays, and one Ctrl+Z brings both back |

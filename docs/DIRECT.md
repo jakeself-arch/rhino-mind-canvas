@@ -47,7 +47,8 @@ Older models open as they are. On opening, their windows come loose from the wal
 2. In Perspective click a window. Only the window should turn yellow. Drag it along the wall, let go, then `Ctrl+Z` once.
 3. Drag a window at the other one. It should stop beside it, and jump past it when you go on. In Top, drag one from the middle of its place.
 4. Click a wall away from the windows. All of it should turn yellow, with arrows and a dot at each end.
-5. Drag the partition. The outline should follow without a delay. Let go, then `Ctrl+Z` once and `Ctrl+Y` once.
+5. Drag the partition. The outline should follow without a delay. Let go, then `Ctrl+Z` once and `Ctrl+Y` once. Drag it again while it is
+   selected: the same outline, and one undo.
 6. Drag an outside wall outward. The two walls beside it and the partition should follow.
 7. Drag the dot at a corner of the room. Both walls should follow.
 8. Turn the gumball on, click the partition and pull an arrow. It should move and stay selected. Alt-drag the arrow to copy it. One `Ctrl+Z` each.
