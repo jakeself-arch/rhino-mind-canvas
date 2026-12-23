@@ -64,6 +64,7 @@ A command shows its settings in the panel while it runs. Rhino's command line ke
 There `GU` offers to switch to the newer version again.
 
 Your models open in the older version too, and nothing in them is rebuilt. Up to 0.2.0-test.15 the orange and blue lines of walls, windows and doors show again.
+Up to 0.2.0-test.19 the orange outlines of floors, roofs and stairs show again too. One that you copy there and then delete leaves its outline behind.
 Walls can be selected, moved and changed there. A wall you copy there is only its pieces. It becomes a wall when you open the model in 0.2.0-test.18 or later.
 Curved walls from the newest version open and rebuild in the older ones, and split walls do from 0.2.0-test.12 on. Up to 0.2.0-test.11 a split wall is drawn
 with one type as soon as you change it there. A newer version draws its parts again with `UP`.
