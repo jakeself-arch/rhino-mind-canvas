@@ -19,7 +19,9 @@ What else each command is called is in `mindcanvas/findcommand.py` (`WORDS`). Wh
 ## Settings
 - A box takes what you type with Enter, and the keyboard goes back to the view. A value it can't use stays there with the reason.
 - **Done** does what Enter does, **Undo** what Ctrl+Z does while the command runs. Esc works as before.
-- Quick typing still works: type the first letters of a setting in the command line and Enter, and the cursor is in its box. `Height=9'` sets it.
+- Quick typing still works: type the first letters of a setting in the command line and Enter, and the cursor is in its box. `he=9'` sets it.
+  Letters that fit two settings say which ones. Rhino's own short words keep their meaning while you draw: `mid`, `end`, `int` and the other snaps, and
+  aliases that run inside a command, such as `S` for Snap and `Z` for Zoom.
 - With the panel closed, a command that has settings opens it and closes it again when it ends.
 - If the panel can't open at all, the options are listed in the command line as they used to be.
 

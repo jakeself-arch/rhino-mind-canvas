@@ -80,7 +80,7 @@ For C to H open one new model in feet and run `MCSetup`. Osnap and SmartTrack on
 | F2 | `CL` with a wall selected. Then type `round wall`, `make the wall taller` and `sectoin` | Six closed groups, with **For this wall** above them. On top each time: Wall, Wall settings, Section cut |
 | F3 | Point at **Siding**, press **+**. `Ctrl+K`, type `stone base` | Siding is under **Kept on top**, also after the next restart. Ctrl+K shows the same results as the tab |
 | F4 | `W`, click a start, type `12'` in **Height**, Enter, click the next point | The panel shows style, height and location line. The command line shows a prompt and **no list of options**. The wall is 12' high, without another click in between. Esc |
-| F5 | `W`, type `he` Enter, then `tall` Enter in the box, Esc | The cursor is in **Height**. A sentence says why `tall` can't be used, and the command goes on |
+| F5 | `W`, type `he` Enter, then `tall` Enter in the box, Esc | The cursor is in **Height** (test.19 said `Unknown command: he`). A sentence says why `tall` can't be used, and the command goes on. Then `OP`, `he` Enter: it says that `he` could be Height or Head course. Esc |
 | F6 | Run `OP`, `FL`, `RF`, `ST`, `CW`, `CB` and `SD`, one after the other, Esc each | Each shows its settings in the panel and none in the command line |
 | F7 | Select a wall, `MCEdit`, change its height, press **Undo** in the panel, change it again, **Done**, Ctrl+Z | Each change shows at once. Undo takes one back. One Ctrl+Z after Done puts the wall back |
 

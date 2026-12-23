@@ -15,6 +15,7 @@ from .. import ask, launch, styles, theme
 from . import kit
 
 MAX_STYLES = 4
+FOCUS_S = 0.05
 CHAR_W, INNER_W = 6.2, 262      # about a letter of a name; what fits beside each other
 PAIR_CHARS = 16                 # a button this long still fits beside another one
 SEGMENT_CHARS = 30              # more letters than this don't fit side by side
@@ -241,7 +242,7 @@ def item(o, panel):
 # -- the card --------------------------------------------------------------------------------------------------------
 class ToolCard(object):
     def __init__(self, panel):
-        self.panel, self.key, self.items, self.card = panel, None, [], None
+        self.panel, self.key, self.items, self.card, self.timer = panel, None, [], None, None
         self.control = forms.Panel()
         self.undo = kit.Button("Undo", ask.undo, tip="Take the last one back")
         self.end = kit.Button("Done", self.finish)
@@ -281,11 +282,26 @@ class ToolCard(object):
             self.answer.box.Focus()
             self.answer.box.SelectAll()
         elif card.focus:
-            for it in self.items:
-                if it.o.name == card.focus:
-                    self.panel.form.Focus()
-                    it.focus()
+            self.soon()
         return fresh
+
+    def soon(self):
+        """The cursor goes to the box that was typed for, once the prompt waits: Rhino takes the keyboard when a prompt starts."""
+        if self.timer is None:
+            self.timer = forms.UITimer()
+            self.timer.Interval = FOCUS_S
+            self.timer.Elapsed += lambda s, e: self.cursor()
+        self.timer.Start()
+
+    def cursor(self):
+        self.timer.Stop()
+        card = self.card
+        if card is None or not card.focus or not ask.waiting():
+            return
+        for it in self.items:
+            if it.o.name == card.focus:
+                self.panel.form.Focus()
+                it.focus()
 
     def build(self, card):
         parts, acts = [], []

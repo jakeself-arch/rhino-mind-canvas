@@ -130,6 +130,15 @@ def use(name, value=None):
     return step
 
 
+def cursor(card):
+    """Says whether the cursor is in the box, then stops. It isn't when another program has the keyboard, so that is no fault by itself."""
+    from mindcanvas.eto import workspace
+    p = workspace.current()
+    it = next((i for i in p.toolcard.items if i.o.name == card.focus), None) if p is not None else None
+    say("     the cursor is in the box: {}".format("yes" if it is not None and it.ctl.box.HasFocus else "no"))
+    launch.stop()
+
+
 # -- each kind of prompt ---------------------------------------------------------------------------------------------
 def prompts(bot):
     C = ask.Custom
@@ -176,8 +185,14 @@ def prompts(bot):
         check([x[1:] for x in got[:2]] == [("Flip", True), ("Height", 7.0)], "{}: names typed in the command line still work".format(kind))
         check(got[-1:] == [(R.Cancel, None, None)], "{}: the toolbar stops it".format(kind))
         del got[:]
-        bot.play(ask_again, keys("Height"))
-        check(any(c.focus == "Height" for c in bot.cards), "{}: a name by itself puts the cursor in its box".format(kind))
+        for word in ("Height", "he"):
+            del got[:]
+            bot.play(ask_again, keys(word), cursor)
+            check(any(c.focus == "Height" for c in bot.cards), "{}: {} puts the cursor in the box of Height".format(kind, word))
+        del got[:]
+        bot.play(ask_again, keys("fl"), keys("fli"), keys("hei=6"), keys("re"))
+        check([x[1:] for x in got[:3]] == [("Flip", True), ("Height", 6.0), ("Rebuild", None)],
+              "{}: first letters do, and fl, which could be Flip or Floors, changes nothing".format(kind))
 
 
 # -- every command ------------------------------------------------------------------------------------------------------

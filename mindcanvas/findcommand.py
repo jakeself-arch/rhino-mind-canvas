@@ -13,7 +13,7 @@ import re
 
 WORDS = {
     # draw
-    "MCDrawWall": "partition exterior interior outside inside brick stone stud masonry concrete; wall; draw wall; new wall; brick wall; stone wall; exterior wall",
+    "MCDrawWall": "partition exterior interior outside inside brick stone stud masonry concrete; wall; draw wall; new wall; brick wall; stone wall; exterior wall; curved wall; arc wall; round wall; draw curved wall",
     "MCDrawCurtain": "glass glazing storefront mullion facade; glass wall; window wall; storefront; glazing",
     "MCOpening": "door window doorway entry slider sliding casement garage glass hole; door; window; add door; add window; hole in wall; front door",
     "MCDrawFloor": "slab deck joist truss concrete foundation patio platform; floor; slab; deck; floor slab; concrete slab",
@@ -23,7 +23,7 @@ WORDS = {
     "MCWallMass": "solid box massing volume block push pull; box to walls; solid to walls; massing",
     "MCOpeningMass": "window door solid box void push pull; box to window; solid to window",
     "MCDress": "massing story stories box volume building; massing to walls; solids to walls and floors",
-    "MCWall": "convert lines line polyline arc spline curve curved trace sketch; curve to wall; line to wall; convert lines; curved wall",
+    "MCWall": "convert lines line polyline arc spline curve curved trace sketch; curve to wall; line to wall; convert lines",
     "MCCurtainWall": "convert line lines arc glass glazing curved; curve to curtain wall; curved glass",
     "MCFloor": "convert slab boundary outline shape polyline; curve to floor; outline to floor",
     "MCRoof": "convert boundary outline footprint polyline; curve to roof; outline to roof",
@@ -107,6 +107,7 @@ SKIP = set("a an the of to in on at for my me i how do does can could with and o
            "would like some any please".split())
 ADDS = set("draw add make create put place new build insert start".split())          # these want a tool that makes something
 CHANGES = set("change edit modify adjust alter fix set".split())                     # these want one that changes it
+INTO = ("to", "into", "from")
 WEAK = ADDS | CHANGES | set("get show use tool command find go run".split())
 RECENT, TOP = 5, 6                          # how many of the last used, and for what is selected
 
@@ -129,6 +130,13 @@ def stem(w):
                 w = w[:-1]
             break
     return w[:-1] if len(w) > 3 and w.endswith("e") else w
+
+
+def phrase(text):
+    """What makes a phrase: its stems, and whether something turns into something ("curve to wall" is not a curved wall)."""
+    ts = tokens(text)
+    turns = any(t in INTO and i and ts[i - 1] != "how" for i, t in enumerate(ts))
+    return frozenset([stem(t) for t in ts if t not in SKIP] + ["->"] * turns)
 
 
 def off_by(a, b, most):
@@ -156,7 +164,7 @@ class Entry(object):
         own, _, says = (WORDS.get(c.command, "") + " ").partition(";")
         self.c, self.key = c, c.key.lower()
         self.name, self.about = tokens(c.name), tokens(c.about)
-        self.says = [frozenset(stem(t) for t in tokens(s) if t not in SKIP) for s in says.split(";") if s.strip()]
+        self.says = [phrase(s) for s in says.split(";") if s.strip()]
         self.words = tokens(c.words) + tokens(own) + tokens(says)
         self.name_s, self.words_s, self.about_s = [set(stem(t) for t in x) for x in (self.name, self.words, self.about)]
         self.full, self.id = " ".join(self.name), c.command.lower()
@@ -252,7 +260,7 @@ def search(cmds, text, recent=(), kind=None):
         else:
             seen.add(stem(w))
         table.append(ss)
-    said = set(stem(w) for w in rest) | seen
+    said = set(stem(w) for w in rest) | seen | (phrase(text) & {"->"})
     known = [ss for ss in table if any(ss)]
     out = []
     for i, e in enumerate(es):

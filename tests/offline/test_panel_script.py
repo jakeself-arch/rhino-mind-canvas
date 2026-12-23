@@ -53,14 +53,18 @@ def get(self, up=False):
             elif not word:
                 return R.Object
             else:
-                self.i, self.value = 11 + self.names.index(word), v or None
-                return R.Option
+                low = [n.lower() for n in self.names]
+                if word.lower() in low:
+                    self.i, self.value = 11 + low.index(word.lower()), v or None
+                    return R.Option
+                print("Unknown command: " + word)
     raise AssertionError("nobody answered: " + self.prompt)
 
 
 fi.Getter.Get = get
 said = []
 T.say = lambda m: said.append(str(m))
+T.cursor = lambda card: T.launch.stop()         # the box itself: test_toolcard.py
 T.docutil.object_count = lambda d: len(d.Objects.d)
 T.engine.setup_document = lambda d: None
 T.model = lambda d, lib: {"wall": fd.wall(d, engine, T.WOOD, (0, 0), (20, 0)).Id}

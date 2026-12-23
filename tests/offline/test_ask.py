@@ -99,6 +99,34 @@ assert g.Get() == R.Option and g.OptionIndex() == b and flip.CurrentValue is Tru
 assert g.Get() == R.Option and g.OptionIndex() == d
 assert g.Get() == R.Cancel and "Try a length" in said[-1] and height.CurrentValue == 9.0
 
+# the first letters do as well as the whole name, though Rhino only takes the whole name of an option it doesn't list
+fi.script(("type", "he"), ("type", "HEI", "10'"), ("type", "fl"), ("type", "cl"), "esc")
+g, a, b, c, d, e = getter()
+assert g.Get() == R.Option and g.OptionIndex() == a and height.CurrentValue == 10.0
+assert [x.focus for x in fi.CARDS] == [None, "Height"], "the cursor goes to the box, once"
+assert g.Get() == R.Option and g.OptionIndex() == b
+assert g.Get() == R.Option and g.OptionIndex() == d
+assert g.Get() == R.Cancel and not [s for s in said if s.startswith("Unknown")]
+
+# letters that fit two settings say so and change nothing; a full name is never one of them
+g = ask.Custom.GetPoint()
+for n in ("Head", "HeadCourse", "Height", "Style", "Mirror", "EndsFlat", "2D", "Up"):
+    g.AddOption(n)
+g.AcceptUndo(True)
+fi.script(("type", "he"), ("type", "head"), "esc")
+assert g.Get() == R.Option and g.OptionIndex() == 1 and said[-1] == "Mind Canvas: he could be Head, Head course or Height.", said[-1]
+# what Rhino already does with a word while it waits for a point stays: its snaps, numbers, Undo, aliases that run inside a command
+for t in ("end", "2", "u", "s"):
+    fi.script(("type", t), "esc")
+    assert g.Get() == R.Cancel and said[-1] == "Unknown command: " + t, (t, said[-1])
+fi.script(("type", "m"), "esc")
+assert g.Get() == R.Option and g.OptionIndex() == 5, "Move can't run inside a command, so m is free"
+# where a word is the answer, only full names are settings
+g = ask.Custom.GetString()
+g.AddOption("Height")
+fi.script(("type", "he"), "esc")
+assert g.Get() == R.Cancel and said[-1] == "Unknown command: he"
+
 # events and filters go through to Rhino's own getter
 g = ask.Custom.GetPoint()
 fn = lambda s, e: None
