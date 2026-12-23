@@ -196,7 +196,7 @@
         "A wall that is selected already drags with its outline. One Ctrl+Z takes back a Delete, Move, Copy or Mirror.",
         "A window goes right up to the one beside it. In 3D and front views a click on a window takes the window.",
         "Type he and Enter while you draw a wall, and the cursor is in the Height box. The first letters of every setting work like that.",
-        "A metal deck floor builds on any outline with its full topping. One with an angled outline had 1\" of its 2-1/2\" before. UP corrects the ones in your models.",
+        "A metal deck floor builds on any outline with its full topping. One with an angled outline had 1\" of its 2-1/2\" before. UP, then Enter, corrects the ones in your models.",
         "The orange lines of floors, roofs and stairs with straight sides are gone. Stone and brick bases have small weep vents, with mortar above them."
       ]
     },
