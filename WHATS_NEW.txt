@@ -1,3 +1,11 @@
+Fixes from the test on your laptop
+- Ortho and Shift draw straight walls. Coordinates you type, like 30,20, stay where you typed them. Dotted lines for square corners show whenever SmartTrack is on.
+- A wall that is selected already drags with its outline. One Ctrl+Z takes back a Delete, Move, Copy or Mirror.
+- A window goes right up to the one beside it. In 3D and front views a click on a window takes the window.
+- Type he and Enter while you draw a wall, and the cursor is in the Height box. The first letters of every setting work like that.
+- A metal deck floor builds on any outline with its full topping. One with an angled outline had 1" of its 2-1/2" before. UP, then Enter, corrects the ones in your models.
+- The orange lines of floors, roofs and stairs with straight sides are gone. Stone and brick bases have small weep vents, with mortar above them.
+
 Split by height, made simpler
 - Select a wall and press Add a base in the panel. The wall stands on 2' of stone. It works in every view, plan too, and on several walls at once.
 - The panel then shows a small drawing of the wall. Drag its lines, type a height, change the style of a part, or add a step or another part.

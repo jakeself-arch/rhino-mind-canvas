@@ -1,6 +1,6 @@
 {
-  "version": "0.2.0-test.19",
-  "made": "2026-12-22",
+  "version": "0.2.0-test.20",
+  "made": "2026-12-23",
   "parts": [
     {
       "title": "New toolbar and panel",
@@ -48,7 +48,7 @@
       "title": "Snapping while you draw",
       "branch": "claude/wall-snapping",
       "pull": 25,
-      "commit": "2e770df42e"
+      "commit": "a9b06b331d"
     },
     {
       "title": "Every setting in the panel",
@@ -78,7 +78,7 @@
       "title": "Finding a command",
       "branch": "claude/find-commands",
       "pull": 31,
-      "commit": "ef7eb252f4"
+      "commit": "e4027027a6"
     },
     {
       "title": "Walls with curve tools",
@@ -91,6 +91,36 @@
       "branch": "claude/wall-parts",
       "pull": 32,
       "commit": "d14072b6ea"
+    },
+    {
+      "title": "Weep vents in stone and brick bases",
+      "branch": "claude/base-mortar",
+      "pull": null,
+      "commit": "761b238a70"
+    },
+    {
+      "title": "Decks on any outline, and shared parts",
+      "branch": "claude/shared-parts",
+      "pull": 29,
+      "commit": "a94f9bc18a"
+    },
+    {
+      "title": "First letters of a setting",
+      "branch": "claude/short-names",
+      "pull": null,
+      "commit": "6c9746629a"
+    },
+    {
+      "title": "Icons of the wall tools",
+      "branch": "claude/wall-tool-icons",
+      "pull": 34,
+      "commit": "aa9de83dd9"
+    },
+    {
+      "title": "Fixes from the test on your laptop",
+      "branch": "claude/direct-edit-laptop",
+      "pull": null,
+      "commit": "15ee6b643a"
     },
     {
       "title": "Drawing sets",
