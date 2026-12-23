@@ -72,6 +72,7 @@
     {
       "title": "Snapping while you draw",
       "branch": "claude/wall-snapping",
+      "at": "a9b06b331d3093e939e0f66664da08e6e69f06cc",
       "pull": 25,
       "test": "tests/test_snapping.py",
       "news": [
@@ -131,7 +132,7 @@
     {
       "title": "Finding a command",
       "branch": "claude/find-commands",
-      "at": "ef7eb252f48771c0958e0556ec0c69feb18d043c",
+      "at": "e4027027a6d981797019d15c40915a0fd3a4288e",
       "pull": 31,
       "test": "tests/test_command_list.py",
       "news": [
@@ -162,6 +163,41 @@
         "Select a wall and press Add a base in the panel. The wall stands on 2' of stone. It works in every view, plan too, and on several walls at once.",
         "The panel then shows a small drawing of the wall. Drag its lines, type a height, change the style of a part, or add a step or another part.",
         "WZ does the same for walls you click, anywhere on the wall. When something can't be done, the view says why."
+      ]
+    },
+    {
+      "title": "Weep vents in stone and brick bases",
+      "branch": "claude/base-mortar",
+      "at": "761b238a70f80942166d2a7aec44b27e924c37e0"
+    },
+    {
+      "title": "Decks on any outline, and shared parts",
+      "branch": "claude/shared-parts",
+      "at": "a94f9bc18a4407417de4e59b12521a557548a1bc",
+      "pull": 29
+    },
+    {
+      "title": "First letters of a setting",
+      "branch": "claude/short-names",
+      "at": "6c9746629acd12bcd8c989d0522dd34253a66d4c"
+    },
+    {
+      "title": "Icons of the wall tools",
+      "branch": "claude/wall-tool-icons",
+      "at": "aa9de83dd955307ee8f52129b903aacc2a18de8e",
+      "pull": 34
+    },
+    {
+      "title": "Fixes from the test on your laptop",
+      "branch": "claude/direct-edit-laptop",
+      "at": "15ee6b643a55461c2059986d44a9ec02d44b8b2c",
+      "news": [
+        "Ortho and Shift draw straight walls. Coordinates you type, like 30,20, stay where you typed them. Dotted lines for square corners show whenever SmartTrack is on.",
+        "A wall that is selected already drags with its outline. One Ctrl+Z takes back a Delete, Move, Copy or Mirror.",
+        "A window goes right up to the one beside it. In 3D and front views a click on a window takes the window.",
+        "Type he and Enter while you draw a wall, and the cursor is in the Height box. The first letters of every setting work like that.",
+        "A metal deck floor builds on any outline with its full topping. One with an angled outline had 1\" of its 2-1/2\" before. UP corrects the ones in your models.",
+        "The orange lines of floors, roofs and stairs with straight sides are gone. Stone and brick bases have small weep vents, with mortar above them."
       ]
     },
     {
