@@ -14,10 +14,11 @@ a face, a plus is in line.
 | Rhino | Here |
 | --- | --- |
 | Osnap off | Walls are left alone. Points clicked before still count. Hold Alt to turn it around |
-| SmartTrack off | No dotted lines |
+| SmartTrack off | No dotted lines. SmartTrack's own **Smart ortho** switch doesn't matter: the square lines are always there with it on |
 | Mid, Perp ticked in Osnap | Also middles of wall faces, and square onto a wall at an angle |
-| Ortho, or Shift | The piece keeps its direction and stops at a face or level with a corner |
+| Ortho, or Shift | The piece goes straight, at Rhino's own Ortho angle, and stops at a face or level with a corner |
 | A number typed | The piece is exactly that long. It goes straight when you are close to straight |
+| Coordinates typed, like `30,20` | Exactly there, wherever the mouse is |
 | Tab | The direction is held, and stops at a face |
 | Osnap radius, SmartTrack delay and number of points | The same numbers |
 
@@ -51,7 +52,9 @@ Turn on **Osnap** and **SmartTrack** at the bottom of Rhino, in a top view of a 
 2. `W` again. Hold the mouse near the end of one of those walls. A small square jumps to the corner. Click, and the wall starts exactly there.
 3. Go to the wall across until a cross and "Wall face, in line" show. Click, Enter. The new wall is square and ends on the face.
 4. Start another wall somewhere free. Rest the mouse on a corner for half a second, move away from it to the side: you stay in line with it.
-5. Click a start, type `12`, Enter, and aim roughly right. The wall is 12' long and straight.
-6. Turn Osnap off. The walls no longer pull, your own points still do.
-7. Do steps 2 and 3 in the Perspective view.
-8. In a big model: does the wall under the mouse stay as smooth as the cabinets?
+5. With Ortho on, draw one piece to the right: it is level. Turn Ortho off and hold Shift for the next piece: the same.
+6. Rest the mouse in the view and type `30,0` Enter, then `30,20` Enter. The wall ends exactly at 30,20.
+7. Click a start, type `12`, Enter, and aim roughly right. The wall is 12' long and straight.
+8. Turn Osnap off. The walls no longer pull, your own points still do.
+9. Do steps 2 and 3 in the Perspective view.
+10. In a big model: does the wall under the mouse stay as smooth as the cabinets?

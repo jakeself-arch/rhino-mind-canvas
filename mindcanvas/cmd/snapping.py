@@ -9,7 +9,7 @@ Where a click goes is worked out in snaps.py from the walls' plan, so it doesn't
 that it is made of hundreds of parts. Rhino's own snaps stay on for everything else. What counts:
     Osnap          off: no walls, only the points picked before (as in Rhino's Polyline). Alt turns it around.
     SmartTrack     off: no lines. On: in line with the points picked before, and with wall corners the mouse rested on
-                   for as long as SmartTrack's own delay
+                   for as long as SmartTrack's own delay. Its Smart ortho switch doesn't count: square is what walls need
     Ortho, Shift   the piece keeps its direction, and stops level with corners and points
     Mid, Perp      ticked in Osnap: middles of faces, and square onto a wall
 A typed length stays exactly that long, typed coordinates are never moved, and a direction held with Tab is kept.
@@ -56,11 +56,13 @@ class Settings(object):
         modes = _get(lambda: _bits(M.OsnapModes), 0)
         ticked = lambda name: _get(lambda: bool(modes & _bits(getattr(A.OsnapModes, name))), False)
         self.osnap = _get(lambda: bool(M.Osnap), True) != _alt()
-        self.track, self.axes = _get(lambda: bool(T.UseSmartTrack), True), _get(lambda: bool(T.SmartOrtho), True)
+        self.track = _get(lambda: bool(T.UseSmartTrack), True)
         self.delay = min(max(_get(lambda: float(T.ActivationDelayMilliseconds), 300.0), 50.0), 3000.0) / 1000.0
         self.most = min(max(_get(lambda: int(T.MaxSmartPoints), 4), 1), MANY)
         self.ortho = _get(lambda: bool(M.Ortho), False) != bool(shift)
-        self.angle = _get(lambda: float(M.OrthoAngle), 90.0) or 90.0
+        a = abs(_get(lambda: float(M.OrthoAngle), 0.0))
+        a = a if a <= 2.0 * math.pi else math.radians(a)        # Rhino gives radians; more than a full turn can only be degrees
+        self.angle = a if a > 0.01 else 0.5 * math.pi
         self.grid = _get(lambda: bool(M.GridSnap), False)
         self.middles, self.square = ticked("Midpoint"), ticked("Perpendicular")
         self.reach = min(max(_get(lambda: float(M.OsnapPickboxRadius), 12.0), REACH[0]), REACH[1])
@@ -73,6 +75,25 @@ def _alt():
         return bool(_bits(EF.Keyboard.Modifiers) & _bits(EF.Keys.Alt))
     except Exception:
         return False
+
+
+_keys = {"on": None, "enter": False}
+
+
+def _key(k):
+    if k in (13, 32):                   # Enter and Space both end what is typed
+        _keys["enter"] = True
+
+
+def _listen():
+    """Hear Enter, for typed coordinates: Rhino hands those over like a click. One listener for as long as Rhino runs."""
+    if _keys["on"] is None:
+        try:
+            Rhino.RhinoApp.KeyboardEvent += _key
+            _keys["on"] = True
+        except Exception:
+            _keys["on"] = False
+    _keys["enter"] = False
 
 
 _cache = {"key": None, "index": None}
@@ -124,12 +145,13 @@ class Snapper(object):
     def _start(self, points, band):
         self.points, self.band = list(points), band
         self.snap = self.at = self.given = self.xy = self.vp = None      # of the last mouse move
-        self.trail, self.locked, self.ix = [], None, None
+        self.trail, self.locked, self.ix, self.held = [], None, None, None
 
     # -- around a GetPoint -----------------------------------------------------------------------------
     def attach(self, gp, band, points=()):
         """Snap this pick. points: those picked before, in the model."""
         self._start(points, band)
+        _listen()
         if self.points:
             self._level(gp, self.points[0].Z)
             for p in self.points[-KEPT:]:
@@ -167,6 +189,8 @@ class Snapper(object):
     def _clicked(self, gp, p):
         if self.given is None or self.broken:
             return None
+        if _keys["enter"] and self.held is None:            # the last thing was Enter, not the mouse: typed coordinates
+            return None
         if self._same(p, self.given):
             return self._model()
         w = gp.Point2d()                    # the mouse moved on before the last move was handled, or it was typed
@@ -197,6 +221,8 @@ class Snapper(object):
         if not self.broken:
             try:
                 p = e.WindowPoint
+                if (p.X, p.Y) != self.xy:
+                    _keys["enter"] = False
                 self._look(e.Viewport, (p.X, p.Y), e.Point, bool(e.ShiftKeyDown), sender)
             except Exception as ex:
                 self._fail(ex)
@@ -209,6 +235,7 @@ class Snapper(object):
         self.xy, self.given, self.vp, self.snap, self.shift = xy, given, vp, None, shift
         self.before = (list(self.trail), self.locked)
         self.plan = self.on_wall = False
+        self.held = None
         if self.when is not None and not self.when():
             self.here = None
             return
@@ -254,8 +281,10 @@ class Snapper(object):
         axes = _axes(cp)
         along = held = None
         at = mouse
+        follows = base is not None and self._follows(vp, xy, given, base, mouse, 1.5 * st.reach)
         if base is not None:
-            held, line = self._holding(base, seen, off, st.reach)
+            held, line = self._holding(base, seen, off, st.reach, follows)
+            self.held = held
             if held is not None:
                 pass
             elif st.ortho:
@@ -264,7 +293,7 @@ class Snapper(object):
                 along = line
             if along is not None:
                 at = snaps.add(base, snaps.mul(along, snaps.dot(snaps.sub(mouse, base), along)))
-        kept = along is not None and abs(snaps.cross(snaps.sub(seen, base), along)) * ppi < 1.0
+        kept = along is not None and follows and abs(snaps.cross(snaps.sub(seen, base), along)) * ppi < 1.0
         if kept and not self.plan:
             at = seen                       # in perspective Rhino finds the place on the line nearest to the mouse better
         event = str(getattr(gp, "OsnapEventType", "") or "") if gp is not None else ""
@@ -293,7 +322,26 @@ class Snapper(object):
         self._rest(got, st)
         self.snap = got
 
-    def _holding(self, base, seen, off, reach):
+    def _follows(self, vp, xy, given, base, mouse, px):
+        """True where a point that Rhino holds on a line from base would be for this mouse, within px pixels. Typed coordinates
+        on that same line can be anywhere on it."""
+        s, z = self.s, self.level
+        flat = lambda x, y: vp.WorldToClient(G.Point3d(x * s, y * s, z))
+        g = vp.WorldToClient(G.Point3d(given.X, given.Y, z))
+        a = flat(*base)
+        u = snaps.sub((given.X / s, given.Y / s), base)
+        n = snaps.dot(u, u)
+        if n < 1e-9:
+            return True
+        q = flat(*snaps.add(base, snaps.mul(u, snaps.dot(snaps.sub(mouse, base), u) / n)))      # the foot in the model
+        if math.hypot(q.X - g.X, q.Y - g.Y) <= px:
+            return True
+        x, y = g.X - a.X, g.Y - a.Y                                                             # or the nearest on screen
+        n = x * x + y * y
+        t = ((xy[0] - a.X) * x + (xy[1] - a.Y) * y) / n if n > 1e-9 else 0.0
+        return math.hypot(a.X + t * x - g.X, a.Y + t * y - g.Y) <= px
+
+    def _holding(self, base, seen, off, reach, follows):
         """(typed length, direction locked with Tab) that Rhino keeps the point to, seen from how it moved."""
         if not self.trail or snaps.length(snaps.sub(self.trail[-1][0], seen)) > 1e-4:
             self.trail = self.trail[-2:] + [(seen, off)]
@@ -306,7 +354,7 @@ class Snapper(object):
             return ds[-1], None
         u = snaps.mul(snaps.sub(seen, base), 1.0 / ds[-1])
         v = snaps.mul(snaps.sub(self.trail[-2][0], base), 1.0 / ds[-2])
-        if abs(snaps.cross(u, v)) < 1e-7:
+        if follows and abs(snaps.cross(u, v)) < 1e-7:
             if self.locked is not None or max(self.trail[-1][1], self.trail[-2][1]) > 1.5 * reach:
                 self.locked = u
                 return None, u
@@ -317,7 +365,7 @@ class Snapper(object):
         """What the point can be in line with."""
         if not st.track:
             return []
-        square = [axes[0], axes[1]] if st.axes else []
+        square = [axes[0], axes[1]]
         pts = [flat(p) for p in self.points]
         out = []
         for i, p in enumerate(pts):
@@ -413,12 +461,11 @@ def _axes(cp):
 
 
 def _nearest(axes, angle, v):
-    """The direction Ortho keeps for a piece going to v."""
+    """The direction Ortho keeps for a piece going to v. angle: in radians."""
     if snaps.length(v) < 1e-9:
         return axes[0]
     a = math.atan2(snaps.dot(v, axes[1]), snaps.dot(v, axes[0]))
-    step = math.radians(angle)
-    a = round(a / step) * step
+    a = round(a / angle) * angle
     c, s = math.cos(a), math.sin(a)
     return (c * axes[0][0] + s * axes[1][0], c * axes[0][1] + s * axes[1][1])
 
