@@ -19,7 +19,24 @@ from . import docutil, meta
 from .openings import core
 
 UNSEEN = ("wall", "curtain_wall", core.KIND)        # their line belongs to their group and isn't drawn (pathlines.py)
+SHAPED = ("floor", "roof", "stair")                 # so does theirs, when their handles can change it (unseen)
 OPENING_TEXT = meta.EXTRA_PREFIX + core.OPENING_KEY
+
+
+def unseen(d):
+    """Nobody needs to see this driver's line. A floor, roof or stair with a curved line shows it: that line is the only thing that
+    changes its shape. Straight sides have handles."""
+    kind = meta.get(d, meta.TYPE, "wall")
+    if kind not in SHAPED:
+        return kind in UNSEEN
+    from . import openline, outline
+    g = d.Geometry
+    if not hasattr(g, "TryGetPolyline"):
+        return False
+    if kind == "stair":
+        return openline.points(g, 1.0) is not None
+    pts = outline.points(g, 1.0)
+    return pts is not None and len(pts) <= outline.MAX_EDGES
 
 
 def name(kind, driver_id):
@@ -102,7 +119,7 @@ def members(doc, d):
     """Ids of what a click on this assembly selects."""
     if core.is_opening(d):
         return [d.Id] + [o.Id for o in opening_parts(doc, d)]
-    if meta.get(d, meta.TYPE, "wall") in UNSEEN:
+    if unseen(d):
         return [d.Id] + [o.Id for o in own_parts(doc, d.Id)]
     return [d.Id]
 
@@ -133,7 +150,6 @@ def upgrade(doc):
         if d.IsDeleted:
             continue
         kind = meta.get(d, meta.TYPE, "wall")
-        unseen = kind in UNSEEN and kind != core.KIND
-        n += meta.write_built(doc, d, meta.joined_ids(d), _note(hosted.get(str(d.Id), ())) if unseen else None,
-                              index_of(doc, kind, d.Id) if unseen else None)
+        n += meta.write_built(doc, d, meta.joined_ids(d), _note(hosted.get(str(d.Id), ())) if kind in ("wall", "curtain_wall") else None,
+                              index_of(doc, kind, d.Id) if kind != core.KIND and unseen(d) else None)
     return n

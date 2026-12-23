@@ -14,6 +14,7 @@ import hashlib
 
 import Rhino
 
+from . import docutil
 from .components.base import Part
 
 G = Rhino.Geometry
@@ -44,8 +45,7 @@ class Kit(object):
     # -- one block --------------------------------------------------------------------------------------------------
     def find(self, name):
         """Index of a block the model has, else None."""
-        idef = self.ctx.doc.InstanceDefinitions.Find(name)
-        return None if idef is None or idef.IsDeleted else idef.Index
+        return docutil.find_block(self.ctx.doc, name)
 
     def make(self, name, make, role):
         """The solids of a piece ([]: it can't be built, and the assembly says so)."""

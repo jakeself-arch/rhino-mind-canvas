@@ -237,30 +237,30 @@ def deck(ctx, band):
         fills.append([(x - s, z0 + h), (x, z0 + t), (x + wb, z0 + t), (x + wb + s, z0 + h)])
         x += P
     steel = hgeo.thicken(path, t, 1)
-    z_top = getattr(ctx, "deck_top", {}).get(band.index)
-    if z_top is not None:     # one pour: flutes + the topping above
-        fills = [[(xa - P, z_top), (path[-1][0] + P, z_top)] + steel[len(path):]]
+    under, over = path, steel[len(path):][::-1]                 # the steel's lower and upper side
+    z_top = getattr(ctx, "deck_top", {}).get(band.index)        # one pour: flutes + the topping above
+    if z_top is not None:
+        fills = [(over, [(over[0][0], z_top), (over[-1][0], z_top)])]
+    else:
+        fills = [(f, [f[0], f[-1]]) for f in fills]
 
-    def clip(pl):
-        pl = hgeo.clip_halfplane(pl, lambda q: q[0] - xa)
+    def clip(low, high):
+        pl = hgeo.clip_halfplane(list(low) + list(high)[::-1], lambda q: q[0] - xa)
         return hgeo.clip_halfplane(pl, lambda q: xb - q[0]) if pl else pl
 
-    steel = clip(steel)
-    breps = [hgeo.prism_xz(steel, ya, yb, ctx.tol)]
-    fill_breps = []
-    for f in fills:
-        f = clip(f)
-        if f and len(f) >= 3 and abs(hgeo.area(f)) > (ctx.u(0.05)) ** 2:
-            fill_breps.append(hgeo.prism_xz(f, ya, yb, ctx.tol))
-    if not hgeo.is_rect(poly, ctx.tol):
-        prism = hgeo.prism_plan(poly, z0 - ctx.u(1), band.d_ext + ctx.u(1), ctx.tol)
-        breps = hgeo.intersect(breps, prism, ctx.tol)
-        fill_breps = hgeo.intersect(fill_breps, prism, ctx.tol)
-        if breps is None or fill_breps is None:
+    if hgeo.is_rect(poly, ctx.tol):
+        breps = [hgeo.prism_xz(clip(under, over), ya, yb, ctx.tol)]
+        shapes = [f for f in (clip(*f) for f in fills) if f and len(f) >= 3 and abs(hgeo.area(f)) > (ctx.u(0.05)) ** 2]
+        fill_breps = [hgeo.prism_xz(f, ya, yb, ctx.tol) for f in shapes]
+    else:
+        breps = hgeo.band_over(poly, under, over, ctx.tol)
+        fill_breps = [hgeo.band_over(poly, low, high, ctx.tol) for low, high in fills]
+        if not breps or None in fill_breps:
             ctx.warn("Deck could not be trimmed to the boundary; built as slabs.")
             b1, _ = slab(ctx, z0, z0 + t)
-            b2, _ = slab(ctx, z0 + t, band.d_ext)
-            return [Part(b, band.material, role="deck") for b in b1] + [Part(b, fill, role="deck_fill") for b in b2]
+            b2, _ = slab(ctx, z0 + t, band.d_ext if z_top is None else z_top)
+            return [Part(b, band.material, role="deck") for b in b1] + [Part(b, fill, role="deck_fill") for b in b2 if fill]
+        fill_breps = [b for bs in fill_breps for b in bs]
     out = []
     area = round(_area_in2(ctx, ctx.curve), 2)
     if None in breps or None in fill_breps:

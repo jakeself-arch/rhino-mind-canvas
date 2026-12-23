@@ -3,10 +3,10 @@ model):
 
     _RunPythonScript, choose this file
 
-It builds the 99 assemblies that tests/offline/golden holds a record of and compares what Rhino made with that record:
+It builds the 100 assemblies that tests/offline/golden holds a record of and compares what Rhino made with that record:
 closed solids, their box, and the number, volume, length and area of every kind of piece. Then it drags every handle of a
 floor, two roofs, three stairs and a curtain wall with a door, checks that what is built is what showed, and that a change
-that can't be built leaves everything as it was. It times the previews. The report goes to the command history and to
+that can't be built leaves everything as it was. It times the previews, and checks which of their lines are hidden. The report goes to the command history and to
 older_tools_test.log in the plugin folder.
 """
 
@@ -23,7 +23,7 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mindcanvas import docutil, engine, library, meta, units
+from mindcanvas import docutil, engine, grouping, library, meta, pathlines, units
 from mindcanvas.openings import core
 from mindcanvas.roofs import lines as rooflines
 from mindcanvas.viewport import curtain, overlay, shapes, stairs
@@ -253,6 +253,31 @@ def handles(doc, lib, cases):
     gone(doc, i)
 
 
+def lines(doc, lib, cases):
+    """The outline of a floor or roof and the line of a stair are hidden and go with their parts; a curved one shows and stays."""
+    on = pathlines.is_on()
+    pathlines.enable(doc)
+    box_, circle = cases["BOX"], cases["Arc"](0, 0, 9, 0, 360, 1)
+    floor, stair = "Floor - 2x10 Wood Joists, Plywood", "Stair - Concrete"
+    for label, kind, name, line, prm, closed, hidden in (
+            ("floor", "floor", floor, box_, {}, True, True), ("roof", "roof", cases["SHINGLE"], box_, {"base_offset": 108}, True, True),
+            ("stair", "stair", stair, [(0, 0), (15, 0)], {"height": 120, "width": 42}, False, True), ("round floor", "floor", floor, circle, {}, False, False)):
+        i, r = place(doc, lib, kind, name, line, prm, closed)
+        together = set(grouping.groups_in(doc.Objects.FindId(i).Attributes)) & set(grouping.groups_in(meta.parts_of(doc, i)[0].Attributes))
+        if pathlines.is_hidden(i) != hidden or bool(together) != hidden:
+            bad("the line of a {} is {}".format(label, "still drawn" if hidden else "hidden, and nothing else can change its shape"))
+        engine.delete_parts(doc, i)
+        engine.release(doc, i, lib)
+        o = doc.Objects.FindId(i)
+        left = o is not None and not o.IsDeleted
+        if left == hidden:
+            bad("deleting a {} {}".format(label, "leaves its line" if left else "takes a line that shows"))
+        if left:
+            doc.Objects.Delete(o, True)
+    if not on:
+        pathlines.disable()
+
+
 def previews(doc, lib, cases):
     f, tol = units.inch_scale(doc) * 12.0, doc.ModelAbsoluteTolerance
     L = curve(doc, [(0, 0), (16, 0), (16, 9)], False)
@@ -287,6 +312,7 @@ def run(doc):
     recorded(doc, lib, cases)
     previews(doc, lib, cases)
     handles(doc, lib, cases)
+    lines(doc, lib, cases)
     doc.Views.Redraw()
     say("{} in {:.0f} s. Report: {}".format("ALL GOOD" if not problems else "{} PROBLEM(S)".format(len(problems)), time.time() - t0, LOG))
     return not problems

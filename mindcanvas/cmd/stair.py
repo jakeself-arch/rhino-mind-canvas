@@ -101,7 +101,7 @@ def fit():
 
     go = RI.Custom.GetObject()
     go.GeometryFilter = Rhino.DocObjects.ObjectType.Curve
-    pathlines.skip(go)
+    pathlines.skip(go, "stair")
     go.EnablePreSelect(True, True)
     curves = []
     while True:

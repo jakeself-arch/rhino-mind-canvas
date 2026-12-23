@@ -194,7 +194,7 @@ class Objects(fd.Objects):
 
     def Undelete(self, serial):
         for i, o in self.d.items():
-            if o.IsDeleted and o.Was == serial:
+            if o.IsDeleted and getattr(o, "Was", None) == serial:
                 n = Obj(o.Geometry, o.Attributes, o.Id)
                 self._put(i, n)
                 Rhino.RhinoDoc.UndeleteRhinoObject(None, types.SimpleNamespace(TheObject=n, ObjectId=n.Id))

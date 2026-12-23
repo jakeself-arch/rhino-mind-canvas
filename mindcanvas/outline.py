@@ -13,6 +13,7 @@ from . import commit, library, meta, units
 
 G = Rhino.Geometry
 LEAST = 6.0             # shortest edge and narrowest outline a drag leaves (inches)
+MAX_EDGES = 24          # an outline with more edges than this shows no edge handles: they would cover it
 REACH = 24.0            # a wall this far past the end of an edge still counts as beside it
 Refused = commit.Refused
 

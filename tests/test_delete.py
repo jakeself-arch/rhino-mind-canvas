@@ -1,4 +1,4 @@
-"""Deleting assemblies (live.py + engine.release): a wall or curtain wall is gone, line and all; a floor, roof or stair leaves its curve.
+"""Deleting assemblies (live.py + engine.release): an assembly is gone, line and all; only a line that shows (a round floor) stays.
 
 Run inside Rhino (e.g. via the MCP run_python tool), in an EMPTY, unsaved document (it is cleared):
 
@@ -133,7 +133,7 @@ def run(doc, lib=None):
     _idle()
     check(meta.is_driver(doc.Objects.FindId(c)) and meta.parts_of(doc, c), "a rebuild is not a delete")
 
-    # floor, roof, curtain wall, stair: the same
+    # floor, roof, curtain wall, stair: gone too, nobody sees their lines
     for label, crv, asm, prm in (
             ("floor", _rect(doc, sketch, 400, 0, 640, 240), FLOOR, {"base_offset": 108, "lod": "schematic"}),
             ("roof", _rect(doc, sketch, 700, 0, 940, 240), ROOF, {"base_offset": 108, "lod": "schematic"}),
@@ -142,12 +142,20 @@ def run(doc, lib=None):
         d = engine.create(doc, crv, asm, prm, lib).driver_id
         check(len(meta.parts_of(doc, d)) > 0, label + " built")
         _delete_assembly(doc, d)
-        _gone(doc, d, label) if label == "curtain wall" else _plain(doc, d, sketch, label)
+        _gone(doc, d, label)
+
+    # a round floor shows its line, the only thing that changes its shape: it stays
+    ring = _add(doc, G.ArcCurve(G.Circle(G.Point3d(f(1100), f(400), 0), f(90))), sketch)
+    d = engine.create(doc, ring, FLOOR, {"base_offset": 108, "lod": "schematic"}, lib).driver_id
+    from mindcanvas import pathlines
+    check(not pathlines.is_hidden(d), "the line of a round floor shows")
+    _delete_assembly(doc, d)
+    _plain(doc, d, sketch, "round floor")
 
     # a curve that came from an assembly layer (laylink) goes to the current layer, not back there
     made = laylink.ensure_layers(doc, lib)
     asm_layer = made[("floor", FLOOR)]
-    crv = _rect(doc, asm_layer, 0, 1100, 240, 1240)
+    crv = _add(doc, G.ArcCurve(G.Circle(G.Point3d(f(120), f(1170), 0), f(70))), asm_layer)
     laylink.convert(doc, crv, "floor", FLOOR)
     check(meta.is_driver(doc.Objects.FindId(crv.Id)), "a curve on a floor layer became a floor")
     _delete_assembly(doc, crv.Id)
@@ -169,7 +177,6 @@ def run(doc, lib=None):
     d = engine.create(doc, _line(doc, sketch, 0, 1300, 240, 1300), WOOD, {"height": 108, "lod": "design"}, lib).driver_id
     doc.Objects.Delete(doc.Objects.FindId(d), True)
     _idle()
-    from mindcanvas import pathlines
     if pathlines.is_hidden(d):
         o = doc.Objects.FindId(d)
         check(o is not None and not o.IsDeleted and meta.parts_of(doc, d), "a wall doesn't go with its unseen line")
