@@ -54,9 +54,16 @@ def closed(g):
     return g.IsValid and (g.ToBrep() if isinstance(g, G.Extrusion) else g).IsSolid
 
 
+def strip(o):
+    """A light head joint: only its front is there, open on purpose (components/brickmesh.py)."""
+    return meta.get(o, meta.ROLE) == "mortar_head" and bool(meta.get(o, meta.EXTRA_PREFIX + "depth"))
+
+
 def holds(g, p, tol):
     if isinstance(g, G.Mesh):
-        return g.IsPointInside(p, tol, True)
+        # many bricks in one mesh: a ray along an edge between two can miscount, so places close by have to agree
+        return all(g.IsPointInside(G.Point3d(p.X + a * tol, p.Y + b * tol, p.Z + c * tol), tol, True)
+                   for a, b, c in ((0, 0, 0), (1.3, 2.1, -1.7), (-2.3, 0.9, 1.1)))
     return (g.ToBrep() if isinstance(g, G.Extrusion) else g).IsPointInside(p, tol, True)
 
 
@@ -92,14 +99,14 @@ def solids(doc, wid):
 
 
 def at(rows, p, tol):
-    return [o for o, g, b in rows if b.Contains(p) and holds(g, p, tol)]
+    return [o for o, g, b in rows if b.Contains(p) and not strip(o) and holds(g, p, tol)]
 
 
 def check(doc, lib, wid, label, n=700):
     """Closed parts; one thing at a place, and none where a window is; the base up to the line and not above it."""
     rows = solids(doc, wid)
     for o, g, b in rows:
-        if not closed(g):
+        if not strip(o) and not closed(g):
             bad("{}: a {} ({}) is not closed".format(label, meta.get(o, meta.ROLE), doc.Layers[o.Attributes.LayerIndex].Name))
     s, tol = units.inch_scale(doc), doc.ModelAbsoluteTolerance
     w = edit.Wall(doc, lib, doc.Objects.FindId(wid))
@@ -116,7 +123,7 @@ def check(doc, lib, wid, label, n=700):
         q = G.Point3d(p.X - v.Y * d, p.Y + v.X * d, w.base + z * s)
         got = at(rows, q, 4 * tol)
         if sum(meta.get(o, meta.EXTRA_PREFIX + "opening") is None for o in got) > 1:      # a window's own parts touch
-            twice.append("/".join(sorted(str(meta.get(o, meta.ROLE)) for o in got)))
+            twice.append("{} at {:.1f}, {:.1f} in. up, {:.2f} out".format("/".join(sorted(str(meta.get(o, meta.ROLE)) for o in got)), w.station(q), z, d / s))
         filled += bool(got)
         st = w.station(q)
         for a, wd, sill, h, door in ops:

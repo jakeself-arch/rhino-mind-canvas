@@ -24,7 +24,9 @@ def solids(doc_, wid):
     for o in T.meta.parts_of(doc_, wid):
         g = o.Geometry
         if isinstance(g, sd.bd.Mesh):
+            whole = g.IsClosed
             g = sd.MeshBricks(g)
+            g.closed = whole
         if not hasattr(g, "box"):
             other[type(g).__name__, str(g)[:60]] = other.get((type(g).__name__, str(g)[:60]), 0) + 1
             continue
@@ -34,7 +36,7 @@ def solids(doc_, wid):
 
 
 T.views = lambda d: []                  # clicks in a view: test_wall_parts.py
-T.solids, T.closed, T.holds = solids, lambda g: True, lambda g, p, tol: g.has(p.X, p.Y, p.Z)
+T.solids, T.closed, T.holds = solids, lambda g: getattr(g, "closed", True), lambda g, p, tol: g.has(p.X, p.Y, p.Z)
 G.BoundingBox.Contains = lambda b, p: all(getattr(b.Min, k) <= getattr(p, k) <= getattr(b.Max, k) for k in "XYZ")
 T.library.get = lambda force_reload=False: lib
 T.engine.setup_document = lambda d: None

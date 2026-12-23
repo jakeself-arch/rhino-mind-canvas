@@ -41,6 +41,7 @@ window sills, heads and jambs, and on the courses of brick or stone.
 - **Siding and trim.** `SD` covers the wall's own type and leaves the base free, also in front of a shadow gap.
 - **Drawings.** Plans, sections and elevations show the real parts, so the step in the section is the step in the model.
 - **Speed.** A wall with one type builds the way it did before. A change rebuilds that wall and the ones joined to it.
+- **Stone and brick.** The dark slits in the bottom course are weep vents. They are 3" high at most, and mortar fills the joint over them.
 - **Heavy over light.** Brick, stone, concrete or earth above a lighter part gives a note. Leave that answer to your engineer.
 
 Two wall styles came with this: **Ext - Concrete, 10"** and **Ext - Limestone Veneer / 2x6 Wood** (24" x 12" blocks). Both work as whole walls too.
@@ -53,7 +54,7 @@ Two wall styles came with this: **Ext - Concrete, 10"** and **Ext - Limestone Ve
 - A brick or stone base cuts its top course when the height isn't a whole number of courses. The command says so. The heights it catches on avoid it.
 
 ## Test it in Rhino
-Nothing here has run in Rhino yet. `MCTest` runs the automatic part (`tests/test_zones.py`), in a new, empty model. Then by hand, about ten minutes:
+A script tried the main ones in Rhino on 0.2.0-test.19, with simulated clicks. A real mouse hasn't yet. `MCTest` runs the automatic part (`tests/test_zones.py`), in a new, empty model. Then by hand, about ten minutes:
 
 1. In the Top view, draw a wall of **Ext - 2x6 Wood, Fiber Cement**, about 24' long. Select it. **Split by height** should stand under its styles.
 2. Press **Add a base**. The bottom turns to stone with a thin metal cap, and the small drawing shows it.

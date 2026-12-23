@@ -205,6 +205,27 @@ def test_curves():
     compare("round wall with windows", w)
 
 
+def test_weep_vents():
+    """A vent is never taller than in brick: in tall blocks it would be a black stripe at every joint. The joint goes on
+    in mortar over it, up to the top of the block."""
+    stone, arc = "Ext - Limestone Veneer / 2x6 Wood", bd.Arc(G.Point3d(0, 0, 0), 15, math.radians(150), math.radians(120), -1)
+    for name, tall in ((stone, 11.625), (bd.BRICK, 2.25)):
+        for crv in (bd.line((0, 0), (24, 0)), arc):
+            w = wall(crv, height=60, assembly=name)
+            ctx = bd.context(doc, lib, w)
+            s = ctx.s
+            band = next(b for b in ctx.bands if b.component == "masonry")
+            at = lambda u, i: [p[i] for f in u.faces for p in f]
+            box = lambda u: [min(at(u, i)) for i in (0, 1, 2)] + [max(at(u, i)) for i in (0, 1, 2)]
+            us = [(u, box(u)) for u in units_of(ctx, band)]
+            vents = [b for u, b in us if u.role == "weep"]
+            assert len(vents) > 5 and max(b[5] - b[2] for b in vents) <= 3.5 * s, (name, max(b[5] - b[2] for b in vents) / s)
+            for b in vents if tall > 3 else []:
+                over = [h for u, h in us if u.role == "mortar_head" and u.front is None and abs(h[2] - b[5]) < 0.01 * s
+                        and all(h[i] < b[i + 3] and h[i + 3] > b[i] for i in (0, 1))]
+                assert len(over) == 1 and abs(over[0][5] - b[2] - tall * s) < 0.01 * s, (name, b, over)
+
+
 def test_joins():
     a = wall(bd.line((120, 0), (100, 0)), height=60)
     b = bd.add_wall(doc, lib, bd.line((120, 12), (120, 0)), height=60)
